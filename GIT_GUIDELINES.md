@@ -38,6 +38,7 @@ Refs: S-12
 
 - Open a PR per branch and **squash merge** into `main`.
 - The PR title must be a valid Conventional Commit subject, since it becomes the commit on `main`.
+- The squash commit subject must end with the PR number, e.g. `feat(auth): add email verification (#12)`. Merge with GitHub's default title, which appends it; if overriding with `gh pr merge --subject`, add ` (#<n>)` yourself.
 - The PR description lists assumptions made for ambiguous specs (see `CLAUDE.md`).
 - Delete the branch after merge.
 
