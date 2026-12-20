@@ -1,0 +1,46 @@
+# chat-app
+
+A 1:1 chat app in Flutter, Android first. This is a learning project for
+agentic development, built properly (tests, reviews, git), not for publishing.
+
+Decisions from the Align step are in `ALIGNMENT.md` (numbered Q1–Q43, large file).
+Don't read it by default. Open it only when a task depends on a product or
+behavior decision (e.g. offline rules, push behavior, friend requests), and
+then read only the relevant Q sections (grep for `### Q` headings or keywords).
+Entries cite each other by Q number, so follow those references as needed.
+
+Git conventions (branch names, commit format, merge style) are in
+`GIT_GUIDELINES.md`. Read it only when creating a branch, committing, or
+opening a PR.
+
+## Workflow
+- Step 1. Align (user + agent): discuss until we agree on the problem
+- Step 2. PRD (user + agent): write down what we're building, including every screen and its states
+- Step 2.5. Design (user): design the screens in Figma, export PNGs and design tokens to `design/`
+- Step 3. Stories (user + agent): split the PRD into small tasks; needs the designs first
+- Step 4. Implement (agent, AFK): write code with tests
+- Step 5. QA (user): manual testing
+
+The user starts each step with their own prompt. Don't move to the next step unprompted.
+
+## Handling ambiguity
+If the spec is ambiguous, pick the simplest option consistent with
+`ALIGNMENT.md`, state the assumption in the PR description, and don't stop to
+ask unless the choice affects the database schema or is hard to reverse.
+
+## Stack
+- Flutter, Android first
+- State management: flutter_bloc
+- Backend: Supabase (local via Docker)
+- Auth: email/password; users find each other by username
+- Local DB: Drift (SQLite), for offline support
+- Push: Firebase Cloud Messaging, triggered by a Supabase Edge Function
+
+## v1 scope
+- Email verification and password reset, via 6-digit codes
+- Friend requests (send, cancel, accept, decline, unfriend); only friends can message
+- 1:1 text messaging
+- Offline support
+- Push notifications
+- Read receipts
+- Custom design, dark theme only
