@@ -2,7 +2,7 @@
 
 Output of workflow step 1 (Align). Foundation for the PRD and tickets.
 
-Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Each entry states the current decision; there are no later amendments to read around.
+Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 onward were added during the PRD step (2026-12-20). Each entry states the current decision; there are no later amendments to read around.
 
 ## Already decided (from CLAUDE.md)
 - 1:1 chat app in Flutter, Android first
@@ -232,6 +232,116 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Each e
 ### Q43. Out of scope for v1
 **Decision:** Out: group chats, media/voice messages, calls, typing indicators, online/last seen, reactions, replies to a message, in-chat search, muting, blocking, account deletion, profile photos, iOS/web, localization.
 **Considered:** pulling in typing indicators, replies, or account deletion.
+
+### Q44. Signup with an already-registered email
+**Decision:** If the email belongs to a verified account, signup shows an explicit "already registered" error with a route to Login. An unverified account with that email is replaced, as in Q9.
+**Implications:** the signup call must distinguish verified from unverified accounts and report it to the client; anyone can probe which emails have accounts.
+**Accepted risk:** account enumeration through the signup form. Acceptable for a private learning app with few known users.
+**Considered:** a generic "couldn't sign up" error (hides registered emails, but gives a forgetful user no direction).
+
+### Q45. Resending codes
+**Decision:** Resending a verification or reset code has a 60-second cooldown with a visible countdown on the button. There is no maximum number of resends. The cooldown is enforced on the client; the backend's own rate limits are the only server-side protection.
+**Implications:** a countdown state on the Verify email and Reset code screens; the free Gmail SMTP quota (Q6) is protected only softly.
+**Considered:** no limit, cooldown plus a maximum count (more states and a lockout recovery path).
+
+### Q46. Code validity
+**Decision:** Verification and reset codes (Q5, Q7) are valid for 1 hour (3600 s). The backend setting is pinned explicitly in project config for local and hosted, and verified in both: the docs disagree on the default (1 hour vs 24 hours) and the value has been reported to reset after migrations. An expired code shows its own error, separate from a wrong code.
+**Implications:** the deploy checklist (Q4) includes confirming the expiry on the hosted project. The same setting also governs other email links, which v1 does not use.
+**Considered:** the backend default (unclear what it is), 10 minutes (too short when codes may land in spam, Q6).
+
+### Q47. Login with an unverified account
+**Decision:** Logging in with an unverified account goes to the Verify email screen and sends a fresh code automatically, subject to the Q45 cooldown.
+**Implications:** each such login attempt sends an email.
+**Considered:** sending only when the user taps Resend (fewer emails, but a user waiting for a code that never comes).
+
+### Q48. Display-name validation in Settings
+**Decision:** Editing the display name in Settings validates inline with the same rules as signup (1-30 characters, trimmed, Q9). Assumed during the PRD, not discussed.
+**Considered:** errors only as a snackbar on save.
+
+### Q49. Empty sections on the Friends tab
+**Decision:** Incoming requests and Outgoing requests are hidden when empty. The Friends section is always shown; when empty it shows an empty state with an "Add friend" action.
+**Implications:** the designs need a no-requests variant; the incoming badge (Q15) is the only signal for new requests while the section is hidden.
+**Considered:** always showing all three sections with placeholder text.
+
+### Q50. Ordering on the Friends tab
+**Decision:** Friends are sorted case-insensitively by display name (A-Z). Incoming and Outgoing requests are sorted newest first.
+**Implications:** a friend renaming themselves (Q9) can move their row after the next sync.
+**Considered:** everything newest first.
+
+### Q51. Username search input
+**Decision:** The search field strips a leading "@" and lowercases the input. Input that doesn't match the username format (Q9: 3-20 chars of a-z 0-9 _) shows an inline format error and makes no network call. Valid input is searched exactly (Q10).
+**Considered:** always searching and showing "No user found" for invalid input.
+
+### Q52. Search result for a user with an incoming request
+**Decision:** If the searched user already has a pending request to you, the result shows Accept and Decline, the same actions and behavior as in the Incoming list.
+**Implications:** accept and decline are reachable from two screens and must share one implementation.
+**Considered:** pointing to the Incoming list, showing "Send request" and relying on the crossing rule (Q14).
+
+### Q53. Acting on a request that no longer exists
+**Decision:** Accepting or declining a request that is already gone (cancelled by the sender in the meantime) shows "Request no longer exists" and refreshes the lists, the same as cancelling a missing request in Q13. Assumed during the PRD, not discussed.
+**Considered:** a silent refresh.
+
+### Q54. Chats list preview with unsent messages
+**Decision:** The row preview and time come from the newest local message, including your own pending or failed one. Pending shows a clock icon and failed a red "!" before the text; the row time is the local creation time until the server time is known. A chat whose only messages are unsent is listed (it exists locally from the first send, Q15).
+**Considered:** showing the last server message only, with "Sending…" for unsent-only chats.
+
+### Q55. Message timestamps
+**Decision:** Centered day separators (Today, Yesterday, weekday within the last 7 days, otherwise a date) in device local time. Each bubble shows its server receive time (Q18) as HH:mm following the device 12h/24h setting. Pending messages show the clock icon instead of a time.
+**Considered:** day separators with time only on tap.
+
+### Q56. Composer limits
+**Decision:** The input is hard-capped at 4,000 characters (Q17), with a counter shown from 3,800. It is multiline, grows to about 6 lines and then scrolls. Send is disabled while the trimmed text is empty. The Enter key inserts a newline; only the Send button sends.
+**Considered:** soft limit with an error beyond 4,000.
+
+### Q57. New messages while scrolled up
+**Decision:** If the user has scrolled away from the newest message, an incoming message does not move the list; a floating "New messages" pill with a count jumps to the bottom. The list auto-scrolls only when already at the bottom or after the user sends a message. Messages are not marked read until the bottom is reached (Q24).
+**Considered:** always jumping to the newest message.
+
+### Q58. Offline indicator
+**Decision:** A slim "No connection" banner under the app bar on Chats, Friends and Chat while offline. When connectivity returns it briefly shows "Reconnecting…" until the catch-up fetch (Q22, Q36) completes, then disappears. Actions that need a connection also show their own offline state (Q19).
+**Considered:** no global indicator.
+
+### Q59. Offline detection
+**Decision:** The app is offline when the OS reports no network, or when a request or the Realtime connection fails with a network error. Any successful request clears it. The OS signal alone isn't trusted as proof of being online, since captive portals and dead Wi-Fi look connected.
+**Considered:** OS connectivity only.
+
+### Q60. Local limits
+**Decision:** No cap on the outbox or the local message cache in v1. Unsent messages queue indefinitely; cached data stays until the logout wipe (Q29).
+**Considered:** capping unsent messages per chat.
+
+### Q61. Send with unknown result
+**Decision:** A send whose response was lost stays pending and is retried with the same client message ID; the server returns the existing row instead of inserting a duplicate (Q19). No special pre-check fetch.
+**Considered:** catch-up fetch before each retry.
+
+### Q62. Push payload type
+**Decision:** The Edge Function sends high-priority, data-only FCM messages. The app builds every notification locally (flutter_local_notifications) in a background handler: per-chat tag (Q28), a private lock-screen version without the message text (Q27), and a tap payload. In the foreground the data message is ignored (Q28).
+**Implications:** a force-stopped app receives nothing (Android behavior, accepted). Needs a background entry point that runs without the UI. The local notification doubles as the thing "open chat clears its notification" cancels (Q28).
+**Considered:** FCM notification messages (no custom lock-screen version, less control over replace and clear).
+
+### Q63. Push body length
+**Decision:** The Edge Function truncates the message text in the push to 100 characters and appends an ellipsis when cut. The full text is read in the chat.
+**Implications:** keeps the payload far under the 4 KB FCM limit and reduces the text that passes through FCM (Q27).
+**Considered:** 300 characters, no truncation with a "New message" fallback.
+
+### Q64. Notification permission and token registration
+**Decision:** The push token is registered whenever a logged-in app is online (Q8), whether or not notifications are allowed, so pushes start working as soon as the user enables them in system settings. The explanation screen is shown once (Q26): "Not now" or a denied system prompt both count as the one ask. The Settings "Notifications are off" row shows whenever notifications are disabled for the app (any Android version) and opens the app's system notification settings. Before Android 13 there is no permission prompt, and the explanation screen is skipped.
+**Considered:** registering only when permitted.
+
+### Q65. Notification channels
+**Decision:** Two Android channels: "Messages" and "Friend requests" (covering received and accepted pushes). Both created at first launch.
+**Considered:** one channel.
+
+### Q66. Read pointer mechanics
+**Decision:** The pointer is one `last_read_seq` per user per conversation, updated through a server function that takes the conversation ID and a sequence number, applies `greatest(old, new)`, and caps the value at the conversation's current maximum sequence. Only participants can call it, and it works after an unfriend (reading history is still reading). The client sends the highest sequence number it has displayed at the bottom (Q24); a chat always opens scrolled to the newest message, so opening it with unread messages marks them read. A failed update is dropped silently and happens again at the next trigger. Unread count per conversation = messages from the other person with a sequence above the user's pointer, computed on the server. The other person's pointer reaches this device through Realtime and the catch-up fetch.
+**Considered:** per-message receipts (Q23), client-side unread counts.
+
+### Q67. "Seen" label rules
+**Decision:** One "Seen" label (no time), under the newest message I sent whose sequence is at or below the other person's pointer. Pending and failed messages never get it. It moves down as the pointer advances, and stays visible after an unfriend. No Seen indicator anywhere else, including the Chats list.
+**Considered:** showing a seen time, a Chats-list indicator.
+
+### Q68. Generic error, loading and retry conventions
+**Decision:** (a) Every network-backed screen has an error state with a "Try again" action; field-level problems show inline, everything else shows a screen-level message or snackbar. Messages are plain language and never show raw exceptions, status codes or stack traces. (b) Cached data is never replaced by a spinner (Q19); a spinner shows only for a first load with an empty cache and for in-progress actions (button or row level). (c) A failure that is a network error is treated as offline (Q59); any other server error shows the generic "Something went wrong. Try again." unless the feature defines a specific message. (d) Logs and crash output never contain message text, passwords or codes.
+**Considered:** per-feature ad hoc handling.
 
 ## Open items
 Nothing blocks the PRD.
