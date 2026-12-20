@@ -3,11 +3,20 @@
 A 1:1 chat app in Flutter, Android first. This is a learning project for
 agentic development, built properly (tests, reviews, git), not for publishing.
 
-Decisions from the Align step are in `ALIGNMENT.md` (numbered Q1–Q43, large file).
-Don't read it by default. Open it only when a task depends on a product or
+Decisions from the Align step are in `ALIGNMENT.md` (numbered Q1–Q68, large file;
+Q44+ were added during the PRD step). Don't read it by default. Open it only when a task depends on a product or
 behavior decision (e.g. offline rules, push behavior, friend requests), and
 then read only the relevant Q sections (grep for `### Q` headings or keywords).
 Entries cite each other by Q number, so follow those references as needed.
+
+`PRD.md` is the per-feature spec: screens and states, flows, rules and
+acceptance criteria, citing Q numbers. Read the section for the feature you
+are working on, not the whole file. If it conflicts with `ALIGNMENT.md`,
+`ALIGNMENT.md` wins on decisions: flag the conflict, don't pick silently.
+
+Docs in this repo (`ALIGNMENT.md`, `PRD.md`, stories) are written for agents
+to consume. Use precise technical terms and implementation detail where they
+remove ambiguity.
 
 Git conventions (branch names, commit format, merge style) are in
 `GIT_GUIDELINES.md`. Read it only when creating a branch, committing, or
