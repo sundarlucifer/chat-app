@@ -191,7 +191,7 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 
 ### Q34. Design handoff
 **Decision:** Each screen exported as a PNG into `design/` in the repo, plus a short md with colors, fonts and spacing. UI tickets reference these files.
-**Considered:** Figma MCP server, both.
+**Considered:** Figma MCP server, both. (Extended by Q69, which adds Figma MCP read access while keeping these files as the committed handoff.)
 
 ### Q35. Theme
 **Decision:** Dark only, regardless of the system setting.
@@ -342,6 +342,11 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 ### Q68. Generic error, loading and retry conventions
 **Decision:** (a) Every network-backed screen has an error state with a "Try again" action; field-level problems show inline, everything else shows a screen-level message or snackbar. Messages are plain language and never show raw exceptions, status codes or stack traces. (b) Cached data is never replaced by a spinner (Q19); a spinner shows only for a first load with an empty cache and for in-progress actions (button or row level). (c) A failure that is a network error is treated as offline (Q59); any other server error shows the generic "Something went wrong. Try again." unless the feature defines a specific message. (d) Logs and crash output never contain message text, passwords or codes.
 **Considered:** per-feature ad hoc handling.
+
+### Q69. Figma handoff via MCP (extends Q34)
+**Decision:** The Figma plugin (MCP server) is installed, so agents can read the design file directly: frames, components, and variables via `get_metadata`, `get_variable_defs` and `get_screenshot`. Q34's files stay the committed handoff, because stories and QA must work without a live Figma connection: PNG exports in `design/` plus `design/tokens.md` (colors, type, spacing, radii, component inventory), generated from the Figma variables. Figma file: key `zuvd6BtphgojdO5S15g2qf` ("chat-app-agent"); the component sheet is frame `6:44` on "Page 1" and is exported as `design/design-system.png`. Design is done in several passes (the design system first, screens after), and the `design/` PR is merged only when all design work is complete. Where a design contradicts the PRD or this file, this file and the PRD win and the design is a bug; known case: the component sheet's delivery key says bubble times are 24-hour, but Q55 says they follow the device 12h/24h setting.
+**Implications:** UI tickets cite `design/tokens.md` and the PNG of the relevant screen. Component states the sheet lacks (app bars, composer, "Seen" label, "New messages" pill, skeleton rows, request rows, search result card, code input, empty states) are listed in `design/tokens.md` and need designs or are composed from the tokens in the story.
+**Considered:** PNG export only (Q34's original plan), Figma MCP as the only source of truth.
 
 ## Open items
 Nothing blocks the PRD.
