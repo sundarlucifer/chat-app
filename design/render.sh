@@ -21,8 +21,8 @@ list=$(XDG_CONFIG_HOME="$tmp" XDG_CACHE_HOME="$tmp" chromium --headless=new --di
   "file://$PWD/mockups.html?s=list" 2>/dev/null | sed -n 's/.*<div id="root">\([^<]*\)<\/div>.*/\1/p')
 
 for s in $list; do shot "$s" 360 800 2 "png/$s.png"; done
-for g in login:5 signup:7 verify-email:9 forgot-password:4 reset-password:7; do
-  name=${g%:*} n=${g#*:}
+for name in $(printf '%s\n' $list | cut -d_ -f1 | uniq); do
+  n=$(printf '%s\n' $list | grep -c "^${name}_")
   cols=$(( n > 5 ? 5 : n )) rows=$(( (n + 4) / 5 ))
   shot "group-$name" $(( 40 + cols * 384 )) $(( 40 + rows * 852 )) 1 "overview/$name.png"
 done

@@ -42,6 +42,26 @@ Fonts are bundled in `fonts/` (OFL).
 - Input: height 60, radius 16, label inside, 1.5 outline only on focus or error.
 - Code input: six 44x60 cells, radius 14, grouped 3 + 3.
 
+## Chats and Chat
+
+- Own bubble: accent, radii 20 except bottom-right 6. Peer bubble: surface-2, radii 20 except bottom-left 6. Max width 280, 15/21, time 11 inside the bubble.
+- Errors inside a thread are never bubble-shaped (they would read as the peer): load-older error is a centered outlined chip.
+- Failed: error-colored icon beside the bubble. Pending: clock icon in place of the time.
+- Avatar: initials, `#2c2e52` fill with peer text, shaped like a received message. Unread badge: peer fill.
+- Banner: 28 high, surface, under the app bar. Tabs: Chats and Friends; Settings icon in the Chats app bar.
+
+## Friends, Add friend, Settings
+
+- Small button: height 36; primary is shaped like a sent message, secondary is a surface-2 pill.
+- Incoming rows put Accept and Decline under the name; outgoing rows put "Pending" and Cancel at the end. Add friend opens from the Friends app bar.
+- Transient notices ("Request no longer exists", row action errors): received-message bubble floating above the bottom edge or tabs.
+- Search result: centered card shaped like a received message.
+- Destructive confirmations share one dialog; the confirm button is error-filled.
+
+## Notifications
+
+Rendered by Android; the mockups fix content only, not system styling. Small icon: monochrome two-bubble logo; color: peer.
+
 ## Designed so far
 
-Splash, Login, Sign up, Verify email, Forgot password, Reset password. Not designed: Settings, Chats, Chat, Friends, Add friend, dialogs, push (PRD section 3).
+Every screen and state in PRD section 3.
