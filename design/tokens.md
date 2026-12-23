@@ -52,8 +52,28 @@ Variants as named in Figma.
 | State block / Retry | Icon, title, message, "Try again" |
 | Dialog / Confirmation | Title, text, Cancel (text) + destructive confirm |
 
+## Screens
+
+Frames live on Figma "Page 1" next to the system sheet, 360x800 each. PNGs are 1x.
+
+| Screen | Frames (PNG in `design/auth/`) | Figma node |
+|---|---|---|
+| Login | `login_default`, `login_invalid-credentials`, `login_submitting` | `9:11`, `9:15`, `9:19` |
+| Sign up | `signup_default`, `signup_field-errors`, `signup_email-already-registered` | `9:23`, `9:27`, `9:31` |
+| Verify email | `verify-email_default`, `verify-email_wrong-code`, `verify-email_expired-code`, `verify-email_resend-available` | `9:35`, `9:39`, `9:43`, `9:47` |
+
+Patterns introduced by these screens (not yet in the component sheet):
+- Header: logo mark (accent rounded square with chat icon) plus "chat-app" wordmark; status bar shown.
+- Sign-up flow progress: "STEP 1 OF 2" / "STEP 2 OF 2" label with a two-segment bar (accent = done/current).
+- Form error banner: bordered error-color box with icon, bold title, optional hint line or link (used for invalid credentials, email already registered, wrong or expired code).
+- Code input: six separate boxes, accent focus ring on the active box, error-colored border when wrong.
+- Resend row: "Resend code" disabled with "Resend in 0:45" countdown, becomes an accent text button when available.
+- Helper text under inputs (text-secondary, Caption) turns into an inline error (error color, icon).
+
+Notes: the Sign up "field errors" frame shows the username with a capital letter; the app auto-lowercases it (PRD 3.1). Frames not designed yet: Login unverified/offline, Sign up submitting/offline/server error, Verify submitting/offline.
+
 ## Known gaps and conflicts with the PRD
 
 - Delivery key in the sheet says bubble time is "24-hour format". PRD 3.3 / Q55 says HH:mm follows the device 12h/24h setting. The PRD wins.
-- Not in the component sheet (to be composed from these tokens or designed later): app bars, chat composer, "Seen" label, "New messages" pill, skeleton rows, request rows (Accept/Decline, Pending/Cancel), friend search result card, code-input boxes, empty-state variants.
+- Not in the component sheet (to be composed from these tokens or designed later): app bars (the auth header above is the only one so far), chat composer, "Seen" label, "New messages" pill, skeleton rows, request rows (Accept/Decline, Pending/Cancel), friend search result card, empty-state variants. (The code input, form error banner and resend row exist only as auth screen patterns above, not as sheet components.)
 - Spacing values above 16 are in the sheet text but not defined as Figma variables.
