@@ -17,7 +17,7 @@ To resume in a fresh session: read this file, then continue with the first featu
 - [x] 4. Cross-cutting rules
 - [x] 5. Open questions (consolidated)
 
-Conventions: write for an agent. Be explicit and testable, name the mechanism (e.g. push token, outbox, Supabase setting) when it matters, and keep each feature section self-contained since a fresh session reads one section at a time (Q40). Screen names are the canonical list for Figma (Step 2.5) and stories (Step 3). Each feature lists screens with all states, flows and rules, and acceptance criteria as testable checkboxes.
+Conventions: write for an agent. Be explicit and testable, name the mechanism (e.g. push token, outbox, Supabase setting) when it matters, and keep each feature section self-contained since a fresh session reads one section at a time (Q40). Screen names are the canonical list for design (Step 2.5) and stories (Step 3). Each feature lists screens with all states, flows and rules, and acceptance criteria as testable checkboxes.
 
 ---
 
@@ -448,7 +448,7 @@ No open question blocks Step 2.5 (Design) or Step 3 (Stories). This section gath
 ### 5.1 Prerequisites that need the user
 | Needed | Before | Ref |
 |---|---|---|
-| Figma designs exported to `design/` (PNGs and a short md with colors, fonts, spacing), covering every screen and state in section 3 | Step 3 | Q33, Q34 |
+| Designs in `design/` (PNGs and `tokens.md`), covering every screen and state in section 3 | Step 3 | Q33, Q34 |
 | Private GitHub repo with `gh` access (the user runs `git init` and creates the repo) | Step 3 | Q39, Q41 |
 | Firebase project (FCM) and the service account key | The push tickets | 3.5 |
 | Hosted Supabase project, Gmail app password for SMTP, release signing key, a real phone | The deploy milestone | Q2, Q4, Q6, Q42 |
@@ -484,4 +484,4 @@ Details the PRD deliberately leaves open, which the story or the implementing ag
 - Bugs found during the week of real use are follow-up work, not part of v1 done (Q1).
 
 ### 5.5 Next step
-Step 2 (PRD) is complete. Step 2.5 (Design in Figma, by the user) comes next and uses the screen and state tables in section 3 as the canonical list. Step 3 (Stories) starts only after the designs exist.
+Step 2 (PRD) is complete. Step 2.5 (Design: local mockups in `design/`, Q33) comes next and uses the screen and state tables in section 3 as the canonical list. Step 3 (Stories) starts only after the designs exist.

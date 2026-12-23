@@ -1,0 +1,67 @@
+# Design tokens ("Dusk")
+
+Source of truth: `mockups.html` (Q33). Run `./render.sh` to regenerate `png/` and `overview/`; it needs `chromium` and must run outside the Claude Code Bash sandbox. `png/` and `overview/` are generated and not committed; render them if missing. Dark theme only (Q35). Base frame 360x800 dp.
+
+## Colors
+
+| Token | Hex | Use |
+|---|---|---|
+| background | `#12131c` | Screen background |
+| surface | `#1c1e2b` | Inputs, code cells, back button |
+| surface-2 | `#272a3b` | System message bubbles, disabled button |
+| line | `#3b405a` | Dividers, inactive dots |
+| text | `#f4f1ea` | Main text |
+| muted | `#a3a7bf` | Supporting text, labels |
+| accent | `#ffae70` | "You": primary button, text links, focus outline |
+| on-accent | `#2b1606` | Text on accent |
+| peer | `#a5adff` | "Them": logo, informational icon |
+| error | `#ff8089` | Error outline, error text and icons |
+| success | `#7fd8be` | Success icon |
+
+Also used, not yet named: disabled button and link text `#7b809d`, placeholder `#6d7290`.
+
+## Typography
+
+Fonts are bundled in `fonts/` (OFL).
+
+| Use | Font | Weight | Size / line height (sp) |
+|---|---|---|---|
+| Heading | Bricolage Grotesque | 700 | 34 / 38, letter spacing -0.6 |
+| Code digit | Bricolage Grotesque | 600 | 26 |
+| Button | Figtree | 700 | 16 |
+| Input value | Figtree | 400 | 16 / 24 |
+| Subtitle | Figtree | 400 | 15 / 22 |
+| Body | Figtree | 400 | 14 / 20 |
+| Label, helper | Figtree | 500 / 400 | 12 / 16 |
+
+## Shapes and spacing
+
+- Screen side padding 24; gap between fields 12; button top margin 24.
+- Primary button: height 56, radii 24 except bottom-right 6 (shaped like a sent message).
+- System message (errors, notices): radii 20 except bottom-left 6 (shaped like a received message).
+- Input: height 60, radius 16, label inside, 1.5 outline only on focus or error.
+- Code input: six 44x60 cells, radius 14, grouped 3 + 3.
+
+## Chats and Chat
+
+- Own bubble: accent, radii 20 except bottom-right 6. Peer bubble: surface-2, radii 20 except bottom-left 6. Max width 280, 15/21, time 11 inside the bubble.
+- Errors inside a thread are never bubble-shaped (they would read as the peer): load-older error is a centered outlined chip.
+- Failed: error-colored icon beside the bubble. Pending: clock icon in place of the time.
+- Avatar: initials, `#2c2e52` fill with peer text, shaped like a received message. Unread badge: peer fill.
+- Banner: 28 high, surface, under the app bar. Tabs: Chats and Friends; Settings icon in the Chats app bar.
+
+## Friends, Add friend, Settings
+
+- Small button: height 36; primary is shaped like a sent message, secondary is a surface-2 pill.
+- Incoming rows put Accept and Decline under the name; outgoing rows put "Pending" and Cancel at the end. Add friend opens from the Friends app bar.
+- Transient notices ("Request no longer exists", row action errors): received-message bubble floating above the bottom edge or tabs.
+- Search result: centered card shaped like a received message.
+- Destructive confirmations share one dialog; the confirm button is error-filled.
+
+## Notifications
+
+Rendered by Android; the mockups fix content only, not system styling. Small icon: monochrome two-bubble logo; color: peer.
+
+## Designed so far
+
+Every screen and state in PRD section 3.

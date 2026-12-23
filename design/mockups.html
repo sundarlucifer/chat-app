@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>chat-app · mockups ("Dusk")</title>
+<style>
+@font-face { font-family: Bricolage; src: url(fonts/BricolageGrotesque.ttf); font-weight: 200 800; }
+@font-face { font-family: Figtree; src: url(fonts/Figtree.ttf); font-weight: 300 900; }
+
+:root {
+  --bg: #12131c; --surface: #1c1e2b; --surface-2: #272a3b; --line: #3b405a;
+  --text: #f4f1ea; --muted: #a3a7bf;
+  --accent: #ffae70; --on-accent: #2b1606;
+  --peer: #a5adff; --error: #ff8089; --success: #7fd8be;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #07070b; color: var(--text); font: 400 14px/20px Figtree, sans-serif; }
+
+/* ---------- gallery ---------- */
+.gallery { padding: 32px; }
+.gallery h1 { font: 700 32px/38px Bricolage, sans-serif; }
+.gallery h2 { font: 600 20px/26px Bricolage, sans-serif; margin: 40px 0 16px; }
+.row { display: flex; flex-wrap: wrap; gap: 24px; }
+figure figcaption { color: var(--muted); margin-top: 8px; font-size: 13px; }
+figure .screen { border-radius: 28px; outline: 1px solid var(--line); }
+
+/* ---------- phone frame ---------- */
+.screen { width: 360px; height: 800px; background: var(--bg); position: relative; overflow: hidden; display: flex; flex-direction: column; }
+.status { height: 32px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; font-size: 13px; font-weight: 600; }
+.status svg { width: 46px; height: 12px; fill: var(--text); }
+.gesture { position: absolute; bottom: 8px; left: 126px; width: 108px; height: 4px; border-radius: 2px; background: var(--muted); }
+.content { flex: 1; display: flex; flex-direction: column; padding: 0 24px 32px; }
+
+.bar { height: 56px; flex: none; display: flex; align-items: center; }
+.back { width: 40px; height: 40px; margin-left: -8px; border-radius: 20px; background: var(--surface); display: grid; place-items: center; }
+.step { margin-left: auto; color: var(--muted); font-size: 13px; font-weight: 600; }
+
+h3 { font: 700 34px/38px Bricolage, sans-serif; letter-spacing: -.6px; margin: 12px 0 8px; }
+.sub { color: var(--muted); font-size: 15px; line-height: 22px; margin-bottom: 24px; }
+.sub b { color: var(--text); font-weight: 600; }
+
+/* ---------- field: label lives inside, no outline until focus/error ---------- */
+.field { height: 60px; flex: none; border-radius: 16px; background: var(--surface); border: 1.5px solid transparent; padding: 8px 16px 0; display: flex; align-items: flex-start; position: relative; }
+.field .l { display: block; font-size: 12px; line-height: 16px; color: var(--muted); font-weight: 500; }
+.field .v { display: block; font-size: 16px; line-height: 24px; white-space: nowrap; }
+.field .v .ph { color: #6d7290; }
+.field.focus { border-color: var(--accent); }
+.field.focus .l { color: var(--accent); }
+.field.err { border-color: var(--error); }
+.field.err .l { color: var(--error); }
+.field.off { opacity: .55; }
+.field .eye { position: absolute; right: 16px; top: 18px; color: var(--muted); }
+.caret { display: inline-block; width: 2px; height: 18px; background: var(--accent); vertical-align: -3px; margin-left: 1px; }
+.help { font-size: 12px; line-height: 16px; color: var(--muted); padding: 4px 16px 0; }
+.help.err { color: var(--error); }
+.help.ok { color: var(--success); }
+.gap { margin-top: 12px; }
+
+/* ---------- buttons: primary is shaped like a message you send ---------- */
+.btn { height: 56px; flex: none; border-radius: 24px 24px 6px 24px; background: var(--accent); color: var(--on-accent); font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-top: 24px; }
+.btn.off { background: var(--surface-2); color: #7b809d; }
+.spin { width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid rgba(43,22,6,.25); border-top-color: var(--on-accent); }
+.link { color: var(--accent); font-weight: 700; }
+.link.off { color: #7b809d; font-weight: 600; }
+.right { align-self: flex-end; padding: 12px 4px 0; }
+.foot { margin-top: auto; text-align: center; color: var(--muted); padding-top: 16px; }
+
+/* ---------- system message: the app "replies" with an incoming bubble ---------- */
+.say { display: flex; gap: 12px; align-self: flex-start; background: var(--surface-2); border-radius: 20px 20px 20px 6px; padding: 12px 16px; margin-bottom: 16px; max-width: 312px; }
+.say svg { flex: none; margin-top: 1px; color: var(--error); }
+.say.ok svg { color: var(--success); }
+.say.info svg { color: var(--peer); }
+.say strong { display: block; font-weight: 700; }
+.say span { color: var(--muted); font-size: 13px; line-height: 18px; display: block; }
+.say a { display: inline-block; margin-top: 4px; color: var(--accent); font-weight: 700; font-size: 14px; }
+
+/* ---------- code ---------- */
+.code { display: flex; gap: 8px; align-items: center; }
+.cell { width: 44px; height: 60px; border-radius: 14px; background: var(--surface); border: 1.5px solid transparent; display: grid; place-items: center; font: 600 26px/1 Bricolage, sans-serif; }
+.cell.focus { border-color: var(--accent); }
+.cell.err { border-color: var(--error); color: var(--error); }
+.cell.off { opacity: .55; }
+.dash { width: 8px; height: 2px; background: var(--line); flex: none; }
+.resend { display: flex; justify-content: space-between; margin-top: 16px; color: var(--muted); padding: 0 4px; }
+
+/* ---------- logo ---------- */
+.logo { display: block; }
+.splash { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding-bottom: 32px; }
+.word { font: 700 28px/32px Bricolage, sans-serif; letter-spacing: -.5px; }
+.dots { position: absolute; bottom: 56px; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; }
+.dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--line); }
+.dots i:nth-child(2) { background: var(--muted); }
+
+
+/* ---------- app bars, banner, tabs ---------- */
+.top { height: 64px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 24px; }
+.top h4 { font: 700 28px/32px Bricolage, sans-serif; letter-spacing: -.4px; flex: 1; }
+.top.chat { padding: 0 8px 0 16px; border-bottom: 1px solid var(--surface); }
+.top .who { flex: 1; font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ib { width: 40px; height: 40px; flex: none; border-radius: 20px; display: grid; place-items: center; color: var(--muted); }
+.banner { height: 28px; flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; }
+.banner .spin { width: 12px; height: 12px; border-width: 2px; }
+.spin.light { border-color: var(--line); border-top-color: var(--peer); }
+.tabs { height: 96px; flex: none; display: flex; padding: 8px 24px 24px; background: var(--surface); }
+.tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.tab i { position: relative; width: 64px; height: 32px; border-radius: 16px 16px 4px 16px; display: grid; place-items: center; }
+.tab.on { color: var(--text); }
+.tab.on i { background: var(--surface-2); color: var(--accent); }
+.tab b { position: absolute; top: -2px; right: 10px; }
+.badge, .tab b { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--peer); color: var(--bg); font: 700 11px/20px Figtree, sans-serif; text-align: center; }
+
+/* ---------- chats list ---------- */
+.avatar { width: 48px; height: 48px; flex: none; border-radius: 24px 24px 24px 8px; background: #2c2e52; color: var(--peer); display: grid; place-items: center; font: 700 16px/1 Bricolage, sans-serif; }
+.avatar.s { width: 36px; height: 36px; border-radius: 18px 18px 18px 6px; font-size: 13px; }
+.list { flex: 1; overflow: hidden; padding-top: 4px; }
+.item { height: 76px; display: flex; align-items: center; gap: 14px; padding: 0 24px; }
+.item .mid { flex: 1; min-width: 0; }
+.item .n { font-size: 16px; font-weight: 700; line-height: 22px; }
+.item .p { display: flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
+.item .p span { overflow: hidden; text-overflow: ellipsis; }
+.item .p svg { flex: none; }
+.item .p .bad { color: var(--error); }
+.item .end { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-height: 44px; color: var(--muted); font-size: 12px; }
+.item.new .p { color: var(--text); font-weight: 500; }
+.item.new .end { color: var(--peer); font-weight: 600; }
+.center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 40px; gap: 8px; color: var(--muted); }
+.center > .say { text-align: left; align-self: center; color: var(--text); }
+.center > strong { color: var(--text); font: 700 22px/28px Bricolage, sans-serif; margin-top: 12px; }
+.center .spin { width: 32px; height: 32px; border-width: 3px; }
+.center > .link { margin-top: 12px; }
+
+/* ---------- messages ---------- */
+.thread { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; padding: 0 16px 8px; position: relative; }
+.thread > * { flex: none; }
+.day { align-self: center; color: var(--muted); font-size: 12px; font-weight: 600; padding: 16px 0 8px; }
+.msg { max-width: 280px; margin-top: 4px; padding: 8px 14px; border-radius: 20px; font-size: 15px; line-height: 21px; align-self: flex-start; background: var(--surface-2); border-bottom-left-radius: 6px; }
+.msg.me { align-self: flex-end; background: var(--accent); color: var(--on-accent); border-radius: 20px 20px 6px 20px; }
+.msg time { float: right; margin: 6px 0 -2px 10px; font-size: 11px; line-height: 15px; color: var(--muted); }
+.msg.me time { color: #7a4a26; }
+.msg u { text-underline-offset: 2px; }
+.msg.turn { margin-top: 12px; }
+.msg.held { outline: 2px solid var(--text); outline-offset: 2px; position: relative; z-index: 3; }
+.failed { align-self: flex-end; display: flex; align-items: center; gap: 8px; margin-top: 4px; color: var(--error); }
+.failed .msg { margin: 0; }
+.seen { align-self: flex-end; color: var(--muted); font-size: 11px; font-weight: 600; padding: 4px 4px 0; }
+.older { align-self: center; padding: 8px 0; }
+.chip { align-self: center; display: flex; align-items: center; gap: 8px; margin: 8px 0; padding: 6px 14px; border-radius: 16px; border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.pill { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); white-space: nowrap; display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 18px; background: var(--peer); color: var(--bg); font-weight: 700; font-size: 13px; box-shadow: 0 6px 20px #0008; }
+
+/* ---------- composer ---------- */
+.composer { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px 28px 16px; }
+.input { flex: 1; min-height: 48px; border-radius: 24px; background: var(--surface); padding: 12px 18px; font-size: 16px; line-height: 24px; }
+.input .ph { color: #6d7290; }
+.send { width: 48px; height: 48px; flex: none; border-radius: 24px 24px 6px 24px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
+.send.off { background: var(--surface-2); color: #7b809d; }
+.count { text-align: right; font-size: 11px; color: var(--muted); margin-top: 4px; }
+.readonly { flex: none; text-align: center; color: var(--muted); padding: 20px 24px 36px; border-top: 1px solid var(--surface); }
+
+/* ---------- menus and dialogs ---------- */
+.scrim { position: absolute; inset: 0; background: #07070bb3; z-index: 2; }
+.menu { position: absolute; z-index: 4; min-width: 176px; padding: 8px 0; border-radius: 16px; background: var(--surface-2); box-shadow: 0 12px 32px #000a; }
+.menu div { height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 16px; font-size: 15px; font-weight: 600; }
+.menu div.danger { color: var(--error); }
+.dialog { position: absolute; z-index: 4; left: 24px; right: 24px; top: 240px; padding: 24px; border-radius: 28px 28px 28px 8px; background: var(--surface); }
+.dialog h5 { font: 700 22px/28px Bricolage, sans-serif; margin-bottom: 8px; }
+.dialog p { color: var(--muted); }
+.dialog .note { display: flex; gap: 8px; margin-top: 16px; color: var(--error); font-size: 13px; }
+.dialog .note svg { flex: none; }
+.acts { display: flex; justify-content: flex-end; align-items: center; gap: 24px; margin-top: 24px; }
+.acts .btn { margin: 0; height: 44px; min-width: 120px; padding: 0 20px; font-size: 14px; border-radius: 20px 20px 6px 20px; }
+.acts .btn.danger { background: var(--error); }
+
+/* ---------- friends ---------- */
+.top.chat h4 { font: 700 22px/28px Bricolage, sans-serif; flex: 1; }
+.sect { color: var(--muted); font-size: 12px; font-weight: 700; padding: 16px 24px 4px; }
+.person { display: flex; align-items: center; gap: 14px; padding: 10px 24px; }
+.person .mid { flex: 1; min-width: 0; }
+.person .n { font-size: 16px; font-weight: 700; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.person .u { color: var(--muted); font-size: 13px; line-height: 18px; }
+.person.req { align-items: flex-start; }
+.person.held { background: var(--surface); }
+.pair { display: flex; gap: 8px; margin-top: 8px; }
+.sm { height: 36px; min-width: 96px; padding: 0 16px; border-radius: 18px 18px 5px 18px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; background: var(--accent); color: var(--on-accent); }
+.sm.quiet { background: var(--surface-2); color: var(--text); border-radius: 18px; }
+.sm.off { background: var(--surface-2); color: #7b809d; }
+.sm .spin { width: 16px; height: 16px; border-width: 2px; }
+.sm.quiet .spin { border-color: var(--line); border-top-color: var(--text); }
+.pend { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 12px; color: var(--muted); }
+.pend .link { font-size: 14px; }
+.pend .spin { width: 16px; height: 16px; border-width: 2px; margin: 2px 8px; }
+.none { padding: 8px 24px; color: var(--muted); }
+.none .link { display: block; margin-top: 8px; }
+.toast { position: absolute; left: 24px; right: 24px; z-index: 2; }
+.toast .say { margin: 0; box-shadow: 0 12px 32px #000a; }
+
+/* ---------- add friend ---------- */
+.card { display: flex; flex-direction: column; align-items: center; text-align: center; margin-top: 24px; padding: 24px; border-radius: 28px 28px 28px 8px; background: var(--surface); }
+.card .avatar { width: 72px; height: 72px; border-radius: 36px 36px 36px 12px; font-size: 24px; }
+.card strong { font: 700 22px/28px Bricolage, sans-serif; margin-top: 12px; }
+.card > span { color: var(--muted); }
+.card .btn { align-self: stretch; height: 48px; margin-top: 20px; }
+.card .pair { margin-top: 20px; }
+.card .note { margin-top: 16px; color: var(--muted); font-weight: 600; }
+.hint { text-align: center; color: var(--muted); padding: 48px 24px; }
+.hint .spin { width: 32px; height: 32px; border-width: 3px; display: inline-block; }
+
+/* ---------- settings ---------- */
+.ro { padding: 12px 16px 0; }
+.ro span { display: block; font-size: 12px; line-height: 16px; color: var(--muted); }
+.ro div { font-size: 16px; line-height: 24px; }
+.cardrow { display: flex; align-items: center; gap: 12px; padding: 14px 16px; margin-top: 20px; border-radius: 16px; background: var(--surface); }
+.cardrow > div { flex: 1; font-weight: 700; }
+.cardrow small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+.out { height: 48px; flex: none; margin-top: auto; border-radius: 24px; border: 1.5px solid var(--line); display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--error); }
+.out .spin { border-color: var(--line); border-top-color: var(--error); }
+.ver { text-align: center; color: var(--muted); font-size: 12px; margin-top: 12px; }
+.field .save { position: absolute; right: 16px; top: 18px; font-size: 14px; }
+.field .save .spin { display: block; width: 20px; height: 20px; border-color: var(--line); border-top-color: var(--accent); }
+
+/* ---------- permission screen and Android surfaces ---------- */
+.sys { position: absolute; z-index: 4; left: 24px; right: 24px; top: 272px; padding: 24px; border-radius: 28px; background: #2b2b30; color: #e6e1e5; text-align: center; font-family: sans-serif; }
+.sys p { font-size: 18px; line-height: 24px; margin: 12px 0 20px; }
+.sys div { height: 48px; border-radius: 24px; background: #3d3d44; display: grid; place-items: center; margin-top: 8px; font-size: 14px; }
+.shade { padding: 24px 16px; display: flex; flex-direction: column; gap: 4px; font-family: sans-serif; }
+.clockface { text-align: center; font-size: 64px; line-height: 72px; margin: 24px 0 32px; }
+.notif { display: flex; gap: 12px; padding: 14px 16px; border-radius: 6px; background: #25262d; }
+.notif:first-of-type { border-radius: 24px 24px 6px 6px; }
+.notif:last-of-type { border-radius: 6px 6px 24px 24px; }
+.notif:only-of-type { border-radius: 24px; }
+.notif i { width: 28px; height: 28px; flex: none; border-radius: 14px; background: var(--peer); display: grid; place-items: center; }
+.notif small { display: block; color: var(--muted); font-size: 12px; }
+.notif b { display: block; font-size: 14px; }
+
+/* ---------- system sheet ---------- */
+.sheet { width: 1152px; padding: 32px; background: var(--bg); }
+.sheet h2 { margin: 28px 0 12px; }
+.sw { width: 126px; }
+.sw div { height: 64px; border-radius: 16px; border: 1px solid var(--line); margin-bottom: 8px; }
+.sw span { color: var(--muted); display: block; font-size: 12px; }
+.col { width: 312px; display: flex; flex-direction: column; }
+.col .btn { margin: 0 0 12px; }
+.col .say { margin-bottom: 12px; }
+.col .field { margin-bottom: 12px; }
+.sheet.solo { display: block; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const icon = (d, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const I = {
+  back: icon('<path d="M19 12H5M11 6l-6 6 6 6"/>'),
+  eye: icon('<path d="M2 12s3.5-6.500 10-6.500S22 12 22 12s-3.500 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="2.500"/>'),
+  alert: icon('<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.500v.010"/>'),
+  wifi: icon('<path d="M3 3l18 18M8.500 16a5 5 0 0 1 7 0M5 12.500a10 10 0 0 1 5-2.700M19 12.500a10 10 0 0 0-3-2.100M2 9a15 15 0 0 1 4-2.600M22 9A15 15 0 0 0 11 5M12 20h.010"/>'),
+  check: icon('<circle cx="12" cy="12" r="9"/><path d="M8 12.500l3 3 5-6"/>'),
+  clock: icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 14),
+  gear: icon('<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/>', 22),
+  chats: icon('<path d="M21 12a8 8 0 0 1-8 8H4v-8a8 8 0 0 1 17 0z"/>', 20),
+  people: icon('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 5a3.5 3.5 0 0 1 0 6.500M18 14.500a6.500 6.500 0 0 1 3.500 5.500"/>', 20),
+  more: icon('<path d="M12 5v.01M12 12v.01M12 19v.01"/>', 22),
+  send: icon('<path d="M12 19V5M6 11l6-6 6 6"/>', 22),
+  down: icon('<path d="M12 5v14M6 13l6 6 6-6"/>', 16),
+  copy: icon('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>', 18),
+  trash: icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', 18),
+  unfriend: icon('<circle cx="10" cy="8" r="3.5"/><path d="M3.500 20a6.500 6.500 0 0 1 13 0M16 11h6"/>', 18),
+  addfriend: icon('<circle cx="10" cy="8" r="3.5"/><path d="M3.500 20a6.500 6.500 0 0 1 13 0M19 8v6M16 11h6"/>', 22),
+  bell: icon('<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4M3 3l18 18"/>', 22),
+  mail: icon('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 8l8 6 8-6"/>'),
+};
+
+// Two overlapping bubbles: the two people in a 1:1 chat.
+const logo = (w) => `<svg class="logo" width="${w}" height="${w}" viewBox="0 0 96 96">
+  <path d="M30 8h16a22 22 0 0 1 0 44H14a6 6 0 0 1-6-6V30A22 22 0 0 1 30 8z" fill="#a5adff"/>
+  <path d="M50 36h16a22 22 0 0 1 22 22v24a6 6 0 0 1-6 6H50a26 26 0 0 1 0-52z" fill="#ffae70" stroke="#12131c" stroke-width="6"/>
+</svg>`;
+
+const status = `<div class="status"><span>9:41</span><svg viewBox="0 0 46 12"><path d="M0 4q7-7 14 0L7 12zM17 12L29 0v12zM36 1h2V0h4v1h2v11h-8z"/></svg></div>`;
+const bar = (o = {}) => `<div class="bar">${o.back ? `<div class="back">${I.back}</div>` : logo(36)}${o.step ? `<span class="step">${o.step}</span>` : ''}</div>`;
+const screen = (body) => `<div class="screen">${status}${body}<div class="gesture"></div></div>`;
+const head = (t, s) => `<h3>${t}</h3><p class="sub">${s}</p>`;
+
+function field(label, value = '', o = {}) {
+  const v = value || (o.ph ? `<span class="ph">${o.ph}</span>` : '');
+  return `<div class="field ${o.state || ''} ${o.first ? '' : 'gap'}"><div><span class="l">${label}</span><span class="v">${v}${o.state === 'focus' || o.caret ? '<i class="caret"></i>' : ''}</span></div>${o.eye ? `<span class="eye">${I.eye}</span>` : ''}</div>` +
+    (o.err ? `<div class="help err">${o.err}</div>` : o.help ? `<div class="help">${o.help}</div>` : '');
+}
+const btn = (label, state) => `<div class="btn ${state === 'off' ? 'off' : ''}">${state === 'busy' ? '<i class="spin"></i>' : label}</div>`;
+const say = (kind, ic, title, text, action) => `<div class="say ${kind}">${I[ic]}<div><strong>${title}</strong>${text ? `<span>${text}</span>` : ''}${action ? `<a>${action}</a>` : ''}</div></div>`;
+const offline = () => say('', 'wifi', 'No connection', "You can continue once you're back online.", 'Try again');
+const server = () => say('', 'alert', 'Something went wrong', "That's on our side. Try again.", 'Try again');
+
+function code(digits, o = {}) {
+  const cells = Array.from({ length: 6 }, (_, i) => {
+    const d = digits[i] || '';
+    const cls = o.err ? 'err' : o.off ? 'off' : (!o.busy && i === digits.length) ? 'focus' : '';
+    return `<div class="cell ${cls}">${d || (cls === 'focus' ? '<i class="caret"></i>' : '')}</div>`;
+  });
+  return `<div class="code">${cells.slice(0, 3).join('')}<div class="dash"></div>${cells.slice(3).join('')}</div>`;
+}
+const resend = (left) => `<div class="resend"><span>Didn't get it?</span>${left ? `<span class="link off">Resend in ${left}</span>` : '<span class="link">Resend code</span>'}</div>`;
+
+/* ---------- Login ---------- */
+function login(s) {
+  const filled = s !== 'default';
+  const dis = s === 'offline' ? 'off' : '';
+  const top = s === 'invalid-credentials' ? say('', 'alert', 'Wrong email or password', 'Check both and retype them.')
+    : s === 'offline' ? offline() : s === 'server-error' ? server() : '';
+  return screen(`<div class="content">${bar()}
+    ${head('Welcome back', 'Log in to pick up where you left off.')}
+    ${top}
+    ${field('Email', filled ? 'maya@example.com' : '', { first: true, ph: 'you@example.com', state: dis })}
+    ${field('Password', filled ? '••••••••••' : '', { eye: true, state: dis })}
+    <span class="link right">Forgot password?</span>
+    ${btn('Log in', s === 'submitting' ? 'busy' : (s === 'offline' || s === 'default') ? 'off' : '')}
+    <div class="foot">New here? <span class="link">Create account</span></div>
+  </div>`);
+}
+
+/* ---------- Sign up ---------- */
+function signup(s) {
+  const e = s === 'field-errors', f = s !== 'default';
+  const dis = s === 'offline' ? 'off' : '';
+  const taken = s === 'username-taken';
+  const top = s === 'email-registered' ? say('', 'alert', 'This email already has an account', '', 'Log in instead')
+    : s === 'offline' ? offline() : s === 'server-error' ? server() : '';
+  const compact = top ? head('Say hello', 'Create your account.') : head('Say hello', 'Create an account to start chatting.');
+  return screen(`<div class="content">${bar({ step: 'Step 1 of 2' })}
+    ${compact}
+    ${top}
+    ${field('Email', e ? 'maya@' : f ? 'maya@example.com' : '', { first: true, ph: 'you@example.com', state: e || s === 'email-registered' ? 'err' : dis, err: e ? 'Enter a valid email address.' : '' })}
+    ${field('Password', e ? '••••••' : f ? '••••••••••' : '', { eye: true, state: e ? 'err' : dis, err: e ? 'Use at least 8 characters.' : '', help: f ? '' : 'At least 8 characters' })}
+    ${field('Display name', e ? '' : f ? 'Maya Patel' : '', { state: e ? 'err' : dis, err: e ? 'Enter 1–30 characters.' : '' })}
+    ${field('Username', e ? '@maya.p' : f ? '@maya_p' : '', { ph: '@', state: e || taken ? 'err' : dis, err: e ? 'Use 3–20 characters: a–z, 0–9 or _' : taken ? 'That username is taken.' : '', help: "Permanent. You can't change it later." })}
+    ${btn('Create account', s === 'submitting' ? 'busy' : (s === 'offline' || s === 'default') ? 'off' : '')}
+    <div class="foot">Have an account? <span class="link">Log in</span></div>
+  </div>`);
+}
+
+/* ---------- Verify email ---------- */
+function verify(s) {
+  const digits = { default: '', submitting: '482913', 'wrong-code': '482931', 'expired-code': '482913', 'resend-sent': '', 'resend-available': '', unverified: '', offline: '482', 'server-error': '482913' }[s];
+  const top = {
+    'wrong-code': say('', 'alert', "That code isn't right", 'Check the latest email and re-enter it.'),
+    'expired-code': say('', 'alert', 'That code expired', 'Codes last 1 hour.', 'Send a new code'),
+    'resend-sent': say('ok', 'check', 'New code sent', 'Check your inbox and spam folder.'),
+    unverified: say('info', 'mail', "Your email isn't verified yet", 'We just sent you a new code.'),
+    offline: offline(), 'server-error': server(),
+  }[s] || '';
+  const err = s === 'wrong-code' || s === 'expired-code';
+  const b = s === 'submitting' ? 'busy' : digits.length < 6 || err || s === 'offline' ? 'off' : '';
+  const left = s === 'resend-available' || s === 'expired-code' || s === 'wrong-code' ? '' : s === 'resend-sent' || s === 'unverified' ? '1:00' : '0:45';
+  return screen(`<div class="content">${bar({ back: true, step: 'Step 2 of 2' })}
+    ${head('Check your email', 'Enter the 6-digit code we sent to<br><b>maya@example.com</b>')}
+    ${top}
+    ${code(digits, { err, off: s === 'offline', busy: s === 'submitting' })}
+    ${resend(left)}
+    ${btn('Verify', b)}
+  </div>`);
+}
+
+/* ---------- Forgot password ---------- */
+function forgot(s) {
+  const top = s === 'offline' ? offline() : s === 'server-error' ? server() : '';
+  return screen(`<div class="content">${bar({ back: true })}
+    ${head('Forgot your password?', "Enter your email and we'll send you a 6-digit code.")}
+    ${top}
+    ${field('Email', s === 'default' ? '' : 'maya@example.com', { first: true, state: s === 'default' ? 'focus' : s === 'offline' ? 'off' : '' })}
+    ${btn('Send code', s === 'submitting' ? 'busy' : (s === 'offline' || s === 'default') ? 'off' : '')}
+  </div>`);
+}
+
+/* ---------- Reset code + new password ---------- */
+function reset(s) {
+  const d = s === 'default' || s === 'resend-available' ? '' : '482913';
+  const bad = s === 'bad-code', weak = s === 'weak-password', off = s === 'offline';
+  const top = bad ? say('', 'alert', "That code didn't work", 'It may be wrong or expired. Re-enter it or get a new one.') : off ? offline() : s === 'server-error' ? server() : '';
+  return screen(`<div class="content">${bar({ back: true })}
+    ${head('New password', 'Enter the code sent to <b>maya@example.com</b>')}
+    ${top}
+    ${code(d, { err: bad, off, busy: s === 'submitting' })}
+    ${resend(bad || s === 'resend-available' ? '' : '0:45')}
+    <div style="height:24px;flex:none"></div>
+    ${field('New password', !d ? '' : weak ? '••••••' : '••••••••••', { first: true, eye: true, state: weak ? 'err' : off ? 'off' : '', err: weak ? 'Use at least 8 characters.' : '', help: 'At least 8 characters' })}
+    ${btn('Save password', s === 'submitting' ? 'busy' : (!d || off || bad || weak) ? 'off' : '')}
+  </div>`);
+}
+
+/* ---------- shared: tabs and banner ---------- */
+const banner = (s) => s === 'offline' ? `<div class="banner">No connection</div>` : s === 'reconnecting' ? `<div class="banner"><i class="spin light"></i>Reconnecting…</div>` : '';
+const tabs = (on = 'chats', n = 2) => `<div class="tabs"><div class="tab ${on === 'chats' ? 'on' : ''}"><i>${I.chats}</i>Chats</div><div class="tab ${on === 'friends' ? 'on' : ''}"><i>${I.people}${n ? `<b>${n}</b>` : ''}</i>Friends</div></div>`;
+const avatar = (n, small) => `<div class="avatar ${small ? 's' : ''}">${n.split(' ').map((w) => w[0]).slice(0, 2).join('')}</div>`;
+
+/* ---------- Chats ---------- */
+function item(name, preview, time, o = {}) {
+  const mark = o.pending ? I.clock : o.failed ? `<b class="bad">!</b>` : '';
+  return `<div class="item ${o.unread ? 'new' : ''}">${avatar(name)}<div class="mid"><div class="n">${name}</div><div class="p">${mark}<span>${preview}</span></div></div><div class="end">${time}${o.unread ? `<b class="badge">${o.unread}</b>` : ''}</div></div>`;
+}
+function chats(s) {
+  const rows = [
+    item('Sam Rivera', 'Are we still on for Saturday?', '9:38', { unread: 2 }),
+    item('Ines Moreau', 'On the train, back at six', '9:12', { pending: true }),
+    item('Theo Okafor', 'ok that is actually hilarious, send me the whole thing', 'Yesterday', { unread: '99+' }),
+    item('Priya Nair', 'Thanks for the book!', 'Yesterday'),
+    item('Jonas Weber', 'See you there', 'Sunday', { failed: true }),
+    item('Lucía Ortega', 'https://example.com/recipes/dal', '12 Dec'),
+  ];
+  const body = s === 'loading' ? `<div class="center"><i class="spin light"></i></div>`
+    : s === 'empty' ? `<div class="center">${logo(72)}<strong>No chats yet</strong>Pick someone in Friends and say hi.<span class="link">Go to Friends</span></div>`
+    : s === 'error' ? `<div class="center">${say('', 'alert', 'Something went wrong', "That's on our side.", 'Try again')}</div>`
+    : `<div class="list">${rows.join('')}</div>`;
+  return screen(`<div class="top"><h4>Chats</h4><div class="ib">${I.gear}</div></div>${banner(s)}${body}${tabs()}`);
+}
+
+const dialog = (title, text, action, o = {}) => `<div class="scrim"></div><div class="dialog"><h5>${title}</h5><p>${text}</p>${o.note || ''}<div class="acts"><span class="link">Cancel</span><div class="btn ${o.off ? 'off' : 'danger'}">${o.busy ? '<i class="spin"></i>' : action}</div></div></div>`;
+function unfriendDialog(s) {
+  const note = s === 'unfriend-offline' ? `<div class="note">${I.wifi}No connection. Try again once you're back online.</div>` : s === 'unfriend-error' ? `<div class="note">${I.alert}Something went wrong. Try again.</div>` : '';
+  return dialog('Unfriend Sam Rivera?', "You won't be able to message each other. Your chat history stays.", s === 'unfriend-error' ? 'Try again' : 'Unfriend', { note, off: s === 'unfriend-offline', busy: s === 'unfriend-progress' });
+}
+
+/* ---------- Chat ---------- */
+const day = (d) => `<div class="day">${d}</div>`;
+const them = (t, time, o = '') => `<div class="msg ${o}">${t}<time>${time}</time></div>`;
+const me = (t, time, o = '') => `<div class="msg me ${o}">${t}<time>${time || I.clock}</time></div>`;
+const failed = (t, o = '') => `<div class="failed"><div class="msg me ${o}">${t}</div>${I.alert}</div>`;
+const history = () => [
+  day('Yesterday'),
+  them('Did you finish the book?', '18:02'),
+  me('Last night. That ending!', '18:05', 'turn'),
+  me('I need to talk about it', '18:05'),
+  them('Saturday? I know a place with good coffee', '18:11', 'turn'),
+  me('Yes please', '18:12', 'turn'),
+  day('Today'),
+  them('Here it is: <u>example.com/cafe</u>', '9:30'),
+];
+function composer(s) {
+  const long = 'So about Saturday.<br><br>I can do any time after eleven, but I have to be home by four because the plumber is coming. If that works for you, let’s meet at the café and then walk along the river<i class="caret"></i>';
+  const text = s === 'typing-long' ? long : s === 'typing' ? 'Sounds great<i class="caret"></i>' : s === 'near-limit' ? '…and that is the whole story, from the very beginning to the part with the goose<i class="caret"></i>' : '<span class="ph">Message</span>';
+  const on = ['typing', 'typing-long', 'near-limit'].includes(s);
+  return `<div class="composer"><div class="input">${text}${s === 'near-limit' ? '<div class="count">3,912 / 4,000</div>' : ''}</div><div class="send ${on ? '' : 'off'}">${I.send}</div></div>`;
+}
+function chat(s) {
+  const menuOpen = s === 'menu';
+  const dlg = s.startsWith('unfriend-');
+  const top = `<div class="top chat"><div class="ib">${I.back}</div>${avatar('Sam Rivera', true)}<div class="who">Sam Rivera</div>${s === 'read-only' ? '' : `<div class="ib">${I.more}</div>`}</div>`;
+  let m = history();
+  if (s === 'pending') m.push(me('Perfect, see you at 11', '', 'turn'), me('I’ll bring the book', ''));
+  else if (s === 'failed' || s === 'held-failed') m.push(failed('Perfect, see you at 11', s === 'held-failed' ? 'held' : ''));
+  else if (s === 'offline') m.push(me('Perfect, see you at 11', '9:34', 'turn'), me('I’ll bring the book', ''));
+  else if (s !== 'new-messages') m.push(me('Perfect, see you at 11', '9:34', s === 'held-sent' ? 'turn held' : 'turn'), '<div class="seen">Seen</div>', them('Are we still on for Saturday?', '9:38', 'turn'));
+  if (s === 'loading-older') m = ['<div class="older"><i class="spin light" style="display:block"></i></div>', ...m.slice(1)];
+  if (s === 'older-error') m = [`<div class="chip">Couldn’t load older messages <span class="link">Try again</span></div>`, ...m.slice(1)];
+  let thread = m.join('');
+  if (s === 'loading') thread = `<div class="center"><i class="spin light"></i></div>`;
+  if (s === 'empty') thread = `<div class="center">${avatar('Sam Rivera')}<strong>Say hi</strong>This is the start of your chat with Sam.</div>`;
+  if (s === 'new-messages') thread += `<div class="pill">${I.down}2 new messages</div>`;
+  const bottom = s === 'read-only' ? `<div class="readonly">You can't message this person</div>` : composer(s);
+  let over = '';
+  if (menuOpen) over = `<div class="menu" style="top:84px;right:12px"><div>${I.unfriend}Unfriend</div></div>`;
+  if (s === 'held-sent') over = `<div class="scrim"></div><div class="menu" style="right:24px;bottom:214px"><div>${I.copy}Copy text</div></div>`;
+  if (s === 'held-failed') over = `<div class="scrim"></div><div class="menu" style="right:40px;bottom:134px"><div>${I.copy}Copy text</div><div class="danger">${I.trash}Discard</div></div>`;
+  if (dlg) over = unfriendDialog(s);
+  const net = s === 'offline' || s === 'unfriend-offline' ? 'offline' : s;
+  return screen(`${top}${banner(net)}<div class="thread">${thread}</div>${bottom}${over}`);
+}
+
+/* ---------- Friends ---------- */
+const person = (name, user, end = '', o = '') => `<div class="person ${o}">${avatar(name)}<div class="mid"><div class="n">${name}</div><div class="u">@${user}</div></div>${end}</div>`;
+const answer = (o = {}) => `<div class="pair"><div class="sm ${o.off ? 'off' : ''}">${o.busy ? '<i class="spin"></i>' : 'Accept'}</div><div class="sm quiet ${o.off || o.busy ? 'off' : ''}">Decline</div></div>`;
+const incoming = (name, user, o) => `<div class="person req">${avatar(name)}<div class="mid"><div class="n">${name}</div><div class="u">@${user}</div>${answer(o)}</div></div>`;
+const outgoing = (name, user, o = {}) => person(name, user, `<div class="pend">Pending${o.busy ? '<i class="spin light"></i>' : `<span class="link ${o.off ? 'off' : ''}">Cancel</span>`}</div>`);
+function friends(s) {
+  const off = s === 'offline';
+  const noReq = ['no-requests', 'held', 'unfriend-confirm'].includes(s), noFriends = s === 'no-friends';
+  const inc = [incoming('Dana Kim', 'dana_k', { off, busy: s === 'in-progress' }), incoming('Omar Haddad', 'omarh', { off })];
+  if (s === 'request-gone') inc.shift();
+  const list = [['Ines Moreau', 'ines_m'], ['Jonas Weber', 'jweber'], ['Lucía Ortega', 'lucia_o'], ['Priya Nair', 'priya'], ['Sam Rivera', 'samr'], ['Theo Okafor', 'theo_o']]
+    .map(([n, u]) => person(n, u, '', s === 'held' && u === 'samr' ? 'held' : ''));
+  const sections = (noReq ? '' : `<div class="sect">Incoming requests</div>${inc.join('')}<div class="sect">Outgoing requests</div>${outgoing('Marta Silva', 'marta_s', { off })}`) +
+    `<div class="sect">Friends</div>` + (noFriends ? `<div class="none">No friends yet.<span class="link">Add friend</span></div>` : list.join(''));
+  const body = s === 'loading' ? `<div class="center"><i class="spin light"></i></div>`
+    : s === 'empty' ? `<div class="center">${logo(72)}<strong>No friends yet</strong>Find people by their exact username.<span class="link">Add friend</span></div>`
+    : s === 'error' ? `<div class="center">${say('', 'alert', 'Something went wrong', "That's on our side.", 'Try again')}</div>`
+    : `<div class="list">${sections}</div>`;
+  const n = ['loading', 'empty', 'error'].includes(s) || noReq ? 0 : inc.length;
+  const toast = s === 'request-gone' ? say('info', 'alert', 'Request no longer exists', 'The list is up to date now.')
+    : s === 'action-error' ? say('', 'alert', 'Something went wrong', '', 'Try again') : '';
+  let over = toast ? `<div class="toast" style="bottom:108px">${toast}</div>` : '';
+  if (s === 'held') over = `<div class="menu" style="right:24px;top:470px"><div>${I.unfriend}Unfriend</div></div>`;
+  if (s === 'unfriend-confirm') over = unfriendDialog(s);
+  return screen(`<div class="top"><h4>Friends</h4><div class="ib">${I.addfriend}</div></div>${banner(s)}${body}${tabs('friends', n)}${over}`);
+}
+
+/* ---------- Add friend ---------- */
+function addFriend(s) {
+  const value = { idle: '', typing: 'dana', 'invalid-format': 'dana.k', 'not-found': 'danny_k', self: 'maya_p', 'already-friends': 'samr', 'outgoing-pending': 'marta_s' }[s] ?? 'dana_k';
+  const bad = s === 'invalid-format';
+  const field_ = field('Username', value ? '@' + value : '', { first: true, ph: '@username', state: bad ? 'err' : s === 'idle' || s === 'typing' ? 'focus' : '', err: bad ? 'Use 3–20 characters: a–z, 0–9 or _' : '' });
+  const card = (name, user, action) => `<div class="card">${avatar(name)}<strong>${name}</strong><span>@${user}</span>${action}</div>`;
+  const dana = (action) => card('Dana Kim', 'dana_k', action);
+  const result = {
+    idle: `<div class="hint">Enter their exact username.</div>`,
+    typing: btn('Search'),
+    searching: `<div class="hint"><i class="spin light"></i></div>`,
+    offline: `<div style="height:24px"></div>${offline()}`,
+    error: `<div style="height:24px"></div>${server()}`,
+    found: dana(btn('Send request')),
+    sending: dana(btn('', 'busy')),
+    'send-error': dana(`${btn('Try again')}<div class="help err">Something went wrong.</div>`),
+    'not-found': `<div class="hint">No user found</div>`,
+    self: card('Maya Patel', 'maya_p', `<div class="note">That's you</div>`),
+    'already-friends': card('Sam Rivera', 'samr', `<div class="note">Already friends</div>`),
+    'outgoing-pending': card('Marta Silva', 'marta_s', `<div class="note">Pending</div><div class="pair"><div class="sm quiet">Cancel request</div></div>`),
+    'incoming-pending': dana(`<div class="note">Sent you a friend request</div>${answer()}`),
+    'request-gone': dana(btn('Send request')),
+  }[s] || '';
+  const toast = s === 'request-gone' ? `<div class="toast" style="bottom:32px">${say('info', 'alert', 'Request no longer exists', '')}</div>` : '';
+  return screen(`<div class="top chat"><div class="ib">${I.back}</div><h4>Add friend</h4></div><div class="content" style="padding-top:16px">${field_}${result}</div>${toast}`);
+}
+
+/* ---------- Settings ---------- */
+function settings(s) {
+  const off = s === 'offline';
+  const edit = ['editing', 'saving', 'validation-error', 'save-error'].includes(s);
+  const bad = s === 'validation-error';
+  const name = bad ? '' : edit ? 'Maya P.' : 'Maya Patel';
+  const save = edit ? `<span class="save link ${bad ? 'off' : ''}">${s === 'saving' ? '<i class="spin"></i>' : 'Save'}</span>` : '';
+  const nameField = `<div class="field ${bad ? 'err' : edit ? 'focus' : off ? 'off' : ''}"><div><span class="l">Display name</span><span class="v">${name}${edit && s !== 'saving' ? '<i class="caret"></i>' : ''}</span></div>${save}</div>` +
+    (bad ? '<div class="help err">Enter 1–30 characters.</div>' : off ? '<div class="help">Connect to the internet to change your name.</div>' : s === 'save-error' ? '<div class="help err">Something went wrong. Try again.</div>' : '');
+  const notif = s === 'notifications-off' ? `<div class="cardrow">${I.bell}<div>Notifications are off<small>Open system settings</small></div></div>` : '';
+  let over = '';
+  if (s === 'unsent-confirm') over = dialog('Log out?', "2 messages won't be sent. Logging out removes them from this phone.", 'Log out');
+  if (s === 'logout-offline') over = dialog("Couldn't log out", "No connection. If you log out anyway, this phone's data is removed.", 'Log out anyway');
+  if (s === 'logout-failed') over = dialog("Couldn't log out", "Something went wrong. If you log out anyway, this phone's data is removed.", 'Log out anyway');
+  return screen(`<div class="top chat"><div class="ib">${I.back}</div><h4>Settings</h4></div><div class="content" style="padding-top:16px">
+    ${nameField}
+    <div class="ro"><span>Username</span><div>@maya_p</div></div>
+    <div class="ro"><span>Email</span><div>maya@example.com</div></div>
+    ${notif}
+    <div class="out">${s === 'logging-out' ? '<i class="spin"></i>' : 'Log out'}</div>
+    <div class="ver">Version 1.0.0</div>
+  </div>${over}`);
+}
+
+/* ---------- Notification permission and notifications ---------- */
+function permission(s) {
+  const over = s === 'system-prompt' ? `<div class="scrim"></div><div class="sys">${I.bell.replace('M3 3l18 18', '')}<p>Allow <b>chat-app</b> to send you notifications?</p><div>Allow</div><div>Don’t allow</div></div>` : '';
+  return screen(`<div class="content"><div class="center" style="padding:0">${logo(96)}<strong>Don't miss a message</strong>Turn on notifications to hear about new messages and friend requests.</div>${btn('Turn on')}<div style="text-align:center;padding-top:20px"><span class="link">Not now</span></div></div>${over}`);
+}
+const notif = (channel, title, text) => `<div class="notif"><i>${logo(20).replace(/#a5adff|#ffae70/g, '#12131c').replace('stroke="#12131c"', 'stroke="#a5adff"')}</i><div><small>chat-app · ${channel}</small><b>${title}</b>${text}</div></div>`;
+function notifications(s) {
+  const rows = s === 'lock-private'
+    ? [notif('Messages', 'New message', ''), notif('Friend requests', 'Friend request', '')]
+    : [notif('Messages', 'Sam Rivera', 'Are we still on for Saturday?'), notif('Messages', 'Theo Okafor', 'ok that is actually hilarious, send me the whole thing, I have been waiting all day to hear how it e…'), notif('Friend requests', 'Dana Kim sent you a friend request', ''), notif('Friend requests', 'Marta Silva accepted your friend request', '')];
+  return screen(`<div class="shade"><div class="clockface">9:41</div>${rows.join('')}</div>`);
+}
+
+const splash = () => screen(`<div class="splash">${logo(112)}<div class="word">chat-app</div></div><div class="dots"><i></i><i></i><i></i></div>`);
+
+const groups = [
+  ['Splash', 'splash', splash, ['checking']],
+  ['Login', 'login', login, ['default', 'submitting', 'invalid-credentials', 'offline', 'server-error']],
+  ['Sign up', 'signup', signup, ['default', 'field-errors', 'username-taken', 'submitting', 'email-registered', 'offline', 'server-error']],
+  ['Verify email', 'verify-email', verify, ['default', 'submitting', 'wrong-code', 'expired-code', 'resend-sent', 'resend-available', 'unverified', 'offline', 'server-error']],
+  ['Forgot password', 'forgot-password', forgot, ['default', 'submitting', 'offline', 'server-error']],
+  ['Reset password', 'reset-password', reset, ['default', 'submitting', 'bad-code', 'weak-password', 'resend-available', 'offline', 'server-error']],
+  ['Chats', 'chats', chats, ['populated', 'loading', 'empty', 'offline', 'reconnecting', 'error']],
+  ['Chat', 'chat', chat, ['populated', 'loading', 'empty', 'typing', 'typing-long', 'near-limit', 'pending', 'failed', 'offline', 'reconnecting', 'loading-older', 'older-error', 'new-messages', 'read-only', 'held-sent', 'held-failed', 'menu', 'unfriend-confirm', 'unfriend-progress', 'unfriend-offline', 'unfriend-error']],
+  ['Friends', 'friends', friends, ['populated', 'loading', 'empty', 'no-requests', 'no-friends', 'offline', 'reconnecting', 'error', 'in-progress', 'request-gone', 'action-error', 'held', 'unfriend-confirm']],
+  ['Add friend', 'add-friend', addFriend, ['idle', 'typing', 'invalid-format', 'searching', 'offline', 'error', 'found', 'sending', 'send-error', 'not-found', 'self', 'already-friends', 'outgoing-pending', 'incoming-pending', 'request-gone']],
+  ['Settings', 'settings', settings, ['default', 'editing', 'saving', 'validation-error', 'save-error', 'offline', 'notifications-off', 'logging-out', 'unsent-confirm', 'logout-offline', 'logout-failed']],
+  ['Notification permission', 'permission', permission, ['default', 'system-prompt']],
+  ['Notifications', 'notifications', notifications, ['shade', 'lock-private']],
+];
+
+function sheet() {
+  const colors = [['background', '#12131c'], ['surface', '#1c1e2b'], ['surface-2', '#272a3b'], ['line', '#3b405a'], ['text', '#f4f1ea'], ['muted', '#a3a7bf'], ['accent (you)', '#ffae70'], ['on-accent', '#2b1606'], ['peer (them)', '#a5adff'], ['error', '#ff8089'], ['success', '#7fd8be']];
+  return `<div class="sheet">
+    <div style="display:flex;align-items:center;gap:20px">${logo(72)}<div><div class="word">Dusk</div><div style="color:var(--muted)">Two bubbles, two colors: apricot is you, periwinkle is them.</div></div></div>
+    <h2>Color</h2><div class="row" style="gap:16px">${colors.map(([n, c]) => `<div class="sw"><div style="background:${c}"></div>${n}<span>${c}</span></div>`).join('')}</div>
+    <h2>Type</h2>
+    <div style="font:700 34px/38px Bricolage">Bricolage Grotesque — headings</div>
+    <div style="font-size:16px;margin-top:8px">Figtree 16 — inputs, buttons. <span style="color:var(--muted)">Figtree 14 / 12 — supporting text and labels.</span></div>
+    <h2>Components</h2>
+    <div class="row" style="gap:48px;align-items:flex-start">
+      <div class="col">${field('Email', '', { first: true, ph: 'you@example.com' })}<div style="height:12px"></div>${field('Email', 'maya@', { first: true, state: 'focus' })}<div style="height:12px"></div>${field('Email', 'maya@', { first: true, state: 'err', err: 'Enter a valid email address.' })}</div>
+      <div class="col">${btn('Primary')}${btn('', 'busy')}${btn('Disabled', 'off')}<span class="link">Text action</span></div>
+      <div class="col">${say('', 'alert', 'Error', 'The app replies like a received message.', 'Action')}${say('ok', 'check', 'Success', 'Confirmation.')}${say('info', 'mail', 'Notice', 'Neutral information.')}</div>
+    </div>
+  </div>`;
+}
+
+const q = new URLSearchParams(location.search).get('s');
+const root = document.getElementById('root');
+if (q === 'list') {
+  root.textContent = groups.flatMap(([, id, , states]) => states.map((s) => `${id}_${s}`)).join(' ');
+} else if (q === 'sheet') {
+  root.innerHTML = sheet();
+} else if (q && q.startsWith('group-')) {
+  const [, id, fn, states] = groups.find((g) => 'group-' + g[1] === q);
+  root.innerHTML = `<div class="gallery"><div class="row">${states.map((s) => `<figure>${fn(s)}<figcaption>${s}</figcaption></figure>`).join('')}</div></div>`;
+} else if (q) {
+  const [id, state] = q.split('_');
+  root.innerHTML = groups.find((g) => g[1] === id)[2](state);
+} else {
+  root.innerHTML = `<div class="gallery"><h1>chat-app · mockups</h1>${groups.map(([name, , fn, states]) => `<h2>${name}</h2><div class="row">${states.map((s) => `<figure>${fn(s)}<figcaption>${s}</figcaption></figure>`).join('')}</div>`).join('')}<h2>System</h2>${sheet()}</div>`;
+}
+</script>
+</body>
+</html>
