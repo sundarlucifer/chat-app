@@ -25,7 +25,7 @@ opening a PR.
 ## Workflow
 - Step 1. Align (user + agent): discuss until we agree on the problem
 - Step 2. PRD (user + agent): write down what we're building, including every screen and its states
-- Step 2.5. Design (user): design the screens in Figma, export PNGs and design tokens to `design/`
+- Step 2.5. Design (user + agent): agent builds HTML mockups in `design/`, renders PNGs and writes `design/tokens.md`; user reviews
 - Step 3. Stories (user + agent): split the PRD into small tasks; needs the designs first
 - Step 4. Implement (agent, AFK): write code with tests
 - Step 5. QA (user): manual testing

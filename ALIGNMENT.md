@@ -185,13 +185,13 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Considered:** stock Material 3 with light + dark, Material 3 light only.
 
 ### Q33. Who makes the mockups, and when
-**Decision:** The user designs them in Figma and brings them after the PRD, before stories (step 3) are written.
-**Implications:** step 3 is blocked until designs exist; the PRD should include a screen and state inventory to design from.
-**Considered:** agent-made HTML mockups, a design ticket in step 4, no mockups.
+**Decision:** The agent designs them as local HTML mockups (`design/mockups.html`, rendered to PNG by `design/render.sh`) and the user reviews them, after the PRD and before stories (step 3) are written.
+**Implications:** step 3 is blocked until designs exist; the PRD's screen and state inventory is what gets designed. `design/mockups.html` is the editable source: change it and re-render rather than editing PNGs.
+**Considered:** the user designing in Figma (tried: subscription limits on both the Figma agent and Figma MCP, and the generated design system was disliked), a design ticket in step 4, no mockups.
 
 ### Q34. Design handoff
-**Decision:** Each screen exported as a PNG into `design/` in the repo, plus a short md with colors, fonts and spacing. UI tickets reference these files.
-**Considered:** Figma MCP server, both.
+**Decision:** Each screen state is committed as a PNG in `design/png/` (`<screen>_<state>.png`, 360x800 dp at 2x), plus `design/tokens.md` with colors, fonts and spacing. UI tickets reference these files.
+**Considered:** Figma exports, Figma MCP server (Q33).
 
 ### Q35. Theme
 **Decision:** Dark only, regardless of the system setting.
@@ -348,7 +348,7 @@ Nothing blocks the PRD.
 
 ### Prerequisites that need the user
 - Private GitHub repo and `gh` access, before step 3 (Q41)
-- Figma designs exported to `design/`, after the PRD and before step 3 (Q33, Q34)
+- Designs for every screen and state in `design/`, reviewed by the user, after the PRD and before step 3 (Q33, Q34)
 - Firebase project, before the push tickets
 - Hosted Supabase project, Gmail app password, signing key and a real phone, for the deploy milestone (Q2, Q4, Q6, Q42)
 

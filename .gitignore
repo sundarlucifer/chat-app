@@ -1,2 +1,6 @@
 # Claude Code local (per-user) settings
 .claude/settings.local.json
+
+# Rendered design mockups (regenerate with design/render.sh)
+design/png/
+design/overview/
