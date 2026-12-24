@@ -59,7 +59,8 @@ abstract final class AppTheme {
         filled: true,
         fillColor: _surface,
         hoverColor: Colors.transparent,
-        contentPadding: const EdgeInsets.fromLTRB(18, 10, 18, 10),
+        // Material adds 4 at each side, for 18 in total.
+        contentPadding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
         floatingLabelBehavior: FloatingLabelBehavior.always,
         floatingLabelStyle: WidgetStateTextStyle.resolveWith(
           (states) => floating.copyWith(

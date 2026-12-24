@@ -29,6 +29,16 @@ void main() {
     expect(_boxHeight(tester), 60);
   });
 
+  testWidgets('insets label and helper 18 from the box edge', (tester) async {
+    await tester.pumpThemed(
+      const AppTextField(label: 'Password', helperText: 'At least 8'),
+    );
+
+    final left = tester.getTopLeft(find.byType(InputDecorator)).dx;
+    expect(tester.getTopLeft(find.text('Password')).dx - left, 18);
+    expect(tester.getTopLeft(find.text('At least 8')).dx - left, 18);
+  });
+
   testWidgets('shows the error inline instead of the helper', (tester) async {
     await tester.pumpThemed(
       const AppTextField(
