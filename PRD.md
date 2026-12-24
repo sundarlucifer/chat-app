@@ -449,12 +449,12 @@ No open question blocks Step 2.5 (Design) or Step 3 (Stories). This section gath
 | Needed | Before | Ref |
 |---|---|---|
 | Designs in `design/` (PNGs and `tokens.md`), covering every screen and state in section 3 | Step 3 | Q33, Q34 |
-| Private GitHub repo with `gh` access (the user runs `git init` and creates the repo) | Step 3 | Q39, Q41 |
+| GitHub repo (public, Q39) with `gh` access (the user runs `git init` and creates the repo) | Step 3 | Q39, Q41 |
 | Firebase project (FCM) and the service account key | The push tickets | 3.5 |
 | Hosted Supabase project, Gmail app password for SMTP, release signing key, a real phone | The deploy milestone | Q2, Q4, Q6, Q42 |
 
 ### 5.2 Decisions deferred to stories
-Details the PRD deliberately leaves open, which the story or the implementing agent picks (state the choice in the PR):
+Details the PRD deliberately leaves open, which the story or the implementing agent picks (state the choice in the PR). Conversation ID, read pointer storage, Edge Function invocation and the local/hosted switch were settled in Step 3 (Q69-Q72):
 - Deterministic conversation ID scheme (e.g. UUIDv5 of the two sorted user IDs) (3.3, Q15).
 - Local/hosted switch mechanism: flavors or `--dart-define` (4.1).
 - Mechanism that invokes the Edge Function (database webhook, trigger with `pg_net`, or Realtime) and the shared-secret check (3.5).
