@@ -3,8 +3,8 @@
 A 1:1 chat app in Flutter, Android first. This is a learning project for
 agentic development, built properly (tests, reviews, git), not for publishing.
 
-Decisions from the Align step are in `ALIGNMENT.md` (numbered Q1–Q68, large file;
-Q44+ were added during the PRD step). Don't read it by default. Open it only when a task depends on a product or
+Decisions from the Align step are in `ALIGNMENT.md` (numbered Q1–Q72, large file;
+Q44–Q68 were added during the PRD step, Q69–Q72 during Stories). Don't read it by default. Open it only when a task depends on a product or
 behavior decision (e.g. offline rules, push behavior, friend requests), and
 then read only the relevant Q sections (grep for `### Q` headings or keywords).
 Entries cite each other by Q number, so follow those references as needed.
@@ -31,6 +31,8 @@ opening a PR.
 - Step 5. QA (user): manual testing
 
 The user starts each step with their own prompt. Don't move to the next step unprompted.
+
+Stories are GitHub Issues titled `S-n: <name>`. Work in ID order unless blocked.
 
 ## Context budget
 Applies to implementation sessions (Step 4).
