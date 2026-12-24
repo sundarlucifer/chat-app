@@ -4,3 +4,43 @@
 # Rendered design mockups (regenerate with design/render.sh)
 design/png/
 design/overview/
+
+# Build config: only the example is tracked; local and hosted values are not
+/config/*
+!/config/example.json
+.env
+.env.*
+
+# Signing keys
+key.properties
+*.jks
+*.keystore
+*.p12
+
+# Firebase and service account keys
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+*service_account*.json
+*serviceaccount*.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
+
+# Flutter/Dart
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+app.*.symbols
+app.*.map.json
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# IDE and OS
+*.iml
+*.log
+.idea/
+.DS_Store
