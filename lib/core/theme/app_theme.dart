@@ -109,6 +109,13 @@ abstract final class AppTheme {
       family: _display,
       lineHeight: 38,
     ).copyWith(letterSpacing: -0.6),
+    // Empty state title.
+    headlineMedium: _style(
+      24,
+      FontWeight.w700,
+      family: _display,
+      lineHeight: 30,
+    ),
     // Code digit.
     headlineSmall: _style(26, FontWeight.w600, family: _display),
     // Button, then small button.

@@ -28,6 +28,7 @@ Fonts are bundled in `fonts/` (OFL); the app's `pubspec.yaml` loads them from th
 | Use | Font | Weight | Size / line height (sp) |
 |---|---|---|---|
 | Heading | Bricolage Grotesque | 700 | 34 / 38, letter spacing -0.6 |
+| Empty state title | Bricolage Grotesque | 700 | 24 / 30 |
 | Code digit | Bricolage Grotesque | 600 | 26 |
 | Button | Figtree | 700 | 16 |
 | Small button | Figtree | 700 | 13 |
@@ -40,7 +41,7 @@ Fonts are bundled in `fonts/` (OFL); the app's `pubspec.yaml` loads them from th
 
 - Screen side padding 24; gap between fields 12; button top margin 24.
 - Primary button: height 56, radii 24 except bottom-right 6 (shaped like a sent message).
-- System message (errors, notices): radii 20 except bottom-left 6 (shaped like a received message).
+- System message (errors, notices): radii 20 except bottom-left 6 (shaped like a received message). Title Figtree 700 14, body 13, muted.
 - Input: height 60, radius 16, label inside, 1.5 outline only on focus or error.
 - Code input: six 44x60 cells, radius 14, grouped 3 + 3.
 
