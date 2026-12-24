@@ -44,3 +44,6 @@ app.*.map.json
 *.log
 .idea/
 .DS_Store
+
+# Written by tool/check.sh
+/test/coverage_imports_test.dart
