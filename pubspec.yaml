@@ -19,3 +19,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: Bricolage Grotesque
+      fonts:
+        - asset: design/fonts/BricolageGrotesque.ttf
+    - family: Figtree
+      fonts:
+        - asset: design/fonts/Figtree.ttf
