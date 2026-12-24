@@ -32,6 +32,8 @@ opening a PR.
 
 The user starts each step with their own prompt. Don't move to the next step unprompted.
 
+Stories are GitHub Issues titled `S-n: <name>`. Work in ID order unless blocked.
+
 ## Context budget
 Applies to implementation sessions (Step 4).
 - Delegate to sub-agents (this is an explicit request to spawn them):
