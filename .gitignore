@@ -44,3 +44,6 @@ app.*.map.json
 *.log
 .idea/
 .DS_Store
+
+# Machine-specific agent instructions
+CLAUDE.local.md
