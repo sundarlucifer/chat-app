@@ -32,6 +32,17 @@ opening a PR.
 
 The user starts each step with their own prompt. Don't move to the next step unprompted.
 
+## Context budget
+Applies to implementation sessions (Step 4).
+- Delegate to sub-agents (this is an explicit request to spawn them):
+  - finding code and patterns: Explore sub-agent, returns file and line references
+  - full test, coverage and build runs: sub-agent, returns failures and the coverage figure only
+  - comparing emulator screenshots with design PNGs: sub-agent, returns a list of mismatches
+- Write code and its tests in the main session. Run short, quiet commands directly.
+- Read only what the story's Read list names, plus the code you change.
+- Don't read `design/mockups.html`; use the PNGs and `design/tokens.md`.
+- At about 100k tokens of context, commit, note the progress on the issue and stop.
+
 ## Handling ambiguity
 If the spec is ambiguous, pick the simplest option consistent with
 `ALIGNMENT.md`, state the assumption in the PR description, and don't stop to

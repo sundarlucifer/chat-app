@@ -210,9 +210,9 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Considered:** gating logic layers only, Dart coverage without backend tests.
 
 ### Q39. Git and review flow
-**Decision:** Private GitHub repo. One branch and PR per ticket; CI runs tests and the coverage gate; an advisory agent code review, started by the user in a separate fresh session, with findings as PR comments; the user decides and merges.
-**Implications:** the user does git init and creates the private repo (with `gh` access) before step 3, since tickets are GitHub Issues (Q41). CI and the coverage gate belong in the first tickets.
-**Considered:** auto-merge, local branches only, committing to main.
+**Decision:** Public GitHub repo (changed from private during step 3). One branch and PR per ticket; CI runs tests and the coverage gate; an advisory agent code review, started by the user in a separate fresh session, with findings as PR comments; the user decides and merges.
+**Implications:** the user does git init and creates the repo (with `gh` access) before step 3, since tickets are GitHub Issues (Q41). Code, docs and issues are publicly readable, so secrets, keys and Firebase config files stay out of git. CI and the coverage gate belong in the first tickets.
+**Considered:** a private repo, auto-merge, local branches only, committing to main.
 
 ### Q40. Agent autonomy during implementation
 **Decision:** One ticket per session. The agent does one ticket, opens the PR and stops; the user merges and starts the next.
@@ -225,7 +225,7 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Considered:** markdown files in the repo, a single TODO.md.
 
 ### Q42. Distribution for the real-use week
-**Decision:** Signed release APK, sent to the friend directly or via Drive (the repo is private). Updates are installed by hand.
+**Decision:** Signed release APK, sent to the friend directly or via Drive (the APK is not published in the repo). Updates are installed by hand.
 **Implications:** signing key kept out of git and reused so updates install over the old version.
 **Considered:** Firebase App Distribution, Play internal testing.
 
@@ -343,11 +343,27 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Decision:** (a) Every network-backed screen has an error state with a "Try again" action; field-level problems show inline, everything else shows a screen-level message or snackbar. Messages are plain language and never show raw exceptions, status codes or stack traces. (b) Cached data is never replaced by a spinner (Q19); a spinner shows only for a first load with an empty cache and for in-progress actions (button or row level). (c) A failure that is a network error is treated as offline (Q59); any other server error shows the generic "Something went wrong. Try again." unless the feature defines a specific message. (d) Logs and crash output never contain message text, passwords or codes.
 **Considered:** per-feature ad hoc handling.
 
+### Q69. Conversation ID scheme
+**Decision:** UUIDv5 of the two sorted user IDs (Q15). The namespace UUID is a fixed constant.
+**Considered:** other deterministic schemes.
+
+### Q70. Read pointer storage
+**Decision:** A separate table with one row per user per conversation, holding `last_read_seq` (Q66).
+**Considered:** columns on the conversation row.
+
+### Q71. Edge Function invocation
+**Decision:** A database trigger calls the Edge Function with `pg_net` and a shared secret (Q62). The call never blocks or fails the originating insert.
+**Considered:** database webhook configured in the dashboard, Realtime.
+
+### Q72. Local/hosted switch
+**Decision:** `--dart-define-from-file`, without build flavors (Q2).
+**Considered:** build flavors.
+
 ## Open items
 Nothing blocks the PRD.
 
 ### Prerequisites that need the user
-- Private GitHub repo and `gh` access, before step 3 (Q41)
+- GitHub repo and `gh` access, before step 3 (Q41)
 - Designs for every screen and state in `design/`, reviewed by the user, after the PRD and before step 3 (Q33, Q34)
 - Firebase project, before the push tickets
 - Hosted Supabase project, Gmail app password, signing key and a real phone, for the deploy milestone (Q2, Q4, Q6, Q42)
