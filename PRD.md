@@ -33,43 +33,45 @@ A 1:1 text chat app for Android. Two people who have added each other as friends
 
 ## 3.1 Feature: Auth & profile
 
-**Summary:** Sign up with a permanent @username, verify the email with a 6-digit code, log in and out, reset a forgotten password, and view or edit the profile in Settings. (Q5, Q7, Q8, Q9, Q29, Q44-Q48)
+**Summary:** Sign up by verifying an email with a 6-digit code and then choosing a password, display name and permanent @username; log in and out, reset a forgotten password, and view or edit the profile in Settings. (Q5, Q7, Q8, Q9, Q29, Q44-Q48, Q73-Q76)
 
 ### Screens and states
 
 | Screen | States |
 |---|---|
-| **Splash** | Checking the stored session. Leads to Login, or to Chats if a valid session exists. |
-| **Sign up** | Default; field errors; submitting; offline; server error; email already registered |
-| **Verify email** | Default; submitting; wrong code; expired code; resend sent; resend cooldown (60 s countdown); offline |
-| **Login** | Default; submitting; invalid credentials; unverified email; offline |
+| **Splash** | Checking the stored session. Leads to Login, to Chats if a valid session of a finished account exists, or to Account details if the session's account has no profile. |
+| **Sign up** (step 1, email) | Default; field error; submitting; offline; server error; email already registered |
+| **Verify email** (step 2) | Default; submitting; wrong code; expired code; resend sent; resend cooldown (60 s countdown); offline; server error |
+| **Account details** (step 3) | Default; field errors; username taken; submitting; offline; server error |
+| **Login** | Default; submitting; invalid credentials; offline |
 | **Forgot password** | Default (email); submitting; offline |
 | **Reset code + new password** | Default; submitting; wrong or expired code; weak password; resend cooldown; offline |
 | **Settings** | Default; editing display name; saving; display-name validation error; offline (save disabled); "Notifications are off" row; logging out; log-out failed (offers "Log out anyway") |
 
 ### Flows and rules
-- **Sign up:** the form takes email, password (min 8), display name (1-30 chars, trimmed) and @username (3-20 chars, `a-z 0-9 _`, auto-lowercased). It then goes to Verify email.
-- **Email already registered:** if the email belongs to a verified account, signup shows an explicit "already registered" error with a way to go to Login. (Decided in PRD review; accepted that this reveals which emails have accounts, Q44.)
-- **Username:** unique and permanent. It's reserved from signup, but the account is invisible (not searchable, can't receive requests) until verified. Signing up again with the same unverified email replaces the old unverified profile, and the username may change. Unverified signups are never otherwise cleaned up.
-- **Verify email:** the user types a 6-digit code and can resend it. Resend has a 60 s cooldown with a visible countdown and no maximum count (Q45). A code is valid for 1 hour (Q46). Implementation constraint: set `auth.email.otp_expiry = 3600` explicitly in the Supabase config (local `config.toml` and the hosted project), and don't rely on the default, since the docs disagree on it and the value has been reported to reset after migrations. Add a check (test or deploy-checklist item) that confirms the value in both environments. Verifying leads into the app.
+- **Sign up, step 1:** the user enters an email. The app calls `is_email_registered`; if false it requests a code with `signInWithOtp` (creating the user) and goes to Verify email. (Q73)
+- **Email already registered:** if the email belongs to a finished account (verified, with a profile), step 1 shows "already registered" with a way to go to Login, and sends no code. There is no login by code. (Accepted that this reveals which emails have accounts, Q44, Q74.)
+- **Sign up, step 3:** Account details takes password (min 8), display name (1-30 chars, trimmed) and @username (3-20 chars, `a-z 0-9 _`, auto-lowercased). Submit sets the password (`updateUser`; `same_password` from an earlier attempt counts as success), then calls `complete_profile`, which returns `created`, `already_set_up` (also success) or `username_taken`. Then the app is entered. (Q73)
+- **Unfinished signup:** a verified account without a profile resumes at Account details, either from a restored or new session (Splash, Login, Forgot password) or by entering the email again in step 1 and verifying a new code. "Use a different email" signs out locally and returns to step 1. (Q73)
+- **Username:** unique and permanent, and reserved only at the final submit. An account without a profile is invisible (not searchable, can't receive requests). Unfinished accounts are never cleaned up.
+- **Verify email:** the user types a 6-digit code and can resend it. Resend has a 60 s cooldown with a visible countdown and no maximum count (Q45). A code is valid for 1 hour (Q46). Implementation constraint: set `auth.email.otp_expiry = 3600` explicitly in the Supabase config (local `config.toml` and the hosted project), and don't rely on the default, since the docs disagree on it and the value has been reported to reset after migrations. Add a check (test or deploy-checklist item) that confirms the value in both environments. Verifying leads to Account details. The server can't tell a wrong code from an expired one, so the app records when it last sent a code: a rejection more than 1 hour after that shows "expired", otherwise "wrong" (Q76). Resend is `signInWithOtp` again. The `confirmation` and `magic_link` email templates both carry the code, locally and hosted.
 - **Login:** email and password. Multiple devices can be logged in at once on normal sessions (Q8). If the session refresh is rejected, the app goes to Login and keeps the outbox (Q21).
-- **Unverified login:** logging in with an unverified account goes to Verify email and automatically sends a fresh code (subject to the 60 s cooldown, Q47).
 - **Forgot password:** the user enters their email, receives a 6-digit code (same expiry and resend rules as verification), enters it, and sets a new password (min 8). Other sessions stay signed in. The code gives a session before the new password is set, so abandoning midway leaves the user signed in. This is accepted (Q7). There is no change-password screen while logged in.
 - **Settings:** shows the editable display name (same 1-30 rule as signup, with inline errors), the read-only @username and email, a "Notifications are off" row (shown only when permission is denied, and it opens system settings), Log out, and the app version. Editing the display name needs a connection.
 - **Log out:** normally needs a connection so the push token is removed. If offline or the request fails, the user gets a "Log out anyway" option, which wipes local data and signs out locally. If there are unsent messages, the user confirms first ("2 messages won't be sent"). Logging out then wipes the local database (Q29).
 
 ### Acceptance criteria
-- [ ] Signup rejects a username outside 3-20 chars or with characters other than `a-z 0-9 _`, an uppercase input is lowercased, and a taken username shows an error.
-- [ ] Signup rejects a password under 8 chars and a display name that is empty after trimming or longer than 30 chars.
-- [ ] Signup with an already-verified email shows an explicit "already registered" error with a route to Login.
-- [ ] After signup, the user sees the code screen, and a valid 6-digit code verifies the account and enters the app.
+- [ ] Account details rejects a username outside 3-20 chars or with characters other than `a-z 0-9 _`, an uppercase input is lowercased, and a taken username shows an error.
+- [ ] Account details rejects a password under 8 chars and a display name that is empty after trimming or longer than 30 chars.
+- [ ] Signup with the email of a finished account shows an explicit "already registered" error with a route to Login, and sends no code.
+- [ ] After entering an email, the user sees the code screen, and a valid 6-digit code verifies the email and opens Account details; submitting it creates the account and enters the app.
 - [ ] A wrong code and an expired code (older than 1 hour) each show a distinct error.
 - [ ] `auth.email.otp_expiry` is pinned to 3600 in local config and verified on the hosted project.
 - [ ] Resend sends a new code and disables the button with a 60 s countdown. There's no limit on the number of resends.
-- [ ] An unverified account can't be found by search or sent a friend request.
-- [ ] Signing up again with the same unverified email replaces the old profile and sends a new code, and a new username is accepted.
+- [ ] An unfinished account can't be found by search or sent a friend request.
+- [ ] A verified but unfinished signup resumes at Account details, from a stored session or from the email step.
+- [ ] No profile can be created before the email is verified, and a password set before verification stops working once it is.
 - [ ] Login with wrong credentials shows an error.
-- [ ] Login with an unverified account goes to the code screen and a fresh code is sent automatically.
 - [ ] Forgot password, code, then new password (min 8) works, and the user ends up signed in. Other sessions are unaffected.
 - [ ] Log out online removes the push token (only if it's the one registered), wipes the local DB, and shows Login.
 - [ ] Log out offline or on failure offers "Log out anyway", which wipes local data and signs out. With unsent messages, a confirmation shows the count first.
@@ -79,7 +81,7 @@ A 1:1 text chat app for Android. Two people who have added each other as friends
 - [ ] All screens are dark-only.
 
 ### Decisions made while writing this PRD
-Settled during PRD review and recorded in `ALIGNMENT.md`: already-registered email (Q44), resend cooldown (Q45), code validity of 1 hour (Q46), automatic code on unverified login (Q47), inline display-name validation (Q48).
+Settled during PRD review and recorded in `ALIGNMENT.md`: already-registered email (Q44), resend cooldown (Q45), code validity of 1 hour (Q46), inline display-name validation (Q48). Changed after Stories: verify-email-first signup (Q73, which drops the unverified login of Q47), existing accounts (Q74), passwords set before verification (Q75), wrong vs expired codes (Q76).
 
 ---
 
@@ -97,7 +99,7 @@ Settled during PRD review and recorded in `ALIGNMENT.md`: already-registered ema
 
 **Search result variants (Q10, Q13, Q14, Q52):**
 - Found, no relation: user card with a "Send request" button.
-- "No user found": covers nonexistent and unverified accounts.
+- "No user found": covers nonexistent and unfinished accounts.
 - "That's you".
 - "Already friends".
 - Outgoing request pending: shows "Pending" and a Cancel button.
@@ -109,14 +111,14 @@ Settled during PRD review and recorded in `ALIGNMENT.md`: already-registered ema
 
 ### Flows and rules
 - **Search input (Q51):** strip a leading "@" and lowercase. Input not matching 3-20 chars of `a-z 0-9 _` shows an inline format error with no network call. Valid input is searched exactly and case-insensitively (Q10).
-- **Send:** creates one pending request, and the recipient gets a push ("Alex sent you a friend request", Q26). The server allows one pending request per sender-recipient pair (Q13). Re-requesting is allowed at any time after a decline, cancel or unfriend. Sending to yourself, to a friend, or to an unverified account is rejected server-side as well as by client checks.
+- **Send:** creates one pending request, and the recipient gets a push ("Alex sent you a friend request", Q26). The server allows one pending request per sender-recipient pair (Q13). Re-requesting is allowed at any time after a decline, cancel or unfriend. Sending to yourself, to a friend, or to an unfinished account is rejected server-side as well as by client checks.
 - **Crossing requests (Q14):** if A sends while B already has a pending request to A, both become friends at once and both requests are removed. B gets the "accepted" push. This runs as one atomic server-side function, so two simultaneous sends produce one friendship.
 - **Cancel (sender):** deletes the pending request, with no push. If the request is already gone, show "Request no longer exists" and refresh the list (Q13).
 - **Accept (recipient):** creates the friendship, removes the request, and sends the sender an "accepted" push ("Alex accepted your friend request"). If the request is gone, show "Request no longer exists" and refresh (Q53).
 - **Decline (recipient):** deletes the request with no push to the sender. The request just disappears from their outgoing list (Q13). Same missing-request handling as Accept (Q53).
 - **Unfriend:** requires a confirmation dialog, from the Friends row long-press or the chat app-bar menu (Q15). It ends messaging both ways and keeps history. The chat stays listed, read-only, and its composer is replaced by "You can't message this person" (Q21). The other person gets no push and no notice, and the app never says they were unfriended (Q21, Q26).
 - **Connection:** search and all friend actions need a connection and show an offline state otherwise. Cached friends and requests are readable offline (Q19).
-- **Visibility:** unverified accounts never appear in search or receive requests (Q9, Q10). There is no way to list or browse profiles, so RLS must not allow clients to read all profiles (Q10).
+- **Visibility:** unfinished accounts (no profile) never appear in search or receive requests (Q9, Q10, Q73). There is no way to list or browse profiles, so RLS must not allow clients to read all profiles (Q10).
 - **Live updates:** the Friends tab badge (incoming count) and the lists update live through Realtime while the app is in the foreground, with a catch-up fetch on resume and reconnect (Q28, Q36). A friend renaming themselves can reorder the list after the next sync (Q50).
 - **Navigation:** tapping a friend-request or "accepted" push opens the Friends tab (Q28).
 
@@ -130,7 +132,7 @@ Settled during PRD review and recorded in `ALIGNMENT.md`: already-registered ema
 ### Acceptance criteria
 - [ ] Search is exact and case-insensitive, and returns the user, "No user found", "That's you", "Already friends", or the pending state.
 - [ ] A leading "@" is stripped, and input outside 3-20 chars of `a-z 0-9 _` shows an inline error with no network call.
-- [ ] Unverified accounts are never returned by search or accepted as request recipients.
+- [ ] Unfinished accounts are never returned by search or accepted as request recipients.
 - [ ] Sending a request creates one pending request and pushes the recipient. A second pending request for the same pair is rejected.
 - [ ] Re-requesting works after a decline, cancel and unfriend.
 - [ ] Crossing requests make them friends immediately, remove both requests, and push "accepted" to the earlier requester. Simultaneous sends produce exactly one friendship (tested).
@@ -233,7 +235,7 @@ No new screens. Adds these states to existing ones:
 |---|---|
 | **Chats, Friends, Chat** | "No connection" banner (offline); "Reconnecting..." banner (online again, catch-up running); hidden otherwise (Q58) |
 | **Chat** | Pending messages with clock icon; composer remains enabled offline |
-| **Add friend, friend actions, Settings display name, Log out, Forgot password, Sign up, Login, Verify, Reset** | Per-screen offline state as listed in 3.1 and 3.2 |
+| **Add friend, friend actions, Settings display name, Log out, Forgot password, Sign up, Login, Verify, Account details, Reset** | Per-screen offline state as listed in 3.1 and 3.2 |
 
 ### Flows and rules
 - **Offline definition (Q59):** offline when the OS reports no network, or a request or the Realtime connection fails with a network error. Any successful request clears it. Don't treat OS connectivity alone as online.
@@ -294,7 +296,7 @@ Lock screen: each notification has a private version with no names or text ("New
 - **Payload:** data-only, high priority. Fields: type, display name of the sender (current at send time), sender user ID, conversation ID (messages), text (messages, already truncated, Q63). No other message data.
 - **Token registration (Q8, Q64):** one push token per user, last app start wins. A logged-in, online app registers its FCM token on login, on every app start and on FCM token refresh, whether or not notifications are allowed. Registering deletes any other user's row with the same token. Logout removes the token only if it is the one registered (3.1).
 - **Invalid tokens (Q29):** when FCM reports a token as unregistered or invalid, the Edge Function deletes that row.
-- **Permission (Q26, Q64):** on Android 13+ the first time the user reaches the Chats tab after signing in or verifying email, show the explanation screen once. "Turn on" triggers the system prompt; "Not now" and a system denial both end the ask for good. On Android 10-12 no prompt or explanation is shown. If notifications are off, the app works normally and Settings shows the row.
+- **Permission (Q26, Q64):** on Android 13+ the first time the user reaches the Chats tab after signing in or finishing signup, show the explanation screen once. "Turn on" triggers the system prompt; "Not now" and a system denial both end the ask for good. On Android 10-12 no prompt or explanation is shown. If notifications are off, the app works normally and Settings shows the row.
 - **Foreground (Q28):** while the app is in the foreground the data message is ignored: no notification for any chat. Live Realtime updates cover the badge and unread counts (3.2, 3.3).
 - **Background and killed app:** the background handler builds the notification from the data message. A force-stopped app receives nothing (Q62, accepted).
 - **Replace and clear (Q28):** a new message in a chat replaces that chat's notification. Opening a chat (on screen, in the foreground) cancels its notification. Tapping a notification dismisses it.
@@ -315,7 +317,7 @@ Lock screen: each notification has a private version with no names or text ("New
 - [ ] Tapping a message notification opens that Chat (warm and cold start, including an uncached conversation). Tapping a friend request or accepted notification opens the Friends tab.
 - [ ] Opening a chat clears its notification.
 - [ ] The lock-screen version of every notification hides names and text.
-- [ ] On Android 13+, the explanation screen appears once on the first Chats visit after sign-in or verification, "Turn on" shows the system prompt, and "Not now" or a denial never asks again. Android 10-12 shows nothing.
+- [ ] On Android 13+, the explanation screen appears once on the first Chats visit after sign-in or signup, "Turn on" shows the system prompt, and "Not now" or a denial never asks again. Android 10-12 shows nothing.
 - [ ] With notifications off, the app works normally and Settings shows "Notifications are off", which opens the system notification settings. The row disappears once they are enabled.
 - [ ] The token is registered on login, on every start and on token refresh, even with notifications off, and a new registration replaces the previous token and any other user's row with the same token.
 - [ ] A token reported invalid by FCM is deleted by the Edge Function.
@@ -413,7 +415,7 @@ Rules that apply to every feature. Stories (Step 3) should reference this sectio
 - The "No connection" / "Reconnecting..." banner behavior is defined once in 3.4 and reused on Chats, Friends and Chat.
 
 ### 4.6 Session and lifecycle (Q8, Q21, Q29)
-- A stored valid session opens the app without a network check. Expired access tokens are refreshed when online. A rejected refresh goes to Login and keeps the outbox.
+- A stored valid session opens the app without a network check (Account details if that account has no profile, Q73). Expired access tokens are refreshed when online. A rejected refresh goes to Login and keeps the outbox.
 - Logout wipes the local database. Nothing else deletes local data (Q60).
 - App open, resume and reconnect are the only sync moments. There is no background sending or syncing while the app is closed (Q20). The only background work is receiving a push (3.5).
 
@@ -476,7 +478,7 @@ Details the PRD deliberately leaves open, which the story or the implementing ag
 - Push goes only to the most recently opened device (Q8).
 - A force-stopped app receives no push (Q62).
 - A declined person can re-send friend requests repeatedly (Q13).
-- An abandoned unverified signup keeps its username until the same email signs up again (Q9).
+- An abandoned unfinished signup leaves an account with no profile, which is never cleaned up (Q73).
 - A password reset doesn't sign out other sessions, and abandoning it midway leaves the user signed in (Q7).
 - After an offline "Log out anyway", message previews can keep arriving on the logged-out device (Q29).
 - Signup with an already-registered email reveals that the email has an account (Q44).
