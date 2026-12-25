@@ -22,6 +22,9 @@ Git conventions (branch names, commit format, merge style) are in
 `GIT_GUIDELINES.md`. Read it only when creating a branch, committing, or
 opening a PR.
 
+Code conventions (structure, state, DI, theming, testing) are in
+`CODE_GUIDELINES.md`. Read it before writing or reviewing Dart code.
+
 ## Workflow
 - Step 1. Align (user + agent): discuss until we agree on the problem
 - Step 2. PRD (user + agent): write down what we're building, including every screen and its states
