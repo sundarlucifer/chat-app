@@ -31,11 +31,22 @@ void main() {
     expect(records, [('uncaughtError: FormatException', stackTrace)]);
   });
 
-  test('writes to the developer log by default', () {
-    expect(
-      () => const AppLogger().log(LogEvent.uncaughtError),
-      returnsNormally,
+  test('writes to the device log by default, without exception text', () {
+    final lines = <String>[];
+    final original = debugPrint;
+    debugPrint = (message, {wrapWidth}) => lines.add(message!);
+    addTearDown(() => debugPrint = original);
+
+    const AppLogger().log(
+      LogEvent.uncaughtError,
+      error: const FormatException('message text, password, 123456'),
+      stackTrace: StackTrace.fromString('#0 main (main.dart:1)'),
     );
+    debugPrint = original;
+
+    expect(lines, [
+      'chat_app: uncaughtError: FormatException\n#0 main (main.dart:1)',
+    ]);
   });
 
   group('logUncaughtErrors', () {

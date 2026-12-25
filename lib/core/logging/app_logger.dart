@@ -1,5 +1,3 @@
-import 'dart:developer' as developer;
-
 import 'package:flutter/foundation.dart';
 
 /// Everything the app can log.
@@ -12,7 +10,7 @@ typedef LogSink = void Function(String message, StackTrace? stackTrace);
 
 /// The only logging path in the app.
 class AppLogger {
-  const new({this._sink = _developerLog});
+  const new({this._sink = _deviceLog});
 
   final LogSink _sink;
 
@@ -23,8 +21,11 @@ class AppLogger {
     _sink('${event.name}$type', stackTrace);
   }
 
-  static void _developerLog(String message, StackTrace? stackTrace) =>
-      developer.log(message, name: 'chat_app', stackTrace: stackTrace);
+  // Not `developer.log`, which writes nothing in a release build.
+  static void _deviceLog(String message, StackTrace? stackTrace) {
+    final trace = stackTrace == null ? '' : '\n$stackTrace';
+    debugPrint('chat_app: $message$trace');
+  }
 }
 
 /// Sends uncaught errors to [logger] in place of Flutter's default dump, which
