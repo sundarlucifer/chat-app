@@ -49,14 +49,14 @@ sub-agents. If no PR number was given, ask.
 - The shell is zsh: use `$?` or `pipestatus`, not `PIPESTATUS`.
 - Afterwards, confirm that no tracked files changed.
 
-## 5. Draft, get approval, post
-- Show the draft in chat and ask before posting. Approval covers that draft
-  only; every later comment needs its own.
+## 5. Post the comment
+- Post the review directly, without showing a draft or asking first. This covers
+  the one summary comment per review, on the PR under review.
 - Before posting, confirm the PR head is still the reviewed commit. If it
   moved, review the new commits first.
 - Post with `gh pr comment <n> --body-file -`, then give the user the link.
 
-Draft format, written so an agent can act on it without the review session:
+Comment format, written so an agent can act on it without the review session:
 - Title: ``**Review of `<sha>`: <verdict>**``
 - **Should fix**: numbered; each has `file:line`, expected and actual
   behavior, the evidence, and the test to add.
