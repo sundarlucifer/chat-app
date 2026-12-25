@@ -24,6 +24,14 @@ abstract final class AppRadii {
     bottomRight: Radius.circular(6),
   );
 
+  /// Like a received message, for errors and notices.
+  static const BorderRadius system = BorderRadius.only(
+    topLeft: Radius.circular(20),
+    topRight: Radius.circular(20),
+    bottomLeft: Radius.circular(6),
+    bottomRight: Radius.circular(20),
+  );
+
   /// The avatar, shaped like a received message: the tail is bottom left.
   static const BorderRadius avatar = BorderRadius.only(
     topLeft: Radius.circular(24),

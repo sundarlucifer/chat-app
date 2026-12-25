@@ -127,6 +127,14 @@ abstract final class AppTheme {
       family: _display,
       lineHeight: 38,
     ).copyWith(letterSpacing: -0.6),
+    // Empty state title. Chromium sets the optical size from the font size,
+    // but Flutter has to be told, or the text comes out narrower.
+    headlineMedium: _style(
+      22,
+      FontWeight.w700,
+      family: _display,
+      lineHeight: 28,
+    ).copyWith(fontVariations: const [FontVariation('opsz', 22)]),
     // Code digit.
     headlineSmall: _style(26, FontWeight.w600, family: _display),
     // Avatar initials.
