@@ -1,3 +1,4 @@
+import 'package:chat_app/core/theme/app_colors.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// An accent-colored text action, such as "Try again".
@@ -13,8 +14,9 @@ class TextLink extends StatelessWidget {
     return TextButton(
       onPressed: onPressed,
       style: TextButton.styleFrom(
+        disabledForegroundColor: theme.extension<AppColors>()!.disabled,
         textStyle: theme.textTheme.bodyMedium!.copyWith(
-          fontWeight: FontWeight.w700,
+          fontWeight: onPressed == null ? FontWeight.w600 : FontWeight.w700,
         ),
         minimumSize: const Size.square(48),
         padding: EdgeInsets.zero,

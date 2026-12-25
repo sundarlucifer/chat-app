@@ -15,6 +15,7 @@ class LoadingView extends StatelessWidget {
         dimension: _size,
         child: CircularProgressIndicator(
           strokeWidth: 3,
+          strokeAlign: CircularProgressIndicator.strokeAlignInside,
           color: scheme.secondary,
           backgroundColor: scheme.outline,
           semanticsLabel: 'Loading',

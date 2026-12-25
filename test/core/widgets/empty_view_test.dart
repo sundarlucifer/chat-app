@@ -20,6 +20,22 @@ void main() {
     expect(find.byType(TextButton), findsNothing);
   });
 
+  testWidgets('spaces the illustration, title and message', (tester) async {
+    await tester.pumpThemed(
+      const EmptyView(
+        illustration: Icon(Icons.forum),
+        title: 'No chats yet',
+        message: 'Say hi.',
+      ),
+    );
+
+    final illustration = tester.getRect(find.byIcon(Icons.forum));
+    final title = tester.getRect(find.text('No chats yet'));
+    final message = tester.getRect(find.text('Say hi.'));
+    expect(title.top - illustration.bottom, 20);
+    expect(message.top - title.bottom, 8);
+  });
+
   testWidgets('calls the action', (tester) async {
     var taps = 0;
     await tester.pumpThemed(

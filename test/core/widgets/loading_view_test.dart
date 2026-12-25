@@ -10,6 +10,11 @@ void main() {
 
     final spinner = find.byType(CircularProgressIndicator);
     expect(tester.getSize(spinner), const Size.square(32));
+    // Keeps the stroke within the 32 dp box.
+    expect(
+      tester.widget<CircularProgressIndicator>(spinner).strokeAlign,
+      CircularProgressIndicator.strokeAlignInside,
+    );
     expect(tester.getCenter(spinner), tester.getCenter(find.byType(Scaffold)));
     expect(find.bySemanticsLabel('Loading'), findsOneWidget);
   });

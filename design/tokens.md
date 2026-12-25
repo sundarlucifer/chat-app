@@ -28,7 +28,7 @@ Fonts are bundled in `fonts/` (OFL); the app's `pubspec.yaml` loads them from th
 | Use | Font | Weight | Size / line height (sp) |
 |---|---|---|---|
 | Heading | Bricolage Grotesque | 700 | 34 / 38, letter spacing -0.6 |
-| Empty state title | Bricolage Grotesque | 700 | 24 / 30 |
+| Empty state title | Bricolage Grotesque | 700 | 22 / 28, optical size 22 |
 | Code digit | Bricolage Grotesque | 600 | 26 |
 | Avatar initials | Bricolage Grotesque | 700 | 16 |
 | Button | Figtree | 700 | 16 |

@@ -31,14 +31,14 @@ class EmptyView extends StatelessWidget {
         children: [
           if (illustration != null) ...[
             illustration!,
-            const SizedBox(height: 28),
+            const SizedBox(height: 20),
           ],
           Text(
             title,
             textAlign: TextAlign.center,
             style: theme.textTheme.headlineMedium,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Text(
             message,
             textAlign: TextAlign.center,
