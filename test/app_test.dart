@@ -16,4 +16,22 @@ void main() {
     final context = tester.element(find.byType(Scaffold));
     expect(context.read<AppConfig>(), same(config));
   });
+
+  testWidgets('renders dark when the system is set to light', (tester) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+
+    await tester.pumpWidget(
+      ChatApp(
+        config: AppConfig.fromValues(
+          supabaseUrl: 'http://10.0.2.2:54321',
+          supabaseAnonKey: 'key',
+        ),
+      ),
+    );
+
+    final theme = Theme.of(tester.element(find.byType(Scaffold)));
+    expect(theme.brightness, Brightness.dark);
+    expect(theme.scaffoldBackgroundColor, const Color(0xff12131c));
+  });
 }
