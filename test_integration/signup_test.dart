@@ -51,21 +51,21 @@ Future<Reply> _send(
 Future<Reply> _post(String path, Object body) =>
     _send('POST', '$_api$path', body: body, key: _key('ANON_KEY'));
 
-Future<String> _prepare(String email, String username) async {
-  final reply = await _post('/rest/v1/rpc/prepare_signup', {
+Future<bool> _isRegistered(String email) async {
+  final reply = await _post('/rest/v1/rpc/is_email_registered', {
     'p_email': email,
-    'p_username': username,
   });
   expect(reply.status, 200);
-  return reply.body! as String;
+  return reply.body! as bool;
 }
 
-Future<Reply> _signUp(String email, String password, String username) =>
-    _post('/auth/v1/signup', {
-      'email': email,
-      'password': password,
-      'data': {'username': username, 'display_name': 'Name of $username'},
-    });
+/// What the app's email step and "Resend" call (`signInWithOtp`).
+Future<Reply> _requestCode(String email) =>
+    _post('/auth/v1/otp', {'email': email, 'create_user': true});
+
+/// A password signup made outside the app, on anyone's address.
+Future<Reply> _passwordSignUp(String email, String password) =>
+    _post('/auth/v1/signup', {'email': email, 'password': password});
 
 Future<Reply> _logIn(String email, String password) => _post(
   '/auth/v1/token?grant_type=password',
@@ -101,17 +101,44 @@ Future<List<Map<String, dynamic>>> _accounts(String email) async {
       .toList();
 }
 
-Future<Reply> _verify(String email, String code) =>
-    _post('/auth/v1/verify', {'type': 'signup', 'email': email, 'token': code});
+Future<Reply> _verify(String email, String code, {String type = 'email'}) =>
+    _post('/auth/v1/verify', {'type': type, 'email': email, 'token': code});
+
+String _token(Reply session) =>
+    (session.body! as Map)['access_token'] as String;
+
+Future<Reply> _setPassword(Reply session, String password) => _send(
+  'PUT',
+  '$_api/auth/v1/user',
+  body: {'password': password},
+  key: _key('ANON_KEY'),
+  token: _token(session),
+);
+
+Future<Reply> _completeProfile(Reply session, String username) => _send(
+  'POST',
+  '$_api/rest/v1/rpc/complete_profile',
+  body: {'p_username': username, 'p_display_name': 'Name of $username'},
+  key: _key('ANON_KEY'),
+  token: _token(session),
+);
 
 Future<Object?> _ownProfiles(Reply session) async {
   final reply = await _send(
     'GET',
-    '$_api/rest/v1/profiles?select=username,display_name',
+    '$_api/rest/v1/profiles?select=username',
     key: _key('ANON_KEY'),
-    token: (session.body! as Map)['access_token'] as String,
+    token: _token(session),
   );
   return reply.body;
+}
+
+/// Requests a code and enters it.
+Future<Reply> _verifyEmail(String email) async {
+  expect((await _requestCode(email)).status, 200);
+  final session = await _verify(email, (await _codes(email)).first);
+  expect(session.status, 200);
+  return session;
 }
 
 void main() {
@@ -120,77 +147,134 @@ void main() {
   String email(String name) => '$name-$run@example.test';
   String username(String name) => '${name}_$run';
 
-  test('a repeated unverified signup replaces the account', () async {
-    final address = email('repeat');
-    expect(await _prepare(address, username('old')), 'ready');
-    expect(
-      (await _signUp(address, 'password-old', username('old'))).status,
-      200,
-    );
-    await Future<void>.delayed(_emailInterval);
+  Future<void> pause() => Future<void>.delayed(_emailInterval);
 
-    expect(await _prepare(address, username('new')), 'ready');
-    expect(
-      (await _signUp(address, 'password-new', username('new'))).status,
-      200,
-    );
+  test('a new email is verified, then set up', () async {
+    final address = email('new');
+    expect(await _isRegistered(address), isFalse);
+    final session = await _verifyEmail(address);
+    expect(await _ownProfiles(session), isEmpty);
+
+    expect((await _setPassword(session, 'password-own')).status, 200);
+    expect((await _completeProfile(session, username('new'))).body, 'created');
+
+    expect(await _isRegistered(address), isTrue);
+    final login = await _logIn(address, 'password-own');
+    expect(await _ownProfiles(login), [
+      {'username': username('new')},
+    ]);
+  });
+
+  test('an unverified repeat keeps one account with a new code', () async {
+    final address = email('repeat');
+    await _requestCode(address);
+    final first = (await _codes(address)).single;
+    await pause();
+    await _requestCode(address);
 
     expect(await _accounts(address), hasLength(1));
     final codes = await _codes(address);
-    expect(codes, hasLength(2), reason: 'each signup sends a code');
+    expect(codes, hasLength(2));
+    expect((await _verify(address, first)).status, 403);
     expect((await _verify(address, codes.first)).status, 200);
-
-    expect((await _logIn(address, 'password-old')).status, 400);
-    final session = await _logIn(address, 'password-new');
-    expect(session.status, 200);
-    expect(await _ownProfiles(session), [
-      {
-        'username': username('new'),
-        'display_name': 'Name of ${username('new')}',
-      },
-    ]);
-    // The replaced username is free again.
-    expect(await _prepare(email('other'), username('old')), 'ready');
   });
 
-  test('a verified email is already registered and unchanged', () async {
-    final address = email('done');
-    await _signUp(address, 'password-old', username('done'));
+  test('a verified, unfinished signup resumes and can finish', () async {
+    final address = email('resume');
+    final earlier = await _verifyEmail(address);
+    expect((await _setPassword(earlier, 'password-own')).status, 200);
+    await pause();
+
+    expect(await _isRegistered(address), isFalse);
+    // A verified address gets the magic link template, which must send a code.
+    final session = await _verifyEmail(address);
+    expect(await _ownProfiles(session), isEmpty);
+    final again = await _setPassword(session, 'password-own');
+    expect((again.body! as Map)['error_code'], 'same_password');
+    expect(
+      (await _completeProfile(session, username('resume'))).body,
+      'created',
+    );
+  });
+
+  test('a profile needs a password', () async {
+    final session = await _verifyEmail(email('nopass'));
+    expect((await _completeProfile(session, username('nopass'))).status, 403);
+  });
+
+  test('a taken username leaves the account unfinished', () async {
+    final first = await _verifyEmail(email('first'));
+    await _setPassword(first, 'password-own');
+    await _completeProfile(first, username('held'));
+    final second = await _verifyEmail(email('second'));
+    await _setPassword(second, 'password-own');
+
+    expect(
+      (await _completeProfile(second, username('held'))).body,
+      'username_taken',
+    );
+    expect(await _ownProfiles(second), isEmpty);
+    expect((await _completeProfile(second, username('free'))).body, 'created');
+  });
+
+  test('a password planted before the app signup does not work', () async {
+    final address = email('planted');
+    expect((await _passwordSignUp(address, 'password-evil')).status, 200);
+    await pause();
+
+    await _verifyEmail(address);
+
+    expect((await _logIn(address, 'password-evil')).status, 400);
+  });
+
+  test('a password planted during the app signup does not work', () async {
+    final address = email('late');
+    await _requestCode(address);
+    await pause();
+    await _passwordSignUp(address, 'password-evil');
+
+    expect((await _verify(address, (await _codes(address)).first)).status, 200);
+
+    expect((await _logIn(address, 'password-evil')).status, 400);
+  });
+
+  test('verifying a planted signup code discards its password', () async {
+    final address = email('direct');
+    await _passwordSignUp(address, 'password-evil');
+    // No code request from the app first, which would drop the password too.
     final code = (await _codes(address)).single;
     expect((await _verify(address, code)).status, 200);
-    final before = await _accounts(address);
-    await Future<void>.delayed(_emailInterval);
 
-    expect(await _prepare(address, username('again')), 'already_registered');
-    final direct = await _signUp(address, 'password-new', username('again'));
+    expect((await _logIn(address, 'password-evil')).status, 400);
+  });
+
+  test('a planted password does not survive a password reset', () async {
+    final address = email('reset');
+    await _passwordSignUp(address, 'password-evil');
+    await pause();
+    // "Forgot password" verifies the address before a new one is chosen.
+    await _post('/auth/v1/recover', {'email': address});
+    final code = (await _codes(address)).first;
+    expect((await _verify(address, code, type: 'recovery')).status, 200);
+
+    expect((await _logIn(address, 'password-evil')).status, 400);
+  });
+
+  test('a password signup on a finished account changes nothing', () async {
+    final address = email('done');
+    final session = await _verifyEmail(address);
+    await _setPassword(session, 'password-own');
+    await _completeProfile(session, username('done'));
+    final before = await _accounts(address);
+    await pause();
+
+    final direct = await _passwordSignUp(address, 'password-evil');
     expect(direct.status, 422);
     expect((direct.body! as Map)['error_code'], 'user_already_exists');
 
     final after = await _accounts(address);
-    expect(after.single['id'], before.single['id']);
     expect(after.single['updated_at'], before.single['updated_at']);
-    expect(await _codes(address), hasLength(1));
-    expect((await _logIn(address, 'password-new')).status, 400);
-    final session = await _logIn(address, 'password-old');
-    expect(await _ownProfiles(session), [
-      {
-        'username': username('done'),
-        'display_name': 'Name of ${username('done')}',
-      },
-    ]);
-  });
-
-  test('a taken username creates no account', () async {
-    await _signUp(email('first'), 'password-one', username('held'));
-
-    expect(await _prepare(email('second'), username('held')), 'username_taken');
-    // Losing a race for the name: GoTrue only reports a generic failure.
-    final direct = await _signUp(
-      email('second'),
-      'password-two',
-      username('held'),
-    );
-    expect(direct.status, 500);
-    expect(await _accounts(email('second')), isEmpty);
+    expect((await _logIn(address, 'password-evil')).status, 400);
+    expect((await _logIn(address, 'password-own')).status, 200);
   });
 }

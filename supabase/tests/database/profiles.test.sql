@@ -1,83 +1,114 @@
--- `profiles`: creation with the auth user, constraints and RLS (Q9, PRD 4.3).
+-- `profiles` and `complete_profile`: the last step of signup, constraints and
+-- RLS (Q9, Q73, PRD 4.3).
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(22);
+select plan(27);
 
--- Creates an auth user the way a signup does: the profile fields arrive as
--- user metadata.
-create function pg_temp.sign_up(
-  user_id uuid, username text, display_name text, confirmed boolean default true
+create function pg_temp.add_user(
+  user_id uuid, verified boolean default true, password text default 'hash'
 ) returns void language sql as $$
-  insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at)
+  insert into auth.users (id, email, encrypted_password, email_confirmed_at)
   values (
     user_id,
     user_id || '@example.test',
-    jsonb_build_object('username', username, 'display_name', display_name),
-    case when confirmed then now() end
+    password,
+    case when verified then now() end
   )
 $$;
 
-select pg_temp.sign_up(
-  '00000000-0000-0000-0000-00000000000a', 'Alice_1', '  Alice  ');
-select pg_temp.sign_up(
-  '00000000-0000-0000-0000-00000000000b', 'bob', 'Bob', false);
+-- Makes the following statements run as a signed-in user.
+create function pg_temp.act_as(user_id uuid) returns void language sql as $$
+  select set_config(
+    'request.jwt.claims',
+    jsonb_build_object('sub', user_id, 'role', 'authenticated')::text,
+    true
+  )
+$$;
 
-select results_eq(
-  $$select username, display_name from public.profiles
-    where id = '00000000-0000-0000-0000-00000000000a'$$,
-  $$values ('alice_1', 'Alice')$$,
-  'a signup creates the profile, lowercased and trimmed'
+select pg_temp.add_user('00000000-0000-0000-0000-00000000000a');
+select pg_temp.add_user('00000000-0000-0000-0000-00000000000b');
+select pg_temp.add_user('00000000-0000-0000-0000-00000000000c');
+select pg_temp.add_user('00000000-0000-0000-0000-00000000000d', false);
+select pg_temp.add_user('00000000-0000-0000-0000-00000000000e', true, null);
+
+select is_empty(
+  'select 1 from public.profiles',
+  'a new auth user has no profile'
 );
 
+set local role authenticated;
+
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
 select throws_ok(
-  $$select pg_temp.sign_up(gen_random_uuid(), 'ab', 'x')$$,
+  $$select public.complete_profile('dave', 'Dave')$$,
+  '42501', null, 'an unverified user cannot create a profile'
+);
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000e');
+select throws_ok(
+  $$select public.complete_profile('erin', 'Erin')$$,
+  '42501', null, 'a user with no password cannot create a profile'
+);
+
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select throws_ok(
+  $$select public.complete_profile('ab', 'x')$$,
   '23514', null, 'a 2-character username is rejected'
 );
 select throws_ok(
-  $$select pg_temp.sign_up(gen_random_uuid(), repeat('a', 21), 'x')$$,
+  $$select public.complete_profile(repeat('a', 21), 'x')$$,
   '23514', null, 'a 21-character username is rejected'
 );
 select throws_ok(
-  $$select pg_temp.sign_up(gen_random_uuid(), 'al ice', 'x')$$,
+  $$select public.complete_profile('al ice', 'x')$$,
   '23514', null, 'a username with other characters is rejected'
 );
 select throws_ok(
-  $$select pg_temp.sign_up(gen_random_uuid(), 'BOB', 'x')$$,
-  '23505', null, 'a username held by an unverified account is taken'
+  $$select public.complete_profile(null, 'x')$$,
+  '23502', null, 'a missing username is rejected'
 );
 select throws_ok(
-  $$select pg_temp.sign_up(gen_random_uuid(), null, 'x')$$,
-  '23502', null, 'a signup without a username is rejected'
+  $$select public.complete_profile('alice', null)$$,
+  '23502', null, 'a missing display name is rejected'
 );
 select throws_ok(
-  $$select pg_temp.sign_up(gen_random_uuid(), 'carol', null)$$,
-  '23502', null, 'a signup without a display name is rejected'
-);
-select throws_ok(
-  $$select pg_temp.sign_up(gen_random_uuid(), 'carol', E' \t\n\u00a0\u3000 ')$$,
+  $$select public.complete_profile('alice', E' \t\n\u00a0\u3000 ')$$,
   '23514', null, 'a display name of only whitespace is rejected'
 );
 select throws_ok(
-  $$select pg_temp.sign_up(gen_random_uuid(), 'carol', repeat('a', 31))$$,
+  $$select public.complete_profile('alice', repeat('a', 31))$$,
   '23514', null, 'a 31-character display name is rejected'
 );
-select lives_ok(
-  $$select pg_temp.sign_up(
-    gen_random_uuid(), repeat('c', 20), ' ' || repeat('a', 30) || ' ')$$,
-  'the limits are inclusive and apply after trimming'
+select is(
+  public.complete_profile('Alice_1', '  Alice  '),
+  'created',
+  'a verified user with a password creates their profile'
 );
-select throws_ok(
-  $$update public.profiles set username = 'Alice_1'
-    where id = '00000000-0000-0000-0000-00000000000a'$$,
-  '23514', null, 'the table itself rejects an uppercase username'
+select results_eq(
+  'select username, display_name from public.profiles',
+  $$values ('alice_1', 'Alice')$$,
+  'the username is lowercased and the display name trimmed'
+);
+select is(
+  public.complete_profile('alice_2', 'Other'),
+  'already_set_up',
+  'a second call changes nothing'
+);
+
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+select is(
+  public.complete_profile('ALICE_1', 'Bob'),
+  'username_taken',
+  'a username is taken whatever its case'
+);
+select is(
+  public.complete_profile(repeat('b', 20), ' ' || repeat('a', 30) || ' '),
+  'created',
+  'the limits are inclusive and apply after trimming'
 );
 
 -- As Alice.
-set local role authenticated;
-set local request.jwt.claims =
-  '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
-
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
 select results_eq(
   'select username from public.profiles',
   $$values ('alice_1')$$,
@@ -107,8 +138,8 @@ select throws_ok(
 );
 select throws_ok(
   $$insert into public.profiles (id, username, display_name)
-    values (gen_random_uuid(), 'mallory', 'M')$$,
-  '42501', null, 'a client cannot insert a profile'
+    values ('00000000-0000-0000-0000-00000000000c', 'mallory', 'M')$$,
+  '42501', null, 'a client cannot insert a profile directly'
 );
 select throws_ok(
   'delete from public.profiles',
@@ -122,14 +153,17 @@ select throws_ok(
   'select 1 from public.profiles',
   '42501', null, 'a signed-out client cannot read profiles'
 );
+select throws_ok(
+  $$select public.complete_profile('mallory', 'M')$$,
+  '42501', null, 'a signed-out client cannot create a profile'
+);
 
 reset role;
 
-select results_eq(
-  $$select display_name from public.profiles
-    where id = '00000000-0000-0000-0000-00000000000b'$$,
-  $$values ('Bob')$$,
-  'the other profile is unchanged'
+select throws_ok(
+  $$update public.profiles set username = 'Alice_1'
+    where id = '00000000-0000-0000-0000-00000000000a'$$,
+  '23514', null, 'the table itself rejects an uppercase username'
 );
 
 delete from auth.users where id = '00000000-0000-0000-0000-00000000000a';
