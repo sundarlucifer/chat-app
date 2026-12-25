@@ -25,6 +25,9 @@ opening a PR.
 Code conventions (structure, state, DI, theming, testing) are in
 `CODE_GUIDELINES.md`. Read it before writing or reviewing Dart code.
 
+The PR review process is in `REVIEW_GUIDELINES.md`. Read it only when asked to
+review or re-review a PR.
+
 ## Workflow
 - Step 1. Align (user + agent): discuss until we agree on the problem
 - Step 2. PRD (user + agent): write down what we're building, including every screen and its states
