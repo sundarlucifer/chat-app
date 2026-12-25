@@ -97,6 +97,39 @@ void main() {
 
       expect(repository.status, ConnectivityStatus.offline);
     });
+
+    test('a failure older than the latest success is ignored', () async {
+      final older = Completer<void>();
+      final failed = expectLater(
+        repository.track(() => older.future),
+        throwsA(isA<NetworkException>()),
+      );
+      await repository.track(() async {});
+
+      older.completeError(const NetworkException());
+      await failed;
+
+      expect(repository.status, ConnectivityStatus.online);
+    });
+
+    test('a failure with no newer success sets offline', () async {
+      await repository.track(() async {});
+      final first = Completer<void>();
+      final second = Completer<void>();
+      final failed = Future.wait([
+        for (final request in [first, second])
+          expectLater(
+            repository.track(() => request.future),
+            throwsA(isA<NetworkException>()),
+          ),
+      ]);
+
+      second.completeError(const NetworkException());
+      first.completeError(const NetworkException());
+      await failed;
+
+      expect(repository.status, ConnectivityStatus.offline);
+    });
   });
 
   test('stops listening to the OS when disposed', () async {

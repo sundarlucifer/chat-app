@@ -20,6 +20,7 @@ class ConnectivityRepository {
   final _changes = StreamController<ConnectivityStatus>.broadcast();
   late final StreamSubscription<bool> _osSubscription;
   ConnectivityStatus _status = ConnectivityStatus.online;
+  int _successCount = 0;
 
   ConnectivityStatus get status => _status;
 
@@ -28,20 +29,27 @@ class ConnectivityRepository {
 
   /// Runs [request] and records how it went. Errors are rethrown.
   ///
+  /// A failure is not recorded if a success was reported after [request]
+  /// started, since that success is newer evidence.
+  ///
   /// [request] must already turn SDK network errors into exceptions that
   /// [AppErrorKind.of] recognises.
   Future<T> track<T>(Future<T> Function() request) async {
+    final successCountAtStart = _successCount;
     try {
       final result = await request();
       reportSuccess();
       return result;
     } on Object catch (error) {
-      reportFailure(error);
+      if (_successCount == successCountAtStart) reportFailure(error);
       rethrow;
     }
   }
 
-  void reportSuccess() => _set(ConnectivityStatus.online);
+  void reportSuccess() {
+    _successCount++;
+    _set(ConnectivityStatus.online);
+  }
 
   /// Ignores errors that aren't from the network.
   void reportFailure(Object error) {
