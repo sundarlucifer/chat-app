@@ -38,7 +38,7 @@ class InitialsAvatar extends StatelessWidget {
         child: Text(
           initialsOf(name),
           textScaler: TextScaler.noScaling,
-          style: theme.textTheme.labelLarge!.copyWith(
+          style: theme.textTheme.titleMedium!.copyWith(
             color: theme.colorScheme.secondary,
           ),
         ),

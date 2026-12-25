@@ -1,3 +1,4 @@
+import 'package:chat_app/core/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A filled text field with its label inside and its error or helper below.
@@ -42,6 +43,8 @@ class AppTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final valueStyle = Theme.of(context).textTheme.bodyLarge!;
+    final suffix = suffixIcon;
     return TextField(
       controller: controller,
       focusNode: focusNode,
@@ -53,13 +56,21 @@ class AppTextField extends StatelessWidget {
       autocorrect: false,
       onChanged: onChanged,
       onSubmitted: onSubmitted,
-      style: Theme.of(context).textTheme.bodyLarge,
+      style: enabled
+          ? valueStyle
+          : valueStyle.copyWith(
+              color: valueStyle.color!.withValues(
+                alpha: AppTheme.disabledOpacity,
+              ),
+            ),
       decoration: InputDecoration(
         labelText: label,
         hintText: hintText,
         helperText: helperText,
         errorText: errorText,
-        suffixIcon: suffixIcon,
+        suffixIcon: enabled || suffix == null
+            ? suffix
+            : Opacity(opacity: AppTheme.disabledOpacity, child: suffix),
       ),
     );
   }

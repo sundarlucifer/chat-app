@@ -6,6 +6,12 @@ import '../../helpers/pump_themed.dart';
 
 const _error = Color(0xffff8089);
 
+const _muted = Color(0xffa3a7bf);
+const _accent = Color(0xffffae70);
+
+Color _labelColor(WidgetTester tester, String label) =>
+    DefaultTextStyle.of(tester.element(find.text(label))).style.color!;
+
 double _boxHeight(WidgetTester tester) =>
     tester.getSize(find.byType(InputDecorator)).height;
 
@@ -68,6 +74,53 @@ void main() {
     expect(inputs.errorBorder!.borderSide.color, _error);
     expect(inputs.focusedBorder!.borderSide.color, theme.colorScheme.primary);
     expect(inputs.enabledBorder!.borderSide, BorderSide.none);
+  });
+
+  testWidgets('the focused label is accent, unless in error', (tester) async {
+    await tester.pumpThemed(const AppTextField(label: 'Email'));
+    expect(_labelColor(tester, 'Email'), _muted);
+
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+    expect(_labelColor(tester, 'Email'), _accent);
+
+    await tester.pumpThemed(
+      const AppTextField(label: 'Email', errorText: 'Bad email'),
+    );
+    await tester.pumpAndSettle();
+    expect(_labelColor(tester, 'Email'), _error);
+  });
+
+  testWidgets('disabled dims the box but not the helper', (tester) async {
+    await tester.pumpThemed(
+      AppTextField(
+        label: 'Name',
+        controller: TextEditingController(text: 'Dana'),
+        helperText: 'Offline',
+        suffixIcon: const Icon(Icons.abc),
+        enabled: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final decoration = tester
+        .widget<InputDecorator>(find.byType(InputDecorator))
+        .decoration;
+    final fill = WidgetStateProperty.resolveAs<Color>(decoration.fillColor!, {
+      WidgetState.disabled,
+    });
+    expect(fill.a, closeTo(0.55, 0.01));
+    expect(_labelColor(tester, 'Name').a, closeTo(0.55, 0.01));
+    final value = tester.widget<EditableText>(find.byType(EditableText));
+    expect(value.style.color!.a, closeTo(0.55, 0.01));
+    final suffix = tester.widget<Opacity>(
+      find
+          .ancestor(of: find.byIcon(Icons.abc), matching: find.byType(Opacity))
+          .first,
+    );
+    expect(suffix.opacity, 0.55);
+    final helper = tester.widget<Text>(find.text('Offline'));
+    expect(helper.style!.color, _muted);
   });
 
   testWidgets('reports input and focuses from the label', (tester) async {

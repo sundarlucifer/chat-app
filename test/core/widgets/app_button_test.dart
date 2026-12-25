@@ -59,7 +59,10 @@ void main() {
     await tester.tap(find.byType(FilledButton));
 
     expect(taps, 0);
-    expect(find.text('Log in'), findsNothing);
+    final label = tester.widget<Visibility>(
+      find.ancestor(of: find.text('Log in'), matching: find.byType(Visibility)),
+    );
+    expect(label.visible, isFalse);
     expect(find.bySemanticsLabel('Log in'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(_fill(tester).color, accent);
@@ -72,6 +75,29 @@ void main() {
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(_fill(tester).color, surface2);
+  });
+
+  testWidgets('keeps its width while in progress', (tester) async {
+    Future<double> widthWith({required bool inProgress}) async {
+      await tester.pumpThemed(
+        Row(
+          children: [
+            AppButton.secondary(
+              label: 'Cancel request',
+              onPressed: () {},
+              small: true,
+              inProgress: inProgress,
+            ),
+          ],
+        ),
+      );
+      return tester.getSize(find.byType(FilledButton)).width;
+    }
+
+    final idle = await widthWith(inProgress: false);
+
+    expect(idle, greaterThan(96));
+    expect(await widthWith(inProgress: true), idle);
   });
 
   testWidgets('small is 36 high with a 48 tap target', (tester) async {

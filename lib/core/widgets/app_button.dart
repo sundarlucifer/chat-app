@@ -29,7 +29,7 @@ class AppButton extends StatelessWidget {
   /// Null disables the button.
   final VoidCallback? onPressed;
 
-  /// Replaces the label with a spinner and ignores taps.
+  /// Covers the label with a spinner, keeping the width, and ignores taps.
   final bool inProgress;
 
   final bool small;
@@ -65,9 +65,21 @@ class AppButton extends StatelessWidget {
             ? const RoundedRectangleBorder(borderRadius: AppRadii.sent)
             : const StadiumBorder(),
       ),
-      child: inProgress
-          ? _Spinner(label: label, color: foreground, size: small ? 16 : 22)
-          : Text(label, textAlign: TextAlign.center),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // Stays laid out so the button holds its width.
+          Visibility(
+            visible: !inProgress,
+            maintainSize: true,
+            maintainAnimation: true,
+            maintainState: true,
+            child: Text(label, textAlign: TextAlign.center),
+          ),
+          if (inProgress)
+            _Spinner(label: label, color: foreground, size: small ? 16 : 22),
+        ],
+      ),
     );
   }
 }
