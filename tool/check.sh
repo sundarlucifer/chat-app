@@ -22,7 +22,7 @@ run() {
 }
 
 run 'pub get' flutter pub get --enforce-lockfile
-run format dart format --output=none --set-exit-if-changed lib test tool
+run format dart format --output=none --set-exit-if-changed lib test test_integration tool
 run analyze flutter analyze
 run imports dart run tool/coverage_gate.dart --imports
 run test flutter test --coverage --reporter=failures-only
