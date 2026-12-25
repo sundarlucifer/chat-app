@@ -15,6 +15,14 @@ abstract final class AppTheme {
   static const _peer = Color(0xffa5adff);
   static const _error = Color(0xffff8089);
 
+  /// Opacity of a disabled input; its helper text stays at full strength.
+  static const disabledOpacity = 0.55;
+
+  static Color _dimmed(Color color, Set<WidgetState> states) =>
+      states.contains(WidgetState.disabled)
+      ? color.withValues(alpha: disabledOpacity)
+      : color;
+
   static const _colors = AppColors(
     success: Color(0xff7fd8be),
     disabled: Color(0xff7b809d),
@@ -57,17 +65,27 @@ abstract final class AppTheme {
       extensions: const [_colors],
       inputDecorationTheme: InputDecorationThemeData(
         filled: true,
-        fillColor: _surface,
+        fillColor: WidgetStateColor.resolveWith(
+          (states) => _dimmed(_surface, states),
+        ),
         hoverColor: Colors.transparent,
         // Material adds 4 at each side, for 18 in total.
         contentPadding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
         floatingLabelBehavior: FloatingLabelBehavior.always,
         floatingLabelStyle: WidgetStateTextStyle.resolveWith(
           (states) => floating.copyWith(
-            color: states.contains(WidgetState.error) ? _error : _muted,
+            color: states.contains(WidgetState.error)
+                ? _error
+                : states.contains(WidgetState.focused)
+                ? _accent
+                : _dimmed(_muted, states),
           ),
         ),
-        hintStyle: text.bodyLarge!.copyWith(color: _colors.placeholder),
+        hintStyle: WidgetStateTextStyle.resolveWith(
+          (states) => text.bodyLarge!.copyWith(
+            color: _dimmed(_colors.placeholder, states),
+          ),
+        ),
         helperStyle: helper.copyWith(color: _muted),
         errorStyle: helper.copyWith(color: _error),
         helperMaxLines: 3,
@@ -111,6 +129,8 @@ abstract final class AppTheme {
     ).copyWith(letterSpacing: -0.6),
     // Code digit.
     headlineSmall: _style(26, FontWeight.w600, family: _display),
+    // Avatar initials.
+    titleMedium: _style(16, FontWeight.w700, family: _display),
     // Button, then small button.
     labelLarge: _style(16, FontWeight.w700),
     labelMedium: _style(13, FontWeight.w700),

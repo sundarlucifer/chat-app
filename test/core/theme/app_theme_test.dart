@@ -64,6 +64,7 @@ void main() {
     expectStyle(text.headlineLarge, display, FontWeight.w700, 34, 38);
     expect(text.headlineLarge!.letterSpacing, -0.6);
     expectStyle(text.headlineSmall, display, FontWeight.w600, 26);
+    expectStyle(text.titleMedium, display, FontWeight.w700, 16);
     expectStyle(text.labelLarge, body, FontWeight.w700, 16);
     expectStyle(text.labelMedium, body, FontWeight.w700, 13);
     expectStyle(text.bodyLarge, body, FontWeight.w400, 16, 24);
