@@ -1,0 +1,48 @@
+# Local Supabase stack. Settings left out keep the CLI defaults.
+# test/supabase/config_test.dart pins the auth values.
+project_id = "chat-app"
+
+[api]
+port = 54321
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[studio]
+port = 54323
+
+# Catches every email the local stack sends.
+[local_smtp]
+enabled = true
+port = 54324
+
+# Not used by the app.
+[storage]
+enabled = false
+
+[analytics]
+enabled = false
+
+[auth]
+enabled = true
+minimum_password_length = 8
+
+[auth.email]
+enabled = true
+enable_confirmations = true
+otp_length = 6
+# Q46: codes are valid for 1 hour.
+otp_expiry = 3600
+
+[auth.email.template.confirmation]
+subject = "Your verification code"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Your password reset code"
+content_path = "./supabase/templates/recovery.html"
