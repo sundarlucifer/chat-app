@@ -1,9 +1,10 @@
-import 'dart:convert';
-
+import 'package:chat_app/auth/bloc/password_error.dart';
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/core/errors/app_error_kind.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
+export 'password_error.dart';
 
 part 'account_details_state.dart';
 
@@ -11,10 +12,7 @@ part 'account_details_state.dart';
 class AccountDetailsCubit extends Cubit<AccountDetailsState> {
   new(this._auth) : super(const AccountDetailsEditing());
 
-  static const minPasswordLength = 8;
-
-  /// The most the server's password hash takes.
-  static const maxPasswordBytes = 72;
+  static const int minPasswordLength = PasswordError.minLength;
 
   /// In code points, as the database counts it.
   static const maxDisplayNameLength = 30;
@@ -41,11 +39,7 @@ class AccountDetailsCubit extends Cubit<AccountDetailsState> {
     final name = displayName.trim();
     final handle = username.toLowerCase();
     final errors = AccountDetailsEditing(
-      passwordError: password.length < minPasswordLength
-          ? PasswordError.tooShort
-          : utf8.encode(password).length > maxPasswordBytes
-          ? PasswordError.tooLong
-          : null,
+      passwordError: PasswordError.of(password),
       invalidDisplayName:
           name.isEmpty || name.runes.length > maxDisplayNameLength,
       invalidUsername: !_username.hasMatch(handle),

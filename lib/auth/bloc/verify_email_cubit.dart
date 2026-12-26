@@ -1,5 +1,4 @@
-import 'dart:async';
-
+import 'package:chat_app/auth/bloc/resend_countdown.dart';
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/core/errors/app_error_kind.dart';
 import 'package:clock/clock.dart';
@@ -24,7 +23,7 @@ class VerifyEmailCubit extends Cubit<VerifyEmailState> {
   }
 
   static const codeLength = 6;
-  static const resendCooldown = Duration(seconds: 60);
+  static const Duration resendCooldown = ResendCountdown.duration;
 
   /// The server's `otp_expiry`.
   static const codeLifetime = Duration(hours: 1);
@@ -35,7 +34,15 @@ class VerifyEmailCubit extends Cubit<VerifyEmailState> {
   final String email;
 
   late DateTime _sentAt;
-  Timer? _ticker;
+  late final _countdown = ResendCountdown(
+    (seconds) => emit(
+      VerifyEmailState(
+        status: state.status,
+        resendIn: seconds,
+        failure: state.failure,
+      ),
+    ),
+  );
 
   /// The code has been accepted, which can only happen once.
   bool _accepted = false;
@@ -100,28 +107,13 @@ class VerifyEmailCubit extends Cubit<VerifyEmailState> {
 
   @override
   Future<void> close() {
-    _ticker?.cancel();
+    _countdown.cancel();
     return super.close();
   }
 
   void _codeSent() {
     _sentAt = clock.now();
-    _ticker?.cancel();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (ticker) {
-      // Read from the clock: ticks are late after time in the background.
-      final left = resendCooldown - clock.now().difference(_sentAt);
-      final seconds = left.isNegative
-          ? 0
-          : (left.inMilliseconds / Duration.millisecondsPerSecond).ceil();
-      if (seconds == 0) ticker.cancel();
-      emit(
-        VerifyEmailState(
-          status: state.status,
-          resendIn: seconds,
-          failure: state.failure,
-        ),
-      );
-    });
+    _countdown.start();
   }
 
   void _fail(Object error, {required bool resend}) {

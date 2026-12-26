@@ -118,4 +118,31 @@ void main() {
 
     expect(await auth.logIn('nobody@example.com', 'whatever1'), isFalse);
   });
+
+  test('a password reset keeps other sessions signed in', () async {
+    final email = 'reset-${DateTime.now().microsecondsSinceEpoch}@example.com';
+    final other = repository();
+    final otherClient = client;
+    await other.requestCode(email);
+    expect(await other.verifyCode(email, await _latestCode(email)), isTrue);
+    await other.completeSignUp(
+      password: 'old-password',
+      displayName: 'Maya',
+      username: 'r${DateTime.now().microsecondsSinceEpoch}',
+    );
+
+    // Past the server's per-email interval.
+    await Future<void>.delayed(const Duration(seconds: 2));
+    final auth = repository();
+    await auth.requestResetCode(email);
+    expect(await auth.verifyResetCode(email, await _latestCode(email)), isTrue);
+    await auth.setPassword('new-password');
+
+    final refreshed = await otherClient.auth.refreshSession();
+    expect(refreshed.session, isNotNull);
+
+    final next = repository();
+    expect(await next.logIn(email, 'old-password'), isFalse);
+    expect(await next.logIn(email, 'new-password'), isTrue);
+  });
 }

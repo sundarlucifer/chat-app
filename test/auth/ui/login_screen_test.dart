@@ -189,7 +189,7 @@ void main() {
     await tester.tap(find.text('Forgot password?'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Forgot password'), findsOneWidget);
+    expect(find.text('Forgot your password?'), findsOneWidget);
   });
 
   final outcomes = <String, (Future<bool> Function(), String)>{

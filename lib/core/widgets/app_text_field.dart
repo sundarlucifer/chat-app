@@ -11,6 +11,7 @@ class AppTextField extends StatelessWidget {
     required this.label,
     this.controller,
     this.focusNode,
+    this.autofocus = false,
     this.hintText,
     this.helperText,
     this.errorText,
@@ -32,6 +33,7 @@ class AppTextField extends StatelessWidget {
   final String label;
   final TextEditingController? controller;
   final FocusNode? focusNode;
+  final bool autofocus;
   final String? hintText;
   final String? helperText;
 
@@ -70,6 +72,7 @@ class AppTextField extends StatelessWidget {
     return TextField(
       controller: controller,
       focusNode: focusNode,
+      autofocus: autofocus,
       obscureText: obscureText,
       enabled: enabled,
       readOnly: readOnly,

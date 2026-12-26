@@ -1,7 +1,5 @@
 part of 'account_details_cubit.dart';
 
-enum PasswordError { tooShort, tooLong }
-
 sealed class AccountDetailsState extends Equatable {
   const new();
 
