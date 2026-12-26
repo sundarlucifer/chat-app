@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
+import 'package:chat_app/core/errors/server_exception.dart';
 import 'package:chat_app/core/router/app_router.dart';
 import 'package:chat_app/core/router/app_routes.dart';
 import 'package:chat_app/core/theme/app_theme.dart';
@@ -191,17 +192,36 @@ void main() {
     expect(find.text('Forgot password'), findsOneWidget);
   });
 
-  testWidgets('fits large text with the keyboard open', (tester) async {
-    when(logIn).thenAnswer((_) async => throw const NetworkException());
-    tester.view.physicalSize = const Size(360, 640);
-    tester.view.devicePixelRatio = 1;
-    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
-    tester.platformDispatcher.textScaleFactorTestValue = 2;
-    addTearDown(tester.view.reset);
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  final outcomes = <String, (Future<bool> Function(), String)>{
+    'offline': (() async => throw const NetworkException(), 'No connection'),
+    'server error': (
+      () async => throw const ServerException(),
+      'Something went wrong',
+    ),
+    'wrong credentials': (() async => false, 'Wrong email or password'),
+  };
 
-    await pumpScreen(tester);
+  for (final MapEntry(key: name, value: (answer, notice)) in outcomes.entries) {
+    testWidgets('$name fits large text with the keyboard open', (tester) async {
+      when(logIn).thenAnswer((_) => answer());
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpScreen(tester);
+      await tester.enterText(input('Email'), 'maya@example.com');
+      await tester.enterText(input('Password'), 'correct horse');
+      await tester.pump();
 
-    expect(tester.takeException(), isNull);
-  });
+      await tester.ensureVisible(find.text('Log in'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Log in'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(notice), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
