@@ -105,6 +105,18 @@ void main() {
     await tester.pump();
 
     expect(find.bySemanticsLabel('Logging out'), findsOneWidget);
+    // The stroke stays inside the 22 dp the design gives it.
+    expect(
+      tester
+          .widget<CircularProgressIndicator>(
+            find.descendant(
+              of: find.byType(OutlinedButton),
+              matching: find.byType(CircularProgressIndicator),
+            ),
+          )
+          .strokeAlign,
+      CircularProgressIndicator.strokeAlignInside,
+    );
     expect(logOut, findsNothing);
     await tester.tap(find.byType(OutlinedButton));
     await tester.tap(find.byType(BackButton));
@@ -171,6 +183,20 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     expect(logOut, findsOneWidget);
     verifyNever(auth.logOutAnyway);
+  });
+
+  testWidgets('the confirm button is dark text on the error colour', (
+    tester,
+  ) async {
+    when(auth.logOut).thenThrow(const NetworkException());
+    await pumpSettings(tester);
+    await tester.tap(logOut);
+    await tester.pumpAndSettle();
+
+    final scheme = AppTheme.dark().colorScheme;
+    final style = tester.widget<FilledButton>(anyway).style!;
+    expect(style.backgroundColor!.resolve({}), scheme.error);
+    expect(style.foregroundColor!.resolve({}), scheme.onPrimary);
   });
 
   testWidgets('is there when the profile failed to load', (tester) async {

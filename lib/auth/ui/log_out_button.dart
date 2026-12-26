@@ -48,6 +48,7 @@ class LogOutButton extends StatelessWidget {
                   dimension: _spinnerSize,
                   child: CircularProgressIndicator(
                     strokeWidth: 2.5,
+                    strokeAlign: CircularProgressIndicator.strokeAlignInside,
                     color: scheme.error,
                     backgroundColor: scheme.outline,
                     semanticsLabel: 'Logging out',

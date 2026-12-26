@@ -52,7 +52,8 @@ class _DestructiveDialog extends StatelessWidget {
           onPressed: () => Navigator.pop(context, true),
           style: FilledButton.styleFrom(
             backgroundColor: scheme.error,
-            foregroundColor: scheme.onError,
+            // Dark like the accent button's text, as designed.
+            foregroundColor: scheme.onPrimary,
             textStyle: textStyle,
             minimumSize: const Size(0, _buttonHeight),
             shape: const RoundedRectangleBorder(

@@ -66,7 +66,7 @@ Bricolage Grotesque styles set the optical size (`opsz`) to their font size.
 - Incoming rows put Accept and Decline under the name; outgoing rows put "Pending" and Cancel at the end. Add friend opens from the Friends app bar.
 - Transient notices ("Request no longer exists", row action errors): received-message bubble floating above the bottom edge or tabs.
 - Search result: centered card shaped like a received message.
-- Destructive confirmations share one dialog; the confirm button is error-filled. Dialog: surface, radii 28 except bottom-left 8, scrim `#08090f` at 70%. Confirm button: height 44, radii 20 except bottom-right 6. Cancel is an accent text button.
+- Destructive confirmations share one dialog; the confirm button is error-filled. Dialog: surface, radii 28 except bottom-left 8, scrim `#08090f` at 70%. Confirm button: height 44, radii 20 except bottom-right 6, on-accent text. Cancel is an accent text button.
 - Log out: outlined pill, height 48, 1.5 line outline, error text, above the version.
 
 ## Notifications
