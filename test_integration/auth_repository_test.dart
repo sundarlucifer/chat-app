@@ -1,5 +1,6 @@
-// The email step's repository calls against the local Supabase stack. Not part
+// Signup's repository calls against the local Supabase stack. Not part
 // of `flutter test`; run it with `./tool/integration_test.sh`.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:chat_app/auth/data/auth_repository.dart';
@@ -8,8 +9,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthClientOptions, AuthFlowType, SupabaseClient;
 
+/// The newest code in the local mail catcher for `email`.
+Future<String> _latestCode(String email) async {
+  final client = HttpClient();
+  Future<Map<String, dynamic>> get(String path) async {
+    final request = await client.getUrl(
+      Uri.parse('http://127.0.0.1:54324/api/v1/$path'),
+    );
+    final response = await request.close();
+    return jsonDecode(await utf8.decodeStream(response))
+        as Map<String, dynamic>;
+  }
+
+  try {
+    final search = await get('search?query=to:$email');
+    final newest = (search['messages'] as List).first as Map;
+    final message = await get('message/${newest['ID']}');
+    return RegExp(r'\b\d{6}\b').firstMatch(message['Text'] as String)![0]!;
+  } finally {
+    client.close();
+  }
+}
+
 void main() {
-  test('a new email is unregistered and can be sent a code twice', () async {
+  AuthRepository repository() {
     final connectivity = ConnectivityRepository(
       hasNetwork: const Stream.empty(),
     );
@@ -24,12 +47,43 @@ void main() {
     );
     addTearDown(client.dispose);
     addTearDown(connectivity.dispose);
-    final auth = AuthRepository(client, connectivity);
+    return AuthRepository(client, connectivity);
+  }
+
+  test('a new email is unregistered and can be sent a code twice', () async {
+    final auth = repository();
     final email = 'repo-${DateTime.now().microsecondsSinceEpoch}@example.com';
 
     expect(await auth.isEmailRegistered(email), isFalse);
     await auth.requestCode(email);
     // Inside the server's per-email interval, so it is rate limited.
     await auth.requestCode(email);
+  });
+
+  test('a code leads to a finished account', () async {
+    final auth = repository();
+    final run = DateTime.now().microsecondsSinceEpoch;
+    final email = 'finish-$run@example.com';
+    Future<bool> finish() => auth.completeSignUp(
+      password: 'correct horse',
+      displayName: 'Maya',
+      username: 'u${run.toRadixString(36)}',
+    );
+
+    await auth.requestCode(email);
+    final code = await _latestCode(email);
+    final wrong = code == '000000' ? '111111' : '000000';
+
+    expect(await auth.verifyCode(email, wrong), isFalse);
+    expect(await auth.verifyCode(email, code), isTrue);
+    expect(auth.signedInEmail, email);
+    expect(await auth.hasProfile(), isFalse);
+    expect(await finish(), isTrue);
+    // A retry: same password, and the profile is there.
+    expect(await finish(), isTrue);
+    expect(await auth.hasProfile(), isTrue);
+
+    auth.signOutLocally();
+    expect(auth.signedInEmail, isNull);
   });
 }

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:chat_app/auth/bloc/sign_up_cubit.dart';
 import 'package:chat_app/auth/data/auth_repository.dart';
+import 'package:chat_app/auth/ui/widgets/auth_footer.dart';
+import 'package:chat_app/auth/ui/widgets/auth_notice.dart';
 import 'package:chat_app/auth/ui/widgets/auth_scaffold.dart';
 import 'package:chat_app/core/errors/app_error_kind.dart';
 import 'package:chat_app/core/router/app_routes.dart';
@@ -10,7 +12,6 @@ import 'package:chat_app/core/widgets/app_button.dart';
 import 'package:chat_app/core/widgets/app_text_field.dart';
 import 'package:chat_app/core/widgets/failure_notice.dart';
 import 'package:chat_app/core/widgets/system_message.dart';
-import 'package:chat_app/core/widgets/text_link.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -70,10 +71,14 @@ class _SignUpFormState extends State<_SignUpForm> {
           step: 'Step 1 of 3',
           title: 'Say hello',
           subtitle: 'Create an account to start chatting.',
-          footer: _LoginFooter(onPressed: submitting ? null : _logIn),
+          footer: AuthFooter(
+            question: 'Have an account?',
+            action: 'Log in',
+            onPressed: submitting ? null : _logIn,
+          ),
           children: [
             if (registered)
-              _Notice(
+              AuthNotice(
                 child: SystemMessage(
                   icon: Icons.error_outline,
                   title: 'This email already has an account',
@@ -82,7 +87,7 @@ class _SignUpFormState extends State<_SignUpForm> {
                 ),
               ),
             if (state is SignUpFailed)
-              _Notice(
+              AuthNotice(
                 child: FailureNotice(kind: state.kind, onRetry: _submit),
               ),
             AppTextField(
@@ -116,49 +121,6 @@ class _SignUpFormState extends State<_SignUpForm> {
           ],
         );
       },
-    );
-  }
-}
-
-class _Notice extends StatelessWidget {
-  const new({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Align(alignment: AlignmentDirectional.centerStart, child: child),
-    );
-  }
-}
-
-class _LoginFooter extends StatelessWidget {
-  const new({required this.onPressed});
-
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Wrap(
-      alignment: WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 4,
-      children: [
-        Text(
-          'Have an account?',
-          style: theme.textTheme.bodyMedium!.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        TextLink(
-          label: 'Log in',
-          onPressed: onPressed,
-          alignment: Alignment.center,
-        ),
-      ],
     );
   }
 }
