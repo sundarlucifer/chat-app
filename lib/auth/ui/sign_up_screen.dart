@@ -8,6 +8,7 @@ import 'package:chat_app/core/router/app_routes.dart';
 import 'package:chat_app/core/theme/app_metrics.dart';
 import 'package:chat_app/core/widgets/app_button.dart';
 import 'package:chat_app/core/widgets/app_text_field.dart';
+import 'package:chat_app/core/widgets/failure_notice.dart';
 import 'package:chat_app/core/widgets/system_message.dart';
 import 'package:chat_app/core/widgets/text_link.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -82,7 +83,7 @@ class _SignUpFormState extends State<_SignUpForm> {
               ),
             if (state is SignUpFailed)
               _Notice(
-                child: _Failure(kind: state.kind, onRetry: _submit),
+                child: FailureNotice(kind: state.kind, onRetry: _submit),
               ),
             AppTextField(
               label: 'Email',
@@ -129,36 +130,6 @@ class _Notice extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Align(alignment: AlignmentDirectional.centerStart, child: child),
-    );
-  }
-}
-
-class _Failure extends StatelessWidget {
-  const new({required this.kind, required this.onRetry});
-
-  final AppErrorKind kind;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final (icon, title, message) = switch (kind) {
-      AppErrorKind.network => (
-        Icons.wifi_off,
-        'No connection',
-        "You can continue once you're back online.",
-      ),
-      AppErrorKind.unexpected => (
-        Icons.error_outline,
-        'Something went wrong',
-        "That's on our side. Try again.",
-      ),
-    };
-    return SystemMessage(
-      icon: icon,
-      title: title,
-      message: message,
-      actionLabel: 'Try again',
-      onAction: onRetry,
     );
   }
 }

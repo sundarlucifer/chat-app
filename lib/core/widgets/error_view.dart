@@ -1,6 +1,6 @@
 import 'package:chat_app/core/errors/app_error_kind.dart';
 import 'package:chat_app/core/widgets/centered_scroll_view.dart';
-import 'package:chat_app/core/widgets/system_message.dart';
+import 'package:chat_app/core/widgets/failure_notice.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A screen that failed to load, shaped like a received message, with
@@ -13,26 +13,11 @@ class ErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (icon, title, message) = switch (kind) {
-      AppErrorKind.network => (
-        Icons.wifi_off,
-        'No connection',
-        "You can continue once you're back online.",
-      ),
-      AppErrorKind.unexpected => (
-        Icons.error_outline,
-        'Something went wrong',
-        "That's on our side.",
-      ),
-    };
-
     return CenteredScrollView(
-      child: SystemMessage(
-        icon: icon,
-        title: title,
-        message: message,
-        actionLabel: 'Try again',
-        onAction: onRetry,
+      child: FailureNotice(
+        kind: kind,
+        onRetry: onRetry,
+        unexpectedMessage: "That's on our side.",
       ),
     );
   }
