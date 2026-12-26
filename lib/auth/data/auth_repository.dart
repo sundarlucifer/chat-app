@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:chat_app/auth/data/invalid_email_exception.dart';
+import 'package:chat_app/auth/data/profile.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/db/app_database.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
@@ -21,6 +22,10 @@ class AuthRepository {
   final SupabaseClient _client;
   final ConnectivityRepository _connectivity;
   final AppDatabase _database;
+
+  /// How many display names have been saved, to spot a fetch that is older
+  /// than the latest save.
+  int _profileSaves = 0;
 
   /// Whether [email] belongs to a finished account.
   Future<bool> isEmailRegistered(String email) => _run(
@@ -106,13 +111,61 @@ class AuthRepository {
   Future<bool> hasProfile() async {
     final userId = _client.auth.currentUser?.id;
     if (userId != null && await _isCompleted(userId)) return true;
-    final found = await _run(() async {
+    final row = await _run(
       // Row level security limits this to the caller's own profile.
-      final row = await _client.from('profiles').select('id').maybeSingle();
-      return row != null;
-    });
-    if (found && userId != null) await _markCompleted(userId);
-    return found;
+      () => _client.from('profiles').select(_profileColumns).maybeSingle(),
+    );
+    if (row != null && userId != null) {
+      await _cacheProfile(userId, row);
+      await _markCompleted(userId);
+    }
+    return row != null;
+  }
+
+  /// The signed-in account's profile as cached on this device, or null while
+  /// there is none. Needs no connection.
+  Stream<Profile?> watchProfile() {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return Stream.value(null);
+    final query = _database.select(_database.cachedProfiles)
+      ..where((row) => row.userId.equals(userId));
+    return query.watchSingleOrNull().map(
+      (row) => row == null
+          ? null
+          : Profile(username: row.username, displayName: row.displayName),
+    );
+  }
+
+  /// Fetches the signed-in account's profile into the cache.
+  Future<void> refreshProfile() async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) throw const ServerException();
+    final savesAtStart = _profileSaves;
+    final row = await _run(
+      () => _client
+          .from('profiles')
+          .select(_profileColumns)
+          .eq('id', userId)
+          .single(),
+    );
+    if (_profileSaves == savesAtStart) await _cacheProfile(userId, row);
+  }
+
+  /// Changes the signed-in account's display name. [displayName] must already
+  /// be trimmed and 1 to 30 code points long.
+  Future<void> updateDisplayName(String displayName) async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) throw const ServerException();
+    final row = await _run(
+      () => _client
+          .from('profiles')
+          .update({'display_name': displayName})
+          .eq('id', userId)
+          .select(_profileColumns)
+          .single(),
+    );
+    _profileSaves++;
+    await _cacheProfile(userId, row);
   }
 
   /// Sets the password and creates the signed-in account's profile.
@@ -135,7 +188,16 @@ class AuthRepository {
       params: {'p_username': username, 'p_display_name': displayName},
     );
     if (result == 'username_taken') return false;
-    if (userId != null) await _markCompleted(userId);
+    if (userId != null) {
+      // Otherwise an earlier attempt's values stand, which these may not be.
+      if (result == 'created') {
+        await _cacheProfile(userId, {
+          'username': username,
+          'display_name': displayName,
+        });
+      }
+      await _markCompleted(userId);
+    }
     return true;
   });
 
@@ -171,6 +233,22 @@ class AuthRepository {
           rethrow;
         }
       });
+
+  static const _profileColumns = 'username, display_name';
+
+  Future<void> _cacheProfile(String userId, Map<String, dynamic> row) async {
+    // A response can arrive after this account left, and after a wipe.
+    if (_client.auth.currentUser?.id != userId) return;
+    await _database
+        .into(_database.cachedProfiles)
+        .insertOnConflictUpdate(
+          CachedProfilesCompanion.insert(
+            userId: userId,
+            username: row['username'] as String,
+            displayName: row['display_name'] as String,
+          ),
+        );
+  }
 
   Future<bool> _isCompleted(String userId) async {
     final query = _database.select(_database.completedAccounts)
