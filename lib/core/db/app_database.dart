@@ -12,12 +12,23 @@ class CompletedAccounts extends Table {
   Set<Column> get primaryKey => {userId};
 }
 
+/// Profiles as last seen on the server, keyed by user so that an account never
+/// reads another's (Q21).
+class CachedProfiles extends Table {
+  TextColumn get userId => text()();
+  TextColumn get username => text()();
+  TextColumn get displayName => text()();
+
+  @override
+  Set<Column> get primaryKey => {userId};
+}
+
 /// The local database, the only source the UI reads from (Q36).
 ///
 /// Each story that adds a table lists it in `tables`, raises [schemaVersion]
 /// and adds the `onUpgrade` step for that version. Without the step, Drift
 /// fails the upgrade instead of opening a database with a table missing.
-@DriftDatabase(tables: [CompletedAccounts])
+@DriftDatabase(tables: [CompletedAccounts, CachedProfiles])
 class AppDatabase extends _$AppDatabase {
   new(super.e);
 
@@ -25,12 +36,13 @@ class AppDatabase extends _$AppDatabase {
   new open() : super(driftDatabase(name: 'chat_app'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (migrator, from, _) async {
       if (from < 2) await migrator.createTable(completedAccounts);
+      if (from < 3) await migrator.createTable(cachedProfiles);
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );

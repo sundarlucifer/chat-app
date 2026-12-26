@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/auth/data/invalid_email_exception.dart';
+import 'package:chat_app/auth/data/profile.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/connectivity/connectivity_status.dart';
 import 'package:chat_app/core/db/app_database.dart';
@@ -389,7 +390,7 @@ void main() {
       200,
       exists
           ? [
-              {'id': 'user-1'},
+              {'username': 'maya_p', 'display_name': 'Maya Patel'},
             ]
           : <Object>[],
     );
@@ -467,6 +468,165 @@ void main() {
       expect(await auth.hasProfile(), isTrue);
       await restore('user-2');
       expect(await auth.hasProfile(), isFalse);
+    });
+
+    const maya = Profile(username: 'maya_p', displayName: 'Maya Patel');
+
+    /// A server holding one profile, which an update changes.
+    Future<Response> Function(Request) server({
+      String username = 'maya_p',
+      String displayName = 'Maya Patel',
+    }) {
+      var name = displayName;
+      return (request) {
+        if (request.method == 'PATCH') {
+          name = (jsonDecode(request.body) as Map)['display_name'] as String;
+        }
+        return reply(200, {'username': username, 'display_name': name})(
+          request,
+        );
+      };
+    }
+
+    test('a refreshed profile is cached', () async {
+      final auth = repository(server());
+      await restore();
+      expect(await auth.watchProfile().first, isNull);
+
+      await auth.refreshProfile();
+
+      expect(await auth.watchProfile().first, maya);
+      expect(requests.single.url.path, '/rest/v1/profiles');
+      expect(requests.single.url.queryParameters['id'], 'eq.user-1');
+    });
+
+    test("one account never sees another's cached profile", () async {
+      final auth = repository(server());
+      await restore();
+      await auth.refreshProfile();
+
+      await restore('user-2');
+
+      expect(await auth.watchProfile().first, isNull);
+    });
+
+    test('there is no profile to watch when signed out', () async {
+      final auth = repository(server());
+
+      expect(await auth.watchProfile().first, isNull);
+    });
+
+    test('a saved display name reaches the server and the cache', () async {
+      final auth = repository(server());
+      await restore();
+      await auth.refreshProfile();
+      requests.clear();
+      final names = auth.watchProfile().map((p) => p?.displayName);
+      final seen = expectLater(names, emitsInOrder(['Maya Patel', 'Maya P.']));
+
+      await auth.updateDisplayName('Maya P.');
+
+      await seen;
+      expect(requests.single.method, 'PATCH');
+      expect(requests.single.url.queryParameters['id'], 'eq.user-1');
+      expect(jsonDecode(requests.single.body), {'display_name': 'Maya P.'});
+    });
+
+    test('a failed save leaves the cache alone', () async {
+      var offline = false;
+      final auth = repository(
+        (request) => offline ? unreachable(request) : server()(request),
+      );
+      await restore();
+      await auth.refreshProfile();
+      offline = true;
+
+      await expectLater(
+        auth.updateDisplayName('Maya P.'),
+        throwsA(isA<NetworkException>()),
+      );
+
+      expect(await auth.watchProfile().first, maya);
+      expect(connectivity.status, ConnectivityStatus.offline);
+    });
+
+    test('a refresh that started before a save does not undo it', () async {
+      final slow = Completer<void>();
+      var held = false;
+      final handler = server();
+      final auth = repository((request) async {
+        if (request.method == 'GET' && !held) {
+          held = true;
+          final stale = await handler(request);
+          await slow.future;
+          return stale;
+        }
+        return await handler(request);
+      });
+      await restore();
+
+      final refresh = auth.refreshProfile();
+      await pumpEventQueue();
+      await auth.updateDisplayName('Maya P.');
+      slow.complete();
+      await refresh;
+
+      expect((await auth.watchProfile().first)!.displayName, 'Maya P.');
+    });
+
+    test('a refused save is a server error', () async {
+      final auth = repository(reply(400, {'code': '23514', 'message': 'no'}));
+      await restore();
+
+      await expectLater(
+        auth.updateDisplayName(''),
+        throwsA(isA<ServerException>()),
+      );
+    });
+
+    test('checking for a profile caches it', () async {
+      final auth = repository(profile(exists: true));
+      await restore();
+
+      await auth.hasProfile();
+
+      expect(await auth.watchProfile().first, maya);
+    });
+
+    test('completing signup caches the new profile', () async {
+      final auth = repository(
+        (request) => switch (request.url.path) {
+          '/auth/v1/user' => reply(200, session['user'])(request),
+          _ => reply(200, 'created')(request),
+        },
+      );
+      await restore();
+
+      await auth.completeSignUp(
+        password: 'correct horse',
+        displayName: 'Maya Patel',
+        username: 'maya_p',
+      );
+
+      expect(await auth.watchProfile().first, maya);
+    });
+
+    test('an account set up earlier keeps its own profile', () async {
+      final auth = repository(
+        (request) => switch (request.url.path) {
+          '/auth/v1/user' => reply(200, session['user'])(request),
+          _ => reply(200, 'already_set_up')(request),
+        },
+      );
+      await restore();
+
+      await auth.completeSignUp(
+        password: 'correct horse',
+        displayName: 'Other',
+        username: 'other',
+      );
+
+      expect(await auth.watchProfile().first, isNull);
     });
 
     test('a wipe forgets that signup was completed', () async {

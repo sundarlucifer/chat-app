@@ -11,11 +11,11 @@ void main() {
   setUp(() => db = AppDatabase(NativeDatabase.memory()));
   tearDown(() => db.close());
 
-  test('creates schema version 2 with foreign keys enforced', () async {
+  test('creates schema version 3 with foreign keys enforced', () async {
     final version = await db.customSelect('PRAGMA user_version').getSingle();
     final keys = await db.customSelect('PRAGMA foreign_keys').getSingle();
 
-    expect(version.read<int>('user_version'), 2);
+    expect(version.read<int>('user_version'), 3);
     expect(keys.read<int>('foreign_keys'), 1);
   });
 
@@ -28,6 +28,23 @@ void main() {
     );
 
     expect(await db.select(db.completedAccounts).get(), isEmpty);
+    expect(await db.select(db.cachedProfiles).get(), isEmpty);
+  });
+
+  test('upgrades a version 2 database', () async {
+    await db.close();
+    db = AppDatabase(
+      NativeDatabase.memory(
+        setup: (raw) => raw
+          ..execute(
+            'CREATE TABLE completed_accounts '
+            '(user_id TEXT NOT NULL PRIMARY KEY)',
+          )
+          ..execute('PRAGMA user_version = 2'),
+      ),
+    );
+
+    expect(await db.select(db.cachedProfiles).get(), isEmpty);
   });
 
   // Seeds whatever tables exist, so a table a later story adds outside the
