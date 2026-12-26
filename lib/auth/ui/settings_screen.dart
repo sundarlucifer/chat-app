@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:chat_app/auth/bloc/logout_cubit.dart';
 import 'package:chat_app/auth/bloc/settings_cubit.dart';
 import 'package:chat_app/auth/data/auth_repository.dart';
+import 'package:chat_app/auth/ui/log_out_button.dart';
 import 'package:chat_app/core/config/app_version.dart';
 import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
@@ -15,7 +17,8 @@ import 'package:chat_app/core/widgets/loading_view.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The profile, with an editable display name, and the app version (Q9).
+/// The profile, with an editable display name, log out, and the app version
+/// (Q9).
 class SettingsScreen extends StatelessWidget {
   const new({super.key});
 
@@ -28,58 +31,74 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return BlocProvider(
-      create: (context) => SettingsCubit(
-        context.read<AuthRepository>(),
-        context.read<ConnectivityRepository>(),
+    final screen = Scaffold(
+      appBar: AppBar(
+        leadingWidth: _leadingWidth,
+        leading: Padding(
+          padding: const EdgeInsets.only(left: _backInset),
+          child: BackButton(
+            color: scheme.onSurfaceVariant,
+            style: IconButton.styleFrom(iconSize: _backIconSize),
+          ),
+        ),
+        titleSpacing: AppSpacing.screen / 3,
+        title: const Text('Settings'),
+        titleTextStyle: theme.textTheme.headlineMedium,
+        shape: Border(bottom: BorderSide(color: scheme.surfaceContainer)),
       ),
-      child: Scaffold(
-        appBar: AppBar(
-          leadingWidth: _leadingWidth,
-          leading: Padding(
-            padding: const EdgeInsets.only(left: _backInset),
-            child: BackButton(
-              color: scheme.onSurfaceVariant,
-              style: IconButton.styleFrom(iconSize: _backIconSize),
-            ),
-          ),
-          titleSpacing: AppSpacing.screen / 3,
-          title: const Text('Settings'),
-          titleTextStyle: theme.textTheme.headlineMedium,
-          shape: Border(bottom: BorderSide(color: scheme.surfaceContainer)),
-        ),
-        body: SafeArea(
-          child: Column(
-            children: [
-              Expanded(
-                child: BlocBuilder<SettingsCubit, SettingsState>(
-                  buildWhen: (previous, current) =>
-                      previous.runtimeType != current.runtimeType,
-                  builder: (context, state) => switch (state) {
-                    SettingsLoading() => const LoadingView(),
-                    SettingsLoadFailed(:final kind) => CenteredScrollView(
-                      child: FailureNotice(
-                        kind: kind,
-                        onRetry: () =>
-                            unawaited(context.read<SettingsCubit>().retry()),
-                      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: BlocBuilder<SettingsCubit, SettingsState>(
+                buildWhen: (previous, current) =>
+                    previous.runtimeType != current.runtimeType,
+                builder: (context, state) => switch (state) {
+                  SettingsLoading() => const LoadingView(),
+                  SettingsLoadFailed(:final kind) => CenteredScrollView(
+                    child: FailureNotice(
+                      kind: kind,
+                      onRetry: () =>
+                          unawaited(context.read<SettingsCubit>().retry()),
                     ),
-                    SettingsLoaded() => const _ProfileView(),
-                  },
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(AppSpacing.screen / 2),
-                child: Text(
-                  'Version $appVersion',
-                  style: theme.textTheme.bodySmall!.copyWith(
-                    color: scheme.onSurfaceVariant,
                   ),
+                  SettingsLoaded() => const _ProfileView(),
+                },
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: AppSpacing.screen),
+              child: LogOutButton(),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.screen / 2),
+              child: Text(
+                'Version $appVersion',
+                style: theme.textTheme.bodySmall!.copyWith(
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
-            ],
+            ),
+          ],
+        ),
+      ),
+    );
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (context) => SettingsCubit(
+            context.read<AuthRepository>(),
+            context.read<ConnectivityRepository>(),
           ),
         ),
+        BlocProvider(
+          create: (context) => LogoutCubit(context.read<AuthRepository>()),
+        ),
+      ],
+      // Leaving mid log out would dispose what shows Login at the end of it.
+      child: BlocBuilder<LogoutCubit, LogoutState>(
+        builder: (context, state) =>
+            PopScope(canPop: state is! LoggingOut, child: screen),
       ),
     );
   }

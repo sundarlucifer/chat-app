@@ -4,6 +4,7 @@ import 'package:chat_app/auth/data/invalid_email_exception.dart';
 import 'package:chat_app/auth/data/profile.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/db/app_database.dart';
+import 'package:chat_app/core/db/wipe.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
 import 'package:http/http.dart' show ClientException;
@@ -14,7 +15,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// Methods throw [NetworkException] or `ServerException`, and those that say so
 /// throw [InvalidEmailException].
 class AuthRepository {
-  new(this._client, this._connectivity, this._database);
+  new(
+    this._client,
+    this._connectivity,
+    this._database, {
+    this.beforeSignOut = const [],
+  });
 
   /// How long a request may go unanswered before it counts as offline.
   static const requestTimeout = Duration(seconds: 30);
@@ -22,6 +28,10 @@ class AuthRepository {
   final SupabaseClient _client;
   final ConnectivityRepository _connectivity;
   final AppDatabase _database;
+
+  /// What [logOut] does first, while the session can still make requests. A
+  /// step that throws stops the log out.
+  final List<Future<void> Function()> beforeSignOut;
 
   /// How many display names have been saved, to spot a fetch that is older
   /// than the latest save.
@@ -208,6 +218,57 @@ class AuthRepository {
     _client.auth.signOut().ignore();
   }
 
+  /// Ends the session on the server and on this device, and wipes the local
+  /// database.
+  ///
+  /// When it throws before signing out, the account is still logged in and
+  /// nothing is wiped. A failing wipe throws after signing out, leaving the
+  /// data for [logOutAnyway] to retry.
+  Future<void> logOut() async {
+    // Timed one by one: a timeout abandons its own future without stopping it,
+    // which must not let what follows run.
+    for (final step in beforeSignOut) {
+      await _run(step);
+    }
+    await _run(_refreshExpiredSession);
+    await _run(_revokeSession);
+    await logOutAnyway();
+  }
+
+  /// Signs out on this device and wipes the local database, with or without a
+  /// connection. Skips [beforeSignOut].
+  Future<void> logOutAnyway() async {
+    // Signing out first stops a late response from refilling the database.
+    signOutLocally();
+    await _database.wipe();
+  }
+
+  /// Renews an expired access token: the server refuses one in the same way
+  /// whether or not its session is still live.
+  Future<void> _refreshExpiredSession() async {
+    if (!(_client.auth.currentSession?.isExpired ?? false)) return;
+    try {
+      await _client.auth.refreshSession();
+    } on AuthException {
+      // The SDK drops the session when the server rejects the refresh, which
+      // means it has already ended.
+      if (_client.auth.currentSession != null) rethrow;
+    }
+  }
+
+  /// Asks the server to end this session and leaves the stored one alone:
+  /// the SDK's `signOut` drops it even when the server is never told.
+  Future<void> _revokeSession() async {
+    final token = _client.auth.currentSession?.accessToken;
+    if (token == null) return;
+    try {
+      await _client.auth.admin.signOut(token, scope: SignOutScope.local);
+    } on AuthException catch (error) {
+      // The server no longer knows the session, so there is nothing to end.
+      if (!const {'401', '403', '404'}.contains(error.statusCode)) rethrow;
+    }
+  }
+
   Future<void> _sendCode(Future<void> Function() send) => _run(() async {
     try {
       await send();
@@ -256,11 +317,15 @@ class AuthRepository {
     return await query.getSingleOrNull() != null;
   }
 
-  Future<void> _markCompleted(String userId) => _database
-      .into(_database.completedAccounts)
-      .insertOnConflictUpdate(
-        CompletedAccountsCompanion.insert(userId: userId),
-      );
+  Future<void> _markCompleted(String userId) async {
+    // As in _cacheProfile.
+    if (_client.auth.currentUser?.id != userId) return;
+    await _database
+        .into(_database.completedAccounts)
+        .insertOnConflictUpdate(
+          CompletedAccountsCompanion.insert(userId: userId),
+        );
+  }
 
   Future<T> _run<T>(Future<T> Function() request) =>
       _connectivity.track(() async {

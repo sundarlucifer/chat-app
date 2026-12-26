@@ -37,7 +37,10 @@ void main() {
     await database.close();
   });
 
-  AuthRepository repository(Future<Response> Function(Request) handler) {
+  AuthRepository repository(
+    Future<Response> Function(Request) handler, {
+    List<Future<void> Function()> beforeSignOut = const [],
+  }) {
     client = SupabaseClient(
       'http://localhost:54321',
       'key',
@@ -51,7 +54,12 @@ void main() {
       }),
     );
     addTearDown(client.dispose);
-    return AuthRepository(client, connectivity, database);
+    return AuthRepository(
+      client,
+      connectivity,
+      database,
+      beforeSignOut: beforeSignOut,
+    );
   }
 
   Future<Response> Function(Request) reply(int status, Object? body) =>
@@ -378,10 +386,11 @@ void main() {
 
   group('session', () {
     /// A stored session, restored the way the app does it at startup.
-    Future<void> restore([String userId = 'user-1']) =>
+    Future<void> restore([String userId = 'user-1', String? accessToken]) =>
         client.auth.setInitialSession(
           jsonEncode({
             ...session,
+            'access_token': ?accessToken,
             'user': {...session['user']! as Map, 'id': userId},
           }),
         );
@@ -639,6 +648,261 @@ void main() {
       exists = false;
 
       expect(await auth.hasProfile(), isFalse);
+    });
+
+    test('a late profile check after a wipe records nothing', () async {
+      final slow = Completer<void>();
+      final handler = profile(exists: true);
+      final auth = repository((request) async {
+        await slow.future;
+        return await handler(request);
+      });
+      await restore();
+
+      final check = auth.hasProfile();
+      await pumpEventQueue();
+      auth.signOutLocally();
+      await database.wipe();
+      slow.complete();
+      await check;
+
+      expect((await rowCounts(database)).values, everyElement(0));
+    });
+
+    group('logging out', () {
+      Future<Response> Function(Request) logout(int status) =>
+          (request) => request.url.path == '/auth/v1/logout'
+          ? reply(status, {'msg': 'no'})(request)
+          : profile(exists: true)(request);
+
+      Future<void> expectStillLoggedIn(AuthRepository auth) async {
+        expect(auth.signedInEmail, isNotNull);
+        expect((await rowCounts(database)).values, everyElement(1));
+      }
+
+      Future<void> expectLoggedOut(AuthRepository auth) async {
+        expect(auth.signedInEmail, isNull);
+        expect((await rowCounts(database)).values, everyElement(0));
+      }
+
+      setUp(() => seedEveryTable(database));
+
+      test('ends the session on the server and wipes the data', () async {
+        final auth = repository(reply(204, null));
+        await restore();
+
+        await auth.logOut();
+
+        final request = requests.first;
+        expect(request.url.path, '/auth/v1/logout');
+        expect(request.url.queryParameters['scope'], 'local');
+        expect(request.headers['Authorization'], 'Bearer access');
+        await expectLoggedOut(auth);
+      });
+
+      test('offline keeps the session and the data', () async {
+        final auth = repository(unreachable);
+        await restore();
+
+        await expectLater(auth.logOut(), throwsA(isA<NetworkException>()));
+
+        await expectStillLoggedIn(auth);
+      });
+
+      test('a server failure keeps the session and the data', () async {
+        final auth = repository(logout(500));
+        await restore();
+
+        await expectLater(auth.logOut(), throwsA(isA<ServerException>()));
+
+        await expectStillLoggedIn(auth);
+      });
+
+      for (final status in [401, 403, 404]) {
+        test('a session the server answers $status for is ended', () async {
+          final auth = repository(logout(status));
+          await restore();
+
+          await auth.logOut();
+
+          await expectLoggedOut(auth);
+        });
+      }
+
+      group('with an expired access token', () {
+        String segment(Map<String, Object> json) =>
+            base64Url.encode(utf8.encode(jsonEncode(json)));
+        final expired =
+            '${segment({'alg': 'HS256'})}.${segment({'exp': 0})}.c2ln';
+
+        Future<Response> Function(Request) refresh(
+          Future<Response> Function(Request) handler,
+        ) =>
+            (request) => request.url.path == '/auth/v1/token'
+            ? handler(request)
+            : reply(204, null)(request);
+
+        test('refreshes it before ending the session', () async {
+          final auth = repository(
+            refresh(reply(200, {...session, 'access_token': 'fresh'})),
+          );
+          await restore('user-1', expired);
+
+          await auth.logOut();
+
+          expect(requests[0].url.path, '/auth/v1/token');
+          expect(requests[1].url.path, '/auth/v1/logout');
+          expect(requests[1].headers['Authorization'], 'Bearer fresh');
+          await expectLoggedOut(auth);
+        });
+
+        test('a rejected refresh means the session has ended', () async {
+          final auth = repository(
+            refresh(
+              reply(400, {
+                'error_code': 'refresh_token_not_found',
+                'msg': 'no',
+              }),
+            ),
+          );
+          await restore('user-1', expired);
+
+          await auth.logOut();
+
+          await expectLoggedOut(auth);
+        });
+
+        test('a refresh that cannot reach the server stops it', () async {
+          final auth = repository(refresh(unreachable));
+          await restore('user-1', expired);
+
+          fakeAsync((async) {
+            Object? error;
+            unawaited(
+              auth.logOut().then<void>(
+                (_) {},
+                onError: (Object e) => error = e,
+              ),
+            );
+
+            async.elapse(AuthRepository.requestTimeout);
+            expect(error, isA<NetworkException>());
+          });
+
+          expect(
+            requests.map((r) => r.url.path),
+            isNot(contains('/auth/v1/logout')),
+          );
+          await expectStillLoggedIn(auth);
+        });
+      });
+
+      test('runs the earlier steps while still signed in', () async {
+        final seen = <(String?, int)>[];
+        late final AuthRepository auth;
+        auth = repository(
+          reply(204, null),
+          beforeSignOut: [
+            () async => seen.add((auth.signedInEmail, requests.length)),
+          ],
+        );
+        await restore();
+
+        await auth.logOut();
+
+        expect(seen, [('maya@example.com', 0)]);
+      });
+
+      test('a failing earlier step stops it', () async {
+        final auth = repository(
+          reply(204, null),
+          beforeSignOut: [() async => throw const NetworkException()],
+        );
+        await restore();
+
+        await expectLater(auth.logOut(), throwsA(isA<NetworkException>()));
+
+        expect(requests, isEmpty);
+        await expectStillLoggedIn(auth);
+      });
+
+      test('a step that times out ends it before the revoke', () async {
+        var laterStep = false;
+        final auth = repository(
+          reply(204, null),
+          beforeSignOut: [
+            () => Future<void>.delayed(AuthRepository.requestTimeout * 2),
+            () async => laterStep = true,
+          ],
+        );
+        await restore();
+
+        fakeAsync((async) {
+          Object? error;
+          unawaited(
+            auth.logOut().then<void>((_) {}, onError: (Object e) => error = e),
+          );
+
+          async.elapse(AuthRepository.requestTimeout);
+          expect(error, isA<NetworkException>());
+          async.elapse(AuthRepository.requestTimeout * 2);
+        });
+
+        expect(laterStep, isFalse);
+        expect(requests, isEmpty);
+        await expectStillLoggedIn(auth);
+      });
+
+      test('anyway wipes and signs out with no network', () async {
+        var stepped = false;
+        final auth = repository(
+          unreachable,
+          beforeSignOut: [() async => stepped = true],
+        );
+        await restore();
+
+        await auth.logOutAnyway();
+
+        expect(stepped, isFalse);
+        await expectLoggedOut(auth);
+      });
+
+      test('a failed wipe leaves it signed out, to be retried', () async {
+        final auth = repository(reply(204, null));
+        await restore();
+        await database.customStatement(
+          'CREATE TRIGGER no_delete BEFORE DELETE ON cached_profiles '
+          "BEGIN SELECT RAISE(ABORT, 'no'); END",
+        );
+
+        await expectLater(auth.logOut(), throwsA(anything));
+
+        expect(auth.signedInEmail, isNull);
+        expect((await rowCounts(database)).values, everyElement(1));
+        await database.customStatement('DROP TRIGGER no_delete');
+        await auth.logOutAnyway();
+        await expectLoggedOut(auth);
+      });
+
+      test('a profile arriving during the wipe is not cached', () async {
+        final slow = Completer<void>();
+        final auth = repository((request) async {
+          if (request.method == 'GET') await slow.future;
+          return await reply(200, {
+            'username': 'maya_p',
+            'display_name': 'Maya Patel',
+          })(request);
+        });
+        await restore();
+
+        final refresh = auth.refreshProfile();
+        await pumpEventQueue();
+        final loggingOut = auth.logOutAnyway();
+        slow.complete();
+        await Future.wait([refresh, loggingOut]);
+
+        await expectLoggedOut(auth);
+      });
     });
 
     test('reports a rejected refresh and keeps the local data', () async {

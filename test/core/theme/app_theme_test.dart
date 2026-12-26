@@ -80,6 +80,10 @@ void main() {
     expectStyle(text.bodySmall, body, FontWeight.w400, 12, 16);
   });
 
+  test('dialogs dim what is behind them as designed', () {
+    expect(theme.dialogTheme.barrierColor, const Color(0xb307070b));
+  });
+
   test('spacing matches tokens.md', () {
     expect(AppSpacing.screen, 24);
     expect(AppSpacing.fieldGap, 12);

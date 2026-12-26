@@ -15,6 +15,7 @@ abstract final class AppTheme {
   static const _onAccent = Color(0xff2b1606);
   static const _peer = Color(0xffa5adff);
   static const _error = Color(0xffff8089);
+  static const _scrim = Color(0xb307070b);
 
   /// Opacity of a disabled input; its helper text stays at full strength.
   static const disabledOpacity = 0.55;
@@ -92,6 +93,15 @@ abstract final class AppTheme {
             color: states.contains(WidgetState.selected) ? _text : _muted,
           ),
         ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: _surface,
+        elevation: 0,
+        barrierColor: _scrim,
+        insetPadding: const EdgeInsets.all(AppSpacing.screen),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadii.dialog),
+        titleTextStyle: text.headlineMedium,
+        contentTextStyle: text.bodyMedium!.copyWith(color: _muted),
       ),
       extensions: const [_colors],
       inputDecorationTheme: InputDecorationThemeData(
