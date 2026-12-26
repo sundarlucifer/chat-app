@@ -141,6 +141,9 @@ class _AccountDetailsFormState extends State<_AccountDetailsForm> {
                   _showPassword
                       ? Icons.visibility_off_outlined
                       : Icons.visibility_outlined,
+                  size: 20,
+                  // Stays muted when the field is in error.
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
                 onPressed: offline
                     ? null
