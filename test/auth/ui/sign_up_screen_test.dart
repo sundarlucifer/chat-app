@@ -27,7 +27,7 @@ void main() {
   });
 
   Future<void> pumpScreen(WidgetTester tester) async {
-    final router = createRouter();
+    final router = createRouter(auth: auth, initialLocation: AppRoutes.signUp);
     addTearDown(router.dispose);
     await tester.pumpWidget(
       RepositoryProvider<AuthRepository>.value(

@@ -28,6 +28,8 @@ Fonts are bundled in `fonts/` (OFL); the app's `pubspec.yaml` loads them from th
 | Use | Font | Weight | Size / line height (sp) |
 |---|---|---|---|
 | Heading | Bricolage Grotesque | 700 | 34 / 38, letter spacing -0.6 |
+| Screen title | Bricolage Grotesque | 700 | 28 / 32, letter spacing -0.4 |
+| Splash wordmark | Bricolage Grotesque | 700 | 28 / 32, letter spacing -0.5 |
 | Empty state title | Bricolage Grotesque | 700 | 22 / 28 |
 | Code digit | Bricolage Grotesque | 600 | 26 |
 | Avatar initials | Bricolage Grotesque | 700 | 16 |
@@ -42,6 +44,7 @@ Bricolage Grotesque styles set the optical size (`opsz`) to their font size.
 
 ## Shapes and spacing
 
+- Tab bar: 80 high, surface; selected tab has a surface-2 indicator with radii 16 except bottom-right 4, accent icon and text-colored label.
 - Screen side padding 24; gap between fields 12; button top margin 24.
 - Primary button: height 56, radii 24 except bottom-right 6 (shaped like a sent message).
 - System message (errors, notices): radii 20 except bottom-left 6 (shaped like a received message). Title Figtree 700 14, body 13, muted.

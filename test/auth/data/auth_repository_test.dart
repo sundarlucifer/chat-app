@@ -5,8 +5,11 @@ import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/auth/data/invalid_email_exception.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/connectivity/connectivity_status.dart';
+import 'package:chat_app/core/db/app_database.dart';
+import 'package:chat_app/core/db/wipe.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
+import 'package:drift/native.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart';
@@ -14,19 +17,27 @@ import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthClientOptions, AuthFlowType, SupabaseClient;
 
+import '../../helpers/table_rows.dart';
+
 void main() {
   late ConnectivityRepository connectivity;
   late List<Request> requests;
+  late AppDatabase database;
+  late SupabaseClient client;
 
   setUp(() {
     connectivity = ConnectivityRepository(hasNetwork: const Stream.empty());
     requests = [];
+    database = AppDatabase(NativeDatabase.memory());
   });
 
-  tearDown(() => connectivity.dispose());
+  tearDown(() async {
+    await connectivity.dispose();
+    await database.close();
+  });
 
   AuthRepository repository(Future<Response> Function(Request) handler) {
-    final client = SupabaseClient(
+    client = SupabaseClient(
       'http://localhost:54321',
       'key',
       authOptions: const AuthClientOptions(
@@ -39,7 +50,7 @@ void main() {
       }),
     );
     addTearDown(client.dispose);
-    return AuthRepository(client, connectivity);
+    return AuthRepository(client, connectivity, database);
   }
 
   Future<Response> Function(Request) reply(int status, Object? body) =>
@@ -285,6 +296,151 @@ void main() {
       auth.signOutLocally();
 
       expect(auth.signedInEmail, isNull);
+    });
+  });
+
+  group('session', () {
+    /// A stored session, restored the way the app does it at startup.
+    Future<void> restore([String userId = 'user-1']) =>
+        client.auth.setInitialSession(
+          jsonEncode({
+            ...session,
+            'user': {...session['user']! as Map, 'id': userId},
+          }),
+        );
+
+    Future<Response> Function(Request) profile({required bool exists}) => reply(
+      200,
+      exists
+          ? [
+              {'id': 'user-1'},
+            ]
+          : <Object>[],
+    );
+
+    test('logs in with email and password', () async {
+      final auth = repository(reply(200, session));
+
+      expect(await auth.logIn('maya@example.com', 'correct horse'), isTrue);
+      expect(requests.single.url.path, '/auth/v1/token');
+      expect(requests.single.url.queryParameters['grant_type'], 'password');
+      expect(auth.signedInEmail, 'maya@example.com');
+    });
+
+    for (final code in [
+      'invalid_credentials',
+      'email_not_confirmed',
+      'validation_failed',
+    ]) {
+      test('a log in refused with $code is wrong credentials', () async {
+        final auth = repository(reply(400, {'error_code': code, 'msg': 'no'}));
+
+        expect(await auth.logIn('maya@example.com', 'wrong'), isFalse);
+      });
+    }
+
+    test('any other refused log in is a server error', () async {
+      final auth = repository(reply(500, {'error_code': 'x', 'msg': 'no'}));
+
+      await expectLater(
+        auth.logIn('maya@example.com', 'pw'),
+        throwsA(isA<ServerException>()),
+      );
+    });
+
+    test('a finished account is known without a connection', () async {
+      var offline = false;
+      final auth = repository(
+        (request) =>
+            offline ? unreachable(request) : profile(exists: true)(request),
+      );
+      await restore();
+      expect(await auth.hasProfile(), isTrue);
+
+      offline = true;
+      requests.clear();
+
+      expect(await auth.hasProfile(), isTrue);
+      expect(requests, isEmpty);
+    });
+
+    test('an account without a profile is asked about again', () async {
+      final auth = repository(profile(exists: false));
+      await restore();
+
+      expect(await auth.hasProfile(), isFalse);
+      expect(await auth.hasProfile(), isFalse);
+      expect(requests, hasLength(2));
+    });
+
+    test('completing signup is remembered for that account only', () async {
+      final auth = repository(
+        (request) => switch (request.url.path) {
+          '/auth/v1/user' => reply(200, session['user'])(request),
+          '/rest/v1/rpc/complete_profile' => reply(200, 'created')(request),
+          _ => profile(exists: false)(request),
+        },
+      );
+      await restore();
+      await auth.completeSignUp(
+        password: 'correct horse',
+        displayName: 'Maya',
+        username: 'maya_p',
+      );
+
+      expect(await auth.hasProfile(), isTrue);
+      await restore('user-2');
+      expect(await auth.hasProfile(), isFalse);
+    });
+
+    test('a wipe forgets that signup was completed', () async {
+      var exists = true;
+      final auth = repository((request) => profile(exists: exists)(request));
+      await restore();
+      await auth.hasProfile();
+
+      await database.wipe();
+      exists = false;
+
+      expect(await auth.hasProfile(), isFalse);
+    });
+
+    test('reports a rejected refresh and keeps the local data', () async {
+      final auth = repository(
+        (request) => request.url.path == '/auth/v1/token'
+            ? reply(400, {
+                'error_code': 'refresh_token_not_found',
+                'msg': 'no',
+              })(request)
+            : profile(exists: true)(request),
+      );
+      await restore();
+      await auth.hasProfile();
+      final before = await rowCounts(database);
+      var expired = 0;
+      final subscription = auth.sessionExpired.listen((_) => expired++);
+      addTearDown(subscription.cancel);
+
+      await expectLater(client.auth.refreshSession(), throwsA(anything));
+      await pumpEventQueue();
+
+      expect(expired, 1);
+      expect(auth.signedInEmail, isNull);
+      expect(await rowCounts(database), before);
+      expect(before.values, contains(1));
+    });
+
+    test('signing out is not an expired session', () async {
+      final auth = repository(reply(204, null));
+      await restore();
+      var expired = 0;
+      final subscription = auth.sessionExpired.listen((_) => expired++);
+      addTearDown(subscription.cancel);
+
+      auth.signOutLocally();
+      await pumpEventQueue();
+
+      expect(expired, 0);
     });
   });
 }

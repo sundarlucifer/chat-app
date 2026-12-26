@@ -5,6 +5,7 @@ import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/auth/ui/widgets/auth_footer.dart';
 import 'package:chat_app/auth/ui/widgets/auth_notice.dart';
 import 'package:chat_app/auth/ui/widgets/auth_scaffold.dart';
+import 'package:chat_app/auth/ui/widgets/password_field.dart';
 import 'package:chat_app/core/errors/app_error_kind.dart';
 import 'package:chat_app/core/router/app_routes.dart';
 import 'package:chat_app/core/theme/app_metrics.dart';
@@ -40,7 +41,6 @@ class _AccountDetailsFormState extends State<_AccountDetailsForm> {
   final _password = TextEditingController();
   final _displayName = TextEditingController();
   final _username = TextEditingController();
-  bool _showPassword = false;
 
   /// Read once: it is gone by the time signing out redraws the screen.
   late final String _email = context.read<AccountDetailsCubit>().email;
@@ -122,10 +122,8 @@ class _AccountDetailsFormState extends State<_AccountDetailsForm> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AppTextField(
-              label: 'Password',
+            PasswordField(
               controller: _password,
-              obscureText: !_showPassword,
               helperText:
                   _password.text.length < AccountDetailsCubit.minPasswordLength
                   ? 'At least 8 characters'
@@ -135,20 +133,6 @@ class _AccountDetailsFormState extends State<_AccountDetailsForm> {
                 PasswordError.tooLong => "That's too long. Use a shorter one.",
                 null => null,
               },
-              suffixIcon: IconButton(
-                tooltip: _showPassword ? 'Hide password' : 'Show password',
-                icon: Icon(
-                  _showPassword
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                  size: 20,
-                  // Stays muted when the field is in error.
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-                onPressed: offline
-                    ? null
-                    : () => setState(() => _showPassword = !_showPassword),
-              ),
               enabled: !offline,
               readOnly: submitting,
               textInputAction: TextInputAction.next,

@@ -1,14 +1,55 @@
+import 'dart:async';
+
+import 'package:chat_app/core/router/app_routes.dart';
+import 'package:chat_app/core/theme/app_metrics.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Placeholder for the signed-in app.
-class HomeScreen extends StatelessWidget {
+/// The signed-in app: the Chats and Friends tabs, still empty.
+class HomeScreen extends StatefulWidget {
   const new({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  static const _chats = 0;
+
+  int _tab = _chats;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(),
-      body: const Center(child: Text('Signed in')),
+      appBar: AppBar(
+        title: Text(_tab == _chats ? 'Chats' : 'Friends'),
+        actions: [
+          if (_tab == _chats)
+            Padding(
+              padding: const EdgeInsets.only(right: AppSpacing.screen / 2),
+              child: IconButton(
+                tooltip: 'Settings',
+                icon: const Icon(Icons.tune),
+                onPressed: () => unawaited(context.push(AppRoutes.settings)),
+              ),
+            ),
+        ],
+      ),
+      body: const SizedBox.expand(),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (tab) => setState(() => _tab = tab),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.chat_bubble_outline),
+            label: 'Chats',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.group_outlined),
+            label: 'Friends',
+          ),
+        ],
+      ),
     );
   }
 }

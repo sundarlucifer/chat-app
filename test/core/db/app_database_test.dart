@@ -11,12 +11,23 @@ void main() {
   setUp(() => db = AppDatabase(NativeDatabase.memory()));
   tearDown(() => db.close());
 
-  test('creates schema version 1 with foreign keys enforced', () async {
+  test('creates schema version 2 with foreign keys enforced', () async {
     final version = await db.customSelect('PRAGMA user_version').getSingle();
     final keys = await db.customSelect('PRAGMA foreign_keys').getSingle();
 
-    expect(version.read<int>('user_version'), 1);
+    expect(version.read<int>('user_version'), 2);
     expect(keys.read<int>('foreign_keys'), 1);
+  });
+
+  test('upgrades a version 1 database', () async {
+    await db.close();
+    db = AppDatabase(
+      NativeDatabase.memory(
+        setup: (raw) => raw.execute('PRAGMA user_version = 1'),
+      ),
+    );
+
+    expect(await db.select(db.completedAccounts).get(), isEmpty);
   });
 
   // Seeds whatever tables exist, so a table a later story adds outside the

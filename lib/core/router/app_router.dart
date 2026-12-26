@@ -1,14 +1,39 @@
+import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/auth/ui/account_details_screen.dart';
+import 'package:chat_app/auth/ui/forgot_password_screen.dart';
 import 'package:chat_app/auth/ui/login_screen.dart';
+import 'package:chat_app/auth/ui/settings_screen.dart';
 import 'package:chat_app/auth/ui/sign_up_screen.dart';
+import 'package:chat_app/auth/ui/splash_screen.dart';
 import 'package:chat_app/auth/ui/verify_email_screen.dart';
 import 'package:chat_app/chat/ui/home_screen.dart';
 import 'package:chat_app/core/router/app_routes.dart';
 import 'package:go_router/go_router.dart';
 
-GoRouter createRouter({String initialLocation = AppRoutes.signUp}) => GoRouter(
+/// The routes that don't need a session. Every other one does.
+const _signedOutRoutes = <String>{
+  AppRoutes.splash,
+  AppRoutes.signUp,
+  AppRoutes.verifyEmail,
+  AppRoutes.login,
+  AppRoutes.forgotPassword,
+};
+
+GoRouter createRouter({
+  required AuthRepository auth,
+  String initialLocation = AppRoutes.splash,
+}) => GoRouter(
   initialLocation: initialLocation,
+  redirect: (context, state) =>
+      !_signedOutRoutes.contains(state.matchedLocation) &&
+          auth.signedInEmail == null
+      ? AppRoutes.login
+      : null,
   routes: [
+    GoRoute(
+      path: AppRoutes.splash,
+      builder: (context, state) => const SplashScreen(),
+    ),
     // Auth.
     GoRoute(
       path: AppRoutes.signUp,
@@ -32,10 +57,18 @@ GoRouter createRouter({String initialLocation = AppRoutes.signUp}) => GoRouter(
       path: AppRoutes.login,
       builder: (context, state) => const LoginScreen(),
     ),
-
+    GoRoute(
+      path: AppRoutes.forgotPassword,
+      builder: (context, state) => const ForgotPasswordScreen(),
+    ),
+    // Signed in.
     GoRoute(
       path: AppRoutes.home,
       builder: (context, state) => const HomeScreen(),
+    ),
+    GoRoute(
+      path: AppRoutes.settings,
+      builder: (context, state) => const SettingsScreen(),
     ),
   ],
 );

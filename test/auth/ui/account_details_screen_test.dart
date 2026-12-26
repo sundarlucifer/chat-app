@@ -29,7 +29,10 @@ void main() {
   });
 
   Future<void> pumpScreen(WidgetTester tester) async {
-    final router = createRouter(initialLocation: AppRoutes.accountDetails);
+    final router = createRouter(
+      auth: auth,
+      initialLocation: AppRoutes.accountDetails,
+    );
     addTearDown(router.dispose);
     await tester.pumpWidget(
       RepositoryProvider<AuthRepository>.value(
@@ -135,7 +138,7 @@ void main() {
     expect(find.text('That username is taken.'), findsNothing);
     await create(tester);
 
-    expect(find.text('Signed in'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
   });
 
   testWidgets('locks the form while submitting', (tester) async {
@@ -176,7 +179,7 @@ void main() {
     when(completeSignUp).thenAnswer((_) async => true);
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
-    expect(find.text('Signed in'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
   });
 
   testWidgets('does not overflow with large text and a keyboard', (

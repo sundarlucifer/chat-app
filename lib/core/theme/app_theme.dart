@@ -1,5 +1,6 @@
 import 'package:chat_app/core/theme/app_colors.dart';
 import 'package:chat_app/core/theme/app_input_border.dart';
+import 'package:chat_app/core/theme/app_metrics.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The "Dusk" theme built from `design/tokens.md`. The app is dark only.
@@ -62,6 +63,36 @@ abstract final class AppTheme {
       textTheme: text,
       fontFamily: _body,
       dividerColor: _line,
+      appBarTheme: AppBarTheme(
+        backgroundColor: _background,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleSpacing: AppSpacing.screen,
+        toolbarHeight: 64,
+        titleTextStyle: text.titleLarge,
+        iconTheme: const IconThemeData(color: _text),
+        actionsIconTheme: const IconThemeData(color: _muted),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: _surface,
+        elevation: 0,
+        height: 80,
+        indicatorColor: _surface2,
+        indicatorShape: const RoundedRectangleBorder(
+          borderRadius: AppRadii.tabIndicator,
+        ),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            color: states.contains(WidgetState.selected) ? _accent : _muted,
+          ),
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => label.copyWith(
+            fontWeight: FontWeight.w600,
+            color: states.contains(WidgetState.selected) ? _text : _muted,
+          ),
+        ),
+      ),
       extensions: const [_colors],
       inputDecorationTheme: InputDecorationThemeData(
         filled: true,
@@ -134,6 +165,13 @@ abstract final class AppTheme {
       family: _display,
       lineHeight: 38,
     ).copyWith(letterSpacing: -0.6, fontVariations: _opticalSize(34)),
+    // Screen title.
+    titleLarge: _style(
+      28,
+      FontWeight.w700,
+      family: _display,
+      lineHeight: 32,
+    ).copyWith(letterSpacing: -0.4, fontVariations: _opticalSize(28)),
     // Empty state title.
     headlineMedium: _style(
       22,

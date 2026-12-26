@@ -21,12 +21,13 @@ Future<void> main() async {
   final connectivity = ConnectivityRepository(
     hasNetwork: osHasNetwork(Connectivity()),
   );
+  final database = AppDatabase.open();
   runApp(
     ChatApp(
       config: config,
-      database: AppDatabase.open(),
+      database: database,
       connectivity: connectivity,
-      auth: AuthRepository(supabase, connectivity),
+      auth: AuthRepository(supabase, connectivity, database),
     ),
   );
 }

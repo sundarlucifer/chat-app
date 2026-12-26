@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:chat_app/auth/data/invalid_email_exception.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
+import 'package:chat_app/core/db/app_database.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
 import 'package:http/http.dart' show ClientException;
@@ -12,13 +13,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// Methods throw [NetworkException] or `ServerException`, and those that say so
 /// throw [InvalidEmailException].
 class AuthRepository {
-  new(this._client, this._connectivity);
+  new(this._client, this._connectivity, this._database);
 
   /// How long a request may go unanswered before it counts as offline.
   static const requestTimeout = Duration(seconds: 30);
 
   final SupabaseClient _client;
   final ConnectivityRepository _connectivity;
+  final AppDatabase _database;
 
   /// Whether [email] belongs to a finished account.
   Future<bool> isEmailRegistered(String email) => _run(
@@ -63,15 +65,58 @@ class AuthRepository {
     }
   });
 
+  /// Signs in to an existing account.
+  ///
+  /// False when the server refuses the credentials. An unverified address gets
+  /// the same answer (Q73).
+  Future<bool> logIn(String email, String password) => _run(() async {
+    try {
+      await _client.auth.signInWithPassword(email: email, password: password);
+      return true;
+    } on AuthApiException catch (error) {
+      switch (error.code) {
+        case 'invalid_credentials' ||
+            'email_not_confirmed' ||
+            'validation_failed':
+          return false;
+        default:
+          rethrow;
+      }
+    }
+  });
+
+  /// Fires when the server ends the session, such as by rejecting its refresh.
+  /// Signing out on this device does not count. Local data stays (Q21).
+  Stream<void> get sessionExpired => _client.auth.onAuthStateChange
+      // A refresh that could not reach the server is retried by the SDK, and
+      // the session stays, so there is nothing to do with its error.
+      .handleError((Object _) {})
+      .where(
+        (state) => switch (state.signOutReason) {
+          null || SignOutReason.userInitiated => false,
+          _ => true,
+        },
+      )
+      .map((_) {});
+
   /// The address of the signed-in account, or null when signed out.
   String? get signedInEmail => _client.auth.currentUser?.email;
 
   /// Whether the signed-in account has finished signup.
-  Future<bool> hasProfile() => _run(() async {
-    // Row level security limits this to the caller's own profile.
-    final row = await _client.from('profiles').select('id').maybeSingle();
-    return row != null;
-  });
+  ///
+  /// Once it is known to have, the answer comes from this device and needs no
+  /// connection.
+  Future<bool> hasProfile() async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId != null && await _isCompleted(userId)) return true;
+    final found = await _run(() async {
+      // Row level security limits this to the caller's own profile.
+      final row = await _client.from('profiles').select('id').maybeSingle();
+      return row != null;
+    });
+    if (found && userId != null) await _markCompleted(userId);
+    return found;
+  }
 
   /// Sets the password and creates the signed-in account's profile.
   ///
@@ -81,6 +126,7 @@ class AuthRepository {
     required String displayName,
     required String username,
   }) => _run(() async {
+    final userId = _client.auth.currentUser?.id;
     try {
       await _client.auth.updateUser(UserAttributes(password: password));
     } on AuthApiException catch (error) {
@@ -91,7 +137,9 @@ class AuthRepository {
       'complete_profile',
       params: {'p_username': username, 'p_display_name': displayName},
     );
-    return result != 'username_taken';
+    if (result == 'username_taken') return false;
+    if (userId != null) await _markCompleted(userId);
+    return true;
   });
 
   /// Forgets the session on this device, with or without a connection.
@@ -100,6 +148,18 @@ class AuthRepository {
     // server. That request failing changes nothing here.
     _client.auth.signOut().ignore();
   }
+
+  Future<bool> _isCompleted(String userId) async {
+    final query = _database.select(_database.completedAccounts)
+      ..where((row) => row.userId.equals(userId));
+    return await query.getSingleOrNull() != null;
+  }
+
+  Future<void> _markCompleted(String userId) => _database
+      .into(_database.completedAccounts)
+      .insertOnConflictUpdate(
+        CompletedAccountsCompanion.insert(userId: userId),
+      );
 
   Future<T> _run<T>(Future<T> Function() request) =>
       _connectivity.track(() async {

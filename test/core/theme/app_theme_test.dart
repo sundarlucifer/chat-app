@@ -63,6 +63,8 @@ void main() {
     const body = 'Figtree';
     expectStyle(text.headlineLarge, display, FontWeight.w700, 34, 38);
     expect(text.headlineLarge!.letterSpacing, -0.6);
+    expectStyle(text.titleLarge, display, FontWeight.w700, 28, 32);
+    expect(text.titleLarge!.letterSpacing, -0.4);
     expectStyle(text.headlineMedium, display, FontWeight.w700, 22, 28);
     expect(text.headlineMedium!.fontVariations, const [
       FontVariation('opsz', 22),
