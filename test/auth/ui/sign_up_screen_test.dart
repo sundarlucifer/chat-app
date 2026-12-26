@@ -122,6 +122,15 @@ void main() {
     await submit(tester, email);
 
     expect(find.text('This email already has an account'), findsOneWidget);
+    expect(
+      find.text("We'll send a 6-digit code to this address."),
+      findsNothing,
+    );
+    final label = DefaultTextStyle.of(tester.element(find.text('Email')));
+    expect(
+      label.style.color,
+      Theme.of(tester.element(find.byType(TextField))).colorScheme.error,
+    );
     verifyNever(() => auth.requestCode(any()));
 
     await tester.tap(find.text('Log in instead'));
