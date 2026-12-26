@@ -228,6 +228,7 @@ class AuthRepository {
     for (final step in beforeSignOut) {
       await _run(step);
     }
+    await _run(_refreshExpiredSession);
     await _run(_revokeSession);
     await logOutAnyway();
   }
@@ -238,6 +239,19 @@ class AuthRepository {
     // Signing out first stops a late response from refilling the database.
     signOutLocally();
     await _database.wipe();
+  }
+
+  /// Renews an expired access token: the server refuses one in the same way
+  /// whether or not its session is still live.
+  Future<void> _refreshExpiredSession() async {
+    if (!(_client.auth.currentSession?.isExpired ?? false)) return;
+    try {
+      await _client.auth.refreshSession();
+    } on AuthException {
+      // The SDK drops the session when the server rejects the refresh, which
+      // means it has already ended.
+      if (_client.auth.currentSession != null) rethrow;
+    }
   }
 
   /// Asks the server to end this session and leaves the stored one alone:

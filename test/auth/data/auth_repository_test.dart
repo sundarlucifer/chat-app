@@ -386,10 +386,11 @@ void main() {
 
   group('session', () {
     /// A stored session, restored the way the app does it at startup.
-    Future<void> restore([String userId = 'user-1']) =>
+    Future<void> restore([String userId = 'user-1', String? accessToken]) =>
         client.auth.setInitialSession(
           jsonEncode({
             ...session,
+            'access_token': ?accessToken,
             'user': {...session['user']! as Map, 'id': userId},
           }),
         );
@@ -727,6 +728,74 @@ void main() {
           await expectLoggedOut(auth);
         });
       }
+
+      group('with an expired access token', () {
+        String segment(Map<String, Object> json) =>
+            base64Url.encode(utf8.encode(jsonEncode(json)));
+        final expired =
+            '${segment({'alg': 'HS256'})}.${segment({'exp': 0})}.c2ln';
+
+        Future<Response> Function(Request) refresh(
+          Future<Response> Function(Request) handler,
+        ) =>
+            (request) => request.url.path == '/auth/v1/token'
+            ? handler(request)
+            : reply(204, null)(request);
+
+        test('refreshes it before ending the session', () async {
+          final auth = repository(
+            refresh(reply(200, {...session, 'access_token': 'fresh'})),
+          );
+          await restore('user-1', expired);
+
+          await auth.logOut();
+
+          expect(requests[0].url.path, '/auth/v1/token');
+          expect(requests[1].url.path, '/auth/v1/logout');
+          expect(requests[1].headers['Authorization'], 'Bearer fresh');
+          await expectLoggedOut(auth);
+        });
+
+        test('a rejected refresh means the session has ended', () async {
+          final auth = repository(
+            refresh(
+              reply(400, {
+                'error_code': 'refresh_token_not_found',
+                'msg': 'no',
+              }),
+            ),
+          );
+          await restore('user-1', expired);
+
+          await auth.logOut();
+
+          await expectLoggedOut(auth);
+        });
+
+        test('a refresh that cannot reach the server stops it', () async {
+          final auth = repository(refresh(unreachable));
+          await restore('user-1', expired);
+
+          fakeAsync((async) {
+            Object? error;
+            unawaited(
+              auth.logOut().then<void>(
+                (_) {},
+                onError: (Object e) => error = e,
+              ),
+            );
+
+            async.elapse(AuthRepository.requestTimeout);
+            expect(error, isA<NetworkException>());
+          });
+
+          expect(
+            requests.map((r) => r.url.path),
+            isNot(contains('/auth/v1/logout')),
+          );
+          await expectStillLoggedIn(auth);
+        });
+      });
 
       test('runs the earlier steps while still signed in', () async {
         final seen = <(String?, int)>[];
