@@ -46,8 +46,12 @@ class VerifyEmailCubit extends Cubit<VerifyEmailState> {
     if (!state.busy) _emit(VerifyEmailStatus.editing);
   }
 
+  /// A rejected code is not sent again until [codeChanged].
   Future<void> submit(String code) async {
-    if (state.busy || code.length != codeLength) return;
+    final rejected =
+        state.status == VerifyEmailStatus.wrongCode ||
+        state.status == VerifyEmailStatus.expiredCode;
+    if (state.busy || rejected || code.length != codeLength) return;
     _emit(VerifyEmailStatus.submitting);
     try {
       if (!_accepted) {

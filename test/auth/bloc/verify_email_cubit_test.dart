@@ -88,6 +88,32 @@ void main() {
     });
   });
 
+  for (final (status, age) in [
+    (VerifyEmailStatus.wrongCode, Duration.zero),
+    (VerifyEmailStatus.expiredCode, const Duration(hours: 1, seconds: 1)),
+  ]) {
+    test('ignores a submit while the status is ${status.name}', () {
+      when(() => auth.verifyCode(any(), any())).thenAnswer((_) async => false);
+
+      withCubit((async, cubit) {
+        async.elapse(age);
+        unawaited(cubit.submit(code));
+        async.flushMicrotasks();
+
+        unawaited(cubit.submit(code));
+        async.flushMicrotasks();
+
+        expect(cubit.state.status, status);
+        verify(() => auth.verifyCode(email, code)).called(1);
+
+        cubit.codeChanged();
+        unawaited(cubit.submit(code));
+        async.flushMicrotasks();
+        verify(() => auth.verifyCode(email, code)).called(1);
+      });
+    });
+  }
+
   test('counts down 60 seconds before a resend is allowed', () {
     withCubit((async, cubit) {
       expect(cubit.state.resendIn, 60);
