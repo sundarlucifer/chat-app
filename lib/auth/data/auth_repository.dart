@@ -32,38 +32,35 @@ class AuthRepository {
   /// Also completes when the server refuses because it sent a code too
   /// recently: that code is the one to enter. Throws [InvalidEmailException]
   /// when the server rejects the address.
-  Future<void> requestCode(String email) => _run(() async {
-    try {
-      await _client.auth.signInWithOtp(email: email);
-    } on AuthApiException catch (error) {
-      switch (error.code) {
-        case 'over_email_send_rate_limit':
-          return;
-        case 'validation_failed' || 'email_address_invalid':
-          throw const InvalidEmailException();
-        default:
-          rethrow;
-      }
-    }
-  });
+  Future<void> requestCode(String email) =>
+      _sendCode(() => _client.auth.signInWithOtp(email: email));
+
+  /// Emails a 6-digit password reset code to [email], if it has an account.
+  ///
+  /// Completes and throws as [requestCode] does.
+  Future<void> requestResetCode(String email) =>
+      _sendCode(() => _client.auth.resetPasswordForEmail(email));
 
   /// Verifies the address with the emailed [code], signing in.
   ///
   /// False when the server rejects the code; it gives the same answer for a
   /// wrong, a superseded and an expired one.
-  Future<bool> verifyCode(String email, String code) => _run(() async {
-    try {
-      await _client.auth.verifyOTP(
-        email: email,
-        token: code,
-        type: OtpType.email,
-      );
-      return true;
-    } on AuthApiException catch (error) {
-      if (error.code == 'otp_expired') return false;
-      rethrow;
-    }
-  });
+  Future<bool> verifyCode(String email, String code) =>
+      _verify(email, code, OtpType.email);
+
+  /// Signs in with the emailed reset [code], so that [setPassword] can follow.
+  ///
+  /// False when the server rejects the code, as [verifyCode] does.
+  Future<bool> verifyResetCode(String email, String code) =>
+      _verify(email, code, OtpType.recovery);
+
+  /// Replaces the password of the account that [verifyResetCode] signed in,
+  /// leaving its other sessions signed in (Q7).
+  ///
+  /// Safe to repeat after a failure.
+  Future<void> setPassword(String password) => _run(
+    () => _client.rpc<void>('reset_password', params: {'p_password': password}),
+  );
 
   /// Signs in to an existing account.
   ///
@@ -148,6 +145,32 @@ class AuthRepository {
     // server. That request failing changes nothing here.
     _client.auth.signOut().ignore();
   }
+
+  Future<void> _sendCode(Future<void> Function() send) => _run(() async {
+    try {
+      await send();
+    } on AuthApiException catch (error) {
+      switch (error.code) {
+        case 'over_email_send_rate_limit':
+          return;
+        case 'validation_failed' || 'email_address_invalid':
+          throw const InvalidEmailException();
+        default:
+          rethrow;
+      }
+    }
+  });
+
+  Future<bool> _verify(String email, String code, OtpType type) =>
+      _run(() async {
+        try {
+          await _client.auth.verifyOTP(email: email, token: code, type: type);
+          return true;
+        } on AuthApiException catch (error) {
+          if (error.code == 'otp_expired') return false;
+          rethrow;
+        }
+      });
 
   Future<bool> _isCompleted(String userId) async {
     final query = _database.select(_database.completedAccounts)

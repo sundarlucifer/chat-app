@@ -299,6 +299,82 @@ void main() {
     });
   });
 
+  group('resetting a password', () {
+    test('requests a reset code', () async {
+      final auth = repository(reply(200, <String, Object>{}));
+
+      await auth.requestResetCode('maya@example.com');
+
+      expect(requests.single.url.path, '/auth/v1/recover');
+      final body = jsonDecode(requests.single.body) as Map;
+      expect(body['email'], 'maya@example.com');
+    });
+
+    test('a reset code requested too soon counts as requested', () async {
+      final auth = repository(
+        reply(429, {'error_code': 'over_email_send_rate_limit', 'msg': 'no'}),
+      );
+
+      await expectLater(auth.requestResetCode('maya@example.com'), completes);
+    });
+
+    test('an address the server rejects is an invalid email', () async {
+      final auth = repository(
+        reply(400, {'error_code': 'validation_failed', 'msg': 'no'}),
+      );
+
+      await expectLater(
+        auth.requestResetCode('maya@'),
+        throwsA(isA<InvalidEmailException>()),
+      );
+    });
+
+    test('no connection is a network error', () async {
+      final auth = repository(unreachable);
+
+      await expectLater(
+        auth.requestResetCode('maya@example.com'),
+        throwsA(isA<NetworkException>()),
+      );
+    });
+
+    test('verifies a reset code, signing in', () async {
+      final auth = repository(reply(200, session));
+
+      expect(await auth.verifyResetCode('maya@example.com', '482913'), isTrue);
+      final body = jsonDecode(requests.single.body) as Map;
+      expect(requests.single.url.path, '/auth/v1/verify');
+      expect(body['type'], 'recovery');
+      expect(body['token'], '482913');
+    });
+
+    test('a wrong or expired reset code is rejected', () async {
+      final auth = repository(
+        reply(403, {'error_code': 'otp_expired', 'msg': 'no'}),
+      );
+
+      expect(await auth.verifyResetCode('maya@example.com', '000000'), isFalse);
+    });
+
+    test('sets the new password', () async {
+      final auth = repository(reply(204, null));
+
+      await auth.setPassword('new-password');
+
+      expect(requests.single.url.path, '/rest/v1/rpc/reset_password');
+      expect(jsonDecode(requests.single.body), {'p_password': 'new-password'});
+    });
+
+    test('a refused password change is a server error', () async {
+      final auth = repository(reply(403, {'code': '42501', 'message': 'no'}));
+
+      await expectLater(
+        auth.setPassword('new-password'),
+        throwsA(isA<ServerException>()),
+      );
+    });
+  });
+
   group('session', () {
     /// A stored session, restored the way the app does it at startup.
     Future<void> restore([String userId = 'user-1']) =>
