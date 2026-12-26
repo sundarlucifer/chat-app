@@ -223,12 +223,12 @@ class AuthRepository {
   ///
   /// When it throws, the account is still logged in and nothing is wiped.
   Future<void> logOut() async {
-    await _run(() async {
-      for (final step in beforeSignOut) {
-        await step();
-      }
-      await _revokeSession();
-    });
+    // Timed one by one: a timeout abandons its own future without stopping it,
+    // which must not let what follows run.
+    for (final step in beforeSignOut) {
+      await _run(step);
+    }
+    await _run(_revokeSession);
     await logOutAnyway();
   }
 

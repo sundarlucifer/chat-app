@@ -757,6 +757,33 @@ void main() {
         await expectStillLoggedIn(auth);
       });
 
+      test('a step that times out ends it before the revoke', () async {
+        var laterStep = false;
+        final auth = repository(
+          reply(204, null),
+          beforeSignOut: [
+            () => Future<void>.delayed(AuthRepository.requestTimeout * 2),
+            () async => laterStep = true,
+          ],
+        );
+        await restore();
+
+        fakeAsync((async) {
+          Object? error;
+          unawaited(
+            auth.logOut().then<void>((_) {}, onError: (Object e) => error = e),
+          );
+
+          async.elapse(AuthRepository.requestTimeout);
+          expect(error, isA<NetworkException>());
+          async.elapse(AuthRepository.requestTimeout * 2);
+        });
+
+        expect(laterStep, isFalse);
+        expect(requests, isEmpty);
+        await expectStillLoggedIn(auth);
+      });
+
       test('anyway wipes and signs out with no network', () async {
         var stepped = false;
         final auth = repository(
