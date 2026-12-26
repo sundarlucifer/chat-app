@@ -58,6 +58,7 @@ void main() {
 
   Future<void> create(WidgetTester tester) async {
     await tester.ensureVisible(find.text('Create account'));
+    await tester.pump();
     await tester.tap(find.text('Create account'));
     await tester.pumpAndSettle();
   }
@@ -176,6 +177,25 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Signed in'), findsOneWidget);
+  });
+
+  testWidgets('does not overflow with large text and a keyboard', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    when(completeSignUp).thenThrow(const NetworkException());
+    await pumpScreen(tester);
+
+    await fill(tester);
+    await create(tester);
+
+    expect(find.text('No connection'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a different email signs out and starts over', (tester) async {

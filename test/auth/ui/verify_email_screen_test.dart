@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:chat_app/auth/data/auth_repository.dart';
+import 'package:chat_app/auth/ui/widgets/code_input.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
 import 'package:chat_app/core/router/app_router.dart';
@@ -57,6 +58,15 @@ void main() {
   bool linkEnabled(WidgetTester tester, String label) =>
       tester.widget<TextButton>(find.widgetWithText(TextButton, label)).enabled;
 
+  /// The cells and their digits are drawn in the error color.
+  void expectRejectedLook(WidgetTester tester) {
+    expect(tester.widget<CodeInput>(find.byType(CodeInput)).hasError, isTrue);
+    final digit = tester.widget<Text>(
+      find.descendant(of: find.byType(CodeInput), matching: find.text('9')),
+    );
+    expect(digit.style!.color, AppTheme.dark().colorScheme.error);
+  }
+
   testWidgets('shows the address, the countdown and a disabled button', (
     tester,
   ) async {
@@ -64,7 +74,10 @@ void main() {
 
     expect(find.text('Step 2 of 3'), findsOneWidget);
     expect(find.text('Check your email'), findsOneWidget);
-    expect(find.text(email), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text(email)).style!.fontWeight,
+      FontWeight.w600,
+    );
     expect(linkEnabled(tester, 'Resend in 1:00'), isFalse);
     expect(buttonEnabled(tester), isFalse);
 
@@ -124,8 +137,40 @@ void main() {
 
     expect(find.text("That code isn't right"), findsOneWidget);
     expect(buttonEnabled(tester), isFalse);
+    expectRejectedLook(tester);
     await enter(tester, '48291');
     expect(find.text("That code isn't right"), findsNothing);
+  });
+
+  testWidgets('shows an expired code and offers a new one', (tester) async {
+    when(() => auth.verifyCode(any(), any())).thenAnswer((_) async => false);
+    await pumpScreen(tester);
+    await tester.pump(const Duration(hours: 1, seconds: 1));
+
+    await verifyCode(tester);
+
+    expect(find.text('That code expired'), findsOneWidget);
+    expect(find.text("That code isn't right"), findsNothing);
+    expect(buttonEnabled(tester), isFalse);
+    expectRejectedLook(tester);
+
+    await tester.tap(find.text('Send a new code'));
+    await tester.pump();
+    verify(() => auth.requestCode(email)).called(1);
+    expect(find.text('New code sent'), findsOneWidget);
+  });
+
+  testWidgets('the keyboard cannot resubmit a rejected code', (tester) async {
+    when(() => auth.verifyCode(any(), any())).thenAnswer((_) async => false);
+    await pumpScreen(tester);
+    await verifyCode(tester);
+
+    await tester.showKeyboard(find.byType(TextField));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    verify(() => auth.verifyCode(any(), any())).called(1);
+    expect(find.text("That code isn't right"), findsOneWidget);
   });
 
   testWidgets('a resend clears the code and says so', (tester) async {
@@ -192,9 +237,16 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     when(() => auth.verifyCode(any(), any())).thenAnswer((_) async => false);
     await pumpScreen(tester);
+    // An expired code has the tallest notice.
+    await tester.pump(const Duration(hours: 1, seconds: 1));
 
     await enter(tester, '482913');
+    await tester.ensureVisible(find.text('Verify'));
+    await tester.pump();
+    await tester.tap(find.text('Verify'));
+    await tester.pumpAndSettle();
 
+    expect(find.text('That code expired'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
