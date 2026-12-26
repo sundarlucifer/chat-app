@@ -46,8 +46,12 @@ void main() {
   bool buttonEnabled(WidgetTester tester) =>
       tester.widget<FilledButton>(find.byType(FilledButton)).enabled;
 
-  testWidgets('starts with a disabled button', (tester) async {
+  testWidgets('starts in the email field with a disabled button', (
+    tester,
+  ) async {
     await pumpScreen(tester);
+
+    expect(tester.widget<TextField>(find.byType(TextField)).autofocus, isTrue);
 
     expect(find.text('Forgot your password?'), findsOneWidget);
     expect(buttonEnabled(tester), isFalse);

@@ -77,6 +77,7 @@ class _ForgotPasswordFormState extends State<_ForgotPasswordForm> {
             AppTextField(
               label: 'Email',
               controller: _email,
+              autofocus: true,
               errorText: invalid ? 'Enter a valid email address.' : null,
               enabled: !offline,
               readOnly: submitting,
