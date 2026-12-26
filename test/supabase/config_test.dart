@@ -32,7 +32,7 @@ void main() {
     expect(setting('auth', 'minimum_password_length'), '8');
   });
 
-  for (final name in ['confirmation', 'recovery']) {
+  for (final name in ['confirmation', 'magic_link', 'recovery']) {
     test('the $name email sends the code and no link', () {
       final path = setting('auth.email.template.$name', 'content_path');
       expect(path, isNotNull);

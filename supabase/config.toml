@@ -43,6 +43,12 @@ otp_expiry = 3600
 subject = "Your verification code"
 content_path = "./supabase/templates/confirmation.html"
 
+# Sent for a code requested for an already verified address: resuming an
+# unfinished signup. Without this the default email carries a link.
+[auth.email.template.magic_link]
+subject = "Your verification code"
+content_path = "./supabase/templates/magic_link.html"
+
 [auth.email.template.recovery]
 subject = "Your password reset code"
 content_path = "./supabase/templates/recovery.html"
