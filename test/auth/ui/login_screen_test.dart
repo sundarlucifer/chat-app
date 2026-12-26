@@ -25,8 +25,11 @@ void main() {
     when(() => auth.signedInEmail).thenReturn('maya@example.com');
   });
 
-  Future<void> pumpScreen(WidgetTester tester) async {
-    final router = createRouter(auth: auth, initialLocation: AppRoutes.login);
+  Future<void> pumpScreen(
+    WidgetTester tester, {
+    String location = AppRoutes.login,
+  }) async {
+    final router = createRouter(auth: auth, initialLocation: location);
     addTearDown(router.dispose);
     await tester.pumpWidget(
       RepositoryProvider<AuthRepository>.value(
@@ -87,6 +90,39 @@ void main() {
     expect(field(tester, 'Email').readOnly, isTrue);
     pending.complete(false);
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('system back waits for a login in flight', (tester) async {
+    final pending = Completer<bool>();
+    when(logIn).thenAnswer((_) => pending.future);
+    await pumpScreen(tester, location: AppRoutes.signUp);
+    await tester.tap(find.text('Log in'));
+    await tester.pumpAndSettle();
+    await submit(tester);
+
+    await tester.binding.handlePopRoute();
+    // The spinner never settles: start the transition, then finish it.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('Welcome back'), findsOneWidget);
+    pending.complete(true);
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsOneWidget);
+  });
+
+  testWidgets('system back returns to sign up after a failure', (tester) async {
+    when(logIn).thenAnswer((_) async => false);
+    await pumpScreen(tester, location: AppRoutes.signUp);
+    await tester.tap(find.text('Log in'));
+    await tester.pumpAndSettle();
+    await submit(tester);
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Step 1 of 3'), findsOneWidget);
   });
 
   testWidgets('shows an error for wrong credentials', (tester) async {

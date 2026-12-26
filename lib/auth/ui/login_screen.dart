@@ -89,76 +89,81 @@ class _LoginFormState extends State<_LoginForm> {
     final submitting = state is LoginSubmitting;
     final offline = state is LoginFailed && state.kind == AppErrorKind.network;
 
-    return AuthScaffold(
-      title: 'Welcome back',
-      subtitle: 'Log in to pick up where you left off.',
-      footer: AuthFooter(
-        question: 'New here?',
-        action: 'Create account',
-        onPressed: submitting ? null : () => context.go(AppRoutes.signUp),
+    // Leaving mid-request would drop the result and keep the session, so
+    // system back waits, like the footer link.
+    return PopScope(
+      canPop: !submitting,
+      child: AuthScaffold(
+        title: 'Welcome back',
+        subtitle: 'Log in to pick up where you left off.',
+        footer: AuthFooter(
+          question: 'New here?',
+          action: 'Create account',
+          onPressed: submitting ? null : () => context.go(AppRoutes.signUp),
+        ),
+        children: [
+          if (state is LoginEditing && state.invalidCredentials)
+            const AuthNotice(
+              child: SystemMessage(
+                icon: Icons.error_outline,
+                title: 'Wrong email or password',
+                message: 'Check both and retype them.',
+              ),
+            ),
+          if (state is LoginFailed)
+            AuthNotice(
+              child: FailureNotice(kind: state.kind, onRetry: _submit),
+            ),
+          AutofillGroup(
+            onDisposeAction: AutofillContextAction.cancel,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppTextField(
+                  label: 'Email',
+                  controller: _email,
+                  hintText: 'you@example.com',
+                  enabled: !offline,
+                  readOnly: submitting,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.email],
+                  onChanged: (_) => context.read<LoginCubit>().edited(),
+                ),
+                const SizedBox(height: AppSpacing.fieldGap),
+                PasswordField(
+                  controller: _password,
+                  enabled: !offline,
+                  readOnly: submitting,
+                  textInputAction: TextInputAction.done,
+                  autofillHints: const [AutofillHints.password],
+                  onChanged: (_) => context.read<LoginCubit>().edited(),
+                  onSubmitted: (_) => _submit(),
+                ),
+              ],
+            ),
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: TextLink(
+                label: 'Forgot password?',
+                alignment: AlignmentDirectional.centerEnd,
+                onPressed: submitting
+                    ? null
+                    : () => unawaited(context.push(AppRoutes.forgotPassword)),
+              ),
+            ),
+          ),
+          const SizedBox(height: _buttonGap),
+          AppButton.primary(
+            label: 'Log in',
+            inProgress: submitting,
+            onPressed: offline || !_filled ? null : _submit,
+          ),
+        ],
       ),
-      children: [
-        if (state is LoginEditing && state.invalidCredentials)
-          const AuthNotice(
-            child: SystemMessage(
-              icon: Icons.error_outline,
-              title: 'Wrong email or password',
-              message: 'Check both and retype them.',
-            ),
-          ),
-        if (state is LoginFailed)
-          AuthNotice(
-            child: FailureNotice(kind: state.kind, onRetry: _submit),
-          ),
-        AutofillGroup(
-          onDisposeAction: AutofillContextAction.cancel,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppTextField(
-                label: 'Email',
-                controller: _email,
-                hintText: 'you@example.com',
-                enabled: !offline,
-                readOnly: submitting,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-                autofillHints: const [AutofillHints.email],
-                onChanged: (_) => context.read<LoginCubit>().edited(),
-              ),
-              const SizedBox(height: AppSpacing.fieldGap),
-              PasswordField(
-                controller: _password,
-                enabled: !offline,
-                readOnly: submitting,
-                textInputAction: TextInputAction.done,
-                autofillHints: const [AutofillHints.password],
-                onChanged: (_) => context.read<LoginCubit>().edited(),
-                onSubmitted: (_) => _submit(),
-              ),
-            ],
-          ),
-        ),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: TextLink(
-              label: 'Forgot password?',
-              alignment: AlignmentDirectional.centerEnd,
-              onPressed: submitting
-                  ? null
-                  : () => unawaited(context.push(AppRoutes.forgotPassword)),
-            ),
-          ),
-        ),
-        const SizedBox(height: _buttonGap),
-        AppButton.primary(
-          label: 'Log in',
-          inProgress: submitting,
-          onPressed: offline || !_filled ? null : _submit,
-        ),
-      ],
     );
   }
 }
