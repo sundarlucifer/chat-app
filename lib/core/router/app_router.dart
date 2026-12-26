@@ -1,6 +1,8 @@
+import 'package:chat_app/auth/ui/account_details_screen.dart';
 import 'package:chat_app/auth/ui/login_screen.dart';
 import 'package:chat_app/auth/ui/sign_up_screen.dart';
 import 'package:chat_app/auth/ui/verify_email_screen.dart';
+import 'package:chat_app/chat/ui/home_screen.dart';
 import 'package:chat_app/core/router/app_routes.dart';
 import 'package:go_router/go_router.dart';
 
@@ -23,8 +25,17 @@ GoRouter createRouter({String initialLocation = AppRoutes.signUp}) => GoRouter(
       ),
     ),
     GoRoute(
+      path: AppRoutes.accountDetails,
+      builder: (context, state) => const AccountDetailsScreen(),
+    ),
+    GoRoute(
       path: AppRoutes.login,
       builder: (context, state) => const LoginScreen(),
+    ),
+
+    GoRoute(
+      path: AppRoutes.home,
+      builder: (context, state) => const HomeScreen(),
     ),
   ],
 );

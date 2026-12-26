@@ -1,4 +1,6 @@
+import 'package:chat_app/core/theme/app_colors.dart';
 import 'package:chat_app/core/theme/app_theme.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A filled text field with its label inside and its error or helper below.
@@ -22,6 +24,8 @@ class AppTextField extends StatelessWidget {
     this.autofillHints,
     this.onChanged,
     this.onSubmitted,
+    this.prefixText,
+    this.inputFormatters,
     super.key,
   });
 
@@ -50,10 +54,19 @@ class AppTextField extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
 
+  /// Always shown before the value, such as "@". Looks like a placeholder
+  /// while [controller] is empty.
+  final String? prefixText;
+
+  final List<TextInputFormatter>? inputFormatters;
+
   @override
   Widget build(BuildContext context) {
     final valueStyle = Theme.of(context).textTheme.bodyLarge!;
     final suffix = suffixIcon;
+    final prefixColor = (controller?.text.isEmpty ?? true)
+        ? Theme.of(context).extension<AppColors>()!.placeholder
+        : valueStyle.color!;
     return TextField(
       controller: controller,
       focusNode: focusNode,
@@ -66,6 +79,7 @@ class AppTextField extends StatelessWidget {
       autocorrect: false,
       onChanged: onChanged,
       onSubmitted: onSubmitted,
+      inputFormatters: inputFormatters,
       style: enabled
           ? valueStyle
           : valueStyle.copyWith(
@@ -76,6 +90,12 @@ class AppTextField extends StatelessWidget {
       decoration: InputDecoration(
         labelText: label,
         hintText: hintText,
+        prefixText: prefixText,
+        prefixStyle: valueStyle.copyWith(
+          color: enabled
+              ? prefixColor
+              : prefixColor.withValues(alpha: AppTheme.disabledOpacity),
+        ),
         helperText: helperText,
         errorText: errorText,
         error: hasError && errorText == null ? const SizedBox.shrink() : null,

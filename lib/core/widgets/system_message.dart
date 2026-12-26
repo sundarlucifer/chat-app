@@ -1,3 +1,4 @@
+import 'package:chat_app/core/theme/app_colors.dart';
 import 'package:chat_app/core/theme/app_metrics.dart';
 import 'package:chat_app/core/widgets/text_link.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +11,7 @@ class SystemMessage extends StatelessWidget {
     this.message,
     this.actionLabel,
     this.onAction,
+    this.success = false,
     super.key,
   });
 
@@ -18,6 +20,9 @@ class SystemMessage extends StatelessWidget {
   final String? message;
   final String? actionLabel;
   final VoidCallback? onAction;
+
+  /// Colors the icon for good news instead of an error.
+  final bool success;
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +42,13 @@ class SystemMessage extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 20, color: theme.colorScheme.error),
+            Icon(
+              icon,
+              size: 20,
+              color: success
+                  ? theme.extension<AppColors>()!.success
+                  : theme.colorScheme.error,
+            ),
             const SizedBox(width: 10),
             Flexible(
               child: Column(
