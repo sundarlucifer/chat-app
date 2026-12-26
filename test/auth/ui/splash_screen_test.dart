@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/auth/ui/splash_screen.dart';
 import 'package:chat_app/core/theme/app_theme.dart';
+import 'package:chat_app/core/widgets/app_logo.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,6 +24,12 @@ void main() {
       ),
     );
   }
+
+  testWidgets('draws the logo at the mockup size', (tester) async {
+    await pumpScreen(tester);
+
+    expect(tester.getSize(find.byType(AppLogo)), const Size.square(112));
+  });
 
   testWidgets('draws the wordmark tighter than a screen title', (tester) async {
     await pumpScreen(tester);

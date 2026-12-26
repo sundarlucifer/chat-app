@@ -12,7 +12,7 @@ import 'package:material_ui/material_ui.dart';
 class SplashScreen extends StatelessWidget {
   const new({super.key});
 
-  static const double _logoSize = 108;
+  static const double _logoSize = 112;
 
   @override
   Widget build(BuildContext context) {
