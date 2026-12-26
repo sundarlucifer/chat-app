@@ -321,41 +321,52 @@ function login(s) {
 function signup(s) {
   const e = s === 'field-errors', f = s !== 'default';
   const dis = s === 'offline' ? 'off' : '';
-  const taken = s === 'username-taken';
   const top = s === 'email-registered' ? say('', 'alert', 'This email already has an account', '', 'Log in instead')
     : s === 'offline' ? offline() : s === 'server-error' ? server() : '';
-  const compact = top ? head('Say hello', 'Create your account.') : head('Say hello', 'Create an account to start chatting.');
-  return screen(`<div class="content">${bar({ step: 'Step 1 of 2' })}
-    ${compact}
+  return screen(`<div class="content">${bar({ step: 'Step 1 of 3' })}
+    ${head('Say hello', 'Create an account to start chatting.')}
     ${top}
-    ${field('Email', e ? 'maya@' : f ? 'maya@example.com' : '', { first: true, ph: 'you@example.com', state: e || s === 'email-registered' ? 'err' : dis, err: e ? 'Enter a valid email address.' : '' })}
-    ${field('Password', e ? '••••••' : f ? '••••••••••' : '', { eye: true, state: e ? 'err' : dis, err: e ? 'Use at least 8 characters.' : '', help: f ? '' : 'At least 8 characters' })}
-    ${field('Display name', e ? '' : f ? 'Maya Patel' : '', { state: e ? 'err' : dis, err: e ? 'Enter 1–30 characters.' : '' })}
-    ${field('Username', e ? '@maya.p' : f ? '@maya_p' : '', { ph: '@', state: e || taken ? 'err' : dis, err: e ? 'Use 3–20 characters: a–z, 0–9 or _' : taken ? 'That username is taken.' : '', help: "Permanent. You can't change it later." })}
-    ${btn('Create account', s === 'submitting' ? 'busy' : (s === 'offline' || s === 'default') ? 'off' : '')}
+    ${field('Email', e ? 'maya@' : f ? 'maya@example.com' : '', { first: true, ph: 'you@example.com', state: e || s === 'email-registered' ? 'err' : dis, err: e ? 'Enter a valid email address.' : '', help: e || s === 'email-registered' ? '' : "We'll send a 6-digit code to this address." })}
+    ${btn('Send code', s === 'submitting' ? 'busy' : (s === 'offline' || s === 'default') ? 'off' : '')}
     <div class="foot">Have an account? <span class="link">Log in</span></div>
   </div>`);
 }
 
 /* ---------- Verify email ---------- */
 function verify(s) {
-  const digits = { default: '', submitting: '482913', 'wrong-code': '482931', 'expired-code': '482913', 'resend-sent': '', 'resend-available': '', unverified: '', offline: '482', 'server-error': '482913' }[s];
+  const digits = { default: '', submitting: '482913', 'wrong-code': '482931', 'expired-code': '482913', 'resend-sent': '', 'resend-available': '', offline: '482', 'server-error': '482913' }[s];
   const top = {
     'wrong-code': say('', 'alert', "That code isn't right", 'Check the latest email and re-enter it.'),
     'expired-code': say('', 'alert', 'That code expired', 'Codes last 1 hour.', 'Send a new code'),
     'resend-sent': say('ok', 'check', 'New code sent', 'Check your inbox and spam folder.'),
-    unverified: say('info', 'mail', "Your email isn't verified yet", 'We just sent you a new code.'),
     offline: offline(), 'server-error': server(),
   }[s] || '';
   const err = s === 'wrong-code' || s === 'expired-code';
   const b = s === 'submitting' ? 'busy' : digits.length < 6 || err || s === 'offline' ? 'off' : '';
-  const left = s === 'resend-available' || s === 'expired-code' || s === 'wrong-code' ? '' : s === 'resend-sent' || s === 'unverified' ? '1:00' : '0:45';
-  return screen(`<div class="content">${bar({ back: true, step: 'Step 2 of 2' })}
+  const left = s === 'resend-available' || s === 'expired-code' || s === 'wrong-code' ? '' : s === 'resend-sent' ? '1:00' : '0:45';
+  return screen(`<div class="content">${bar({ back: true, step: 'Step 2 of 3' })}
     ${head('Check your email', 'Enter the 6-digit code we sent to<br><b>maya@example.com</b>')}
     ${top}
     ${code(digits, { err, off: s === 'offline', busy: s === 'submitting' })}
     ${resend(left)}
     ${btn('Verify', b)}
+  </div>`);
+}
+
+/* ---------- Account details ---------- */
+function details(s) {
+  const e = s === 'field-errors', f = s !== 'default';
+  const dis = s === 'offline' ? 'off' : '';
+  const taken = s === 'username-taken';
+  const top = s === 'offline' ? offline() : s === 'server-error' ? server() : '';
+  return screen(`<div class="content">${bar({ step: 'Step 3 of 3' })}
+    ${head('Almost there', 'Finish setting up<br><b>maya@example.com</b>')}
+    ${top}
+    ${field('Password', e ? '••••••' : f ? '••••••••••' : '', { first: true, eye: true, state: e ? 'err' : dis, err: e ? 'Use at least 8 characters.' : '', help: f ? '' : 'At least 8 characters' })}
+    ${field('Display name', e ? '' : f ? 'Maya Patel' : '', { state: e ? 'err' : dis, err: e ? 'Enter 1–30 characters.' : '' })}
+    ${field('Username', e ? '@maya.p' : f ? '@maya_p' : '', { ph: '@', state: e || taken ? 'err' : dis, err: e ? 'Use 3–20 characters: a–z, 0–9 or _' : taken ? 'That username is taken.' : '', help: "Permanent. You can't change it later." })}
+    ${btn('Create account', s === 'submitting' ? 'busy' : (s === 'offline' || s === 'default') ? 'off' : '')}
+    <div class="foot">Not you? <span class="link ${s === 'submitting' ? 'off' : ''}">Use a different email</span></div>
   </div>`);
 }
 
@@ -560,8 +571,9 @@ const splash = () => screen(`<div class="splash">${logo(112)}<div class="word">c
 const groups = [
   ['Splash', 'splash', splash, ['checking']],
   ['Login', 'login', login, ['default', 'submitting', 'invalid-credentials', 'offline', 'server-error']],
-  ['Sign up', 'signup', signup, ['default', 'field-errors', 'username-taken', 'submitting', 'email-registered', 'offline', 'server-error']],
-  ['Verify email', 'verify-email', verify, ['default', 'submitting', 'wrong-code', 'expired-code', 'resend-sent', 'resend-available', 'unverified', 'offline', 'server-error']],
+  ['Sign up', 'signup', signup, ['default', 'field-errors', 'submitting', 'email-registered', 'offline', 'server-error']],
+  ['Verify email', 'verify-email', verify, ['default', 'submitting', 'wrong-code', 'expired-code', 'resend-sent', 'resend-available', 'offline', 'server-error']],
+  ['Account details', 'account-details', details, ['default', 'field-errors', 'username-taken', 'submitting', 'offline', 'server-error']],
   ['Forgot password', 'forgot-password', forgot, ['default', 'submitting', 'offline', 'server-error']],
   ['Reset password', 'reset-password', reset, ['default', 'submitting', 'bad-code', 'weak-password', 'resend-available', 'offline', 'server-error']],
   ['Chats', 'chats', chats, ['populated', 'loading', 'empty', 'offline', 'reconnecting', 'error']],

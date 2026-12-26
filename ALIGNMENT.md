@@ -2,7 +2,7 @@
 
 Output of workflow step 1 (Align). Foundation for the PRD and tickets.
 
-Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 onward were added during the PRD step (2026-12-20). Each entry states the current decision; there are no later amendments to read around.
+Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 onward were added during the PRD step (2026-12-20). Each entry states the current decision, except where an entry ends with a "Superseded" note naming the later entry that replaces part of it (Q73 onward were added after Stories, 2026-12-25).
 
 ## Already decided (from CLAUDE.md)
 - 1:1 chat app in Flutter, Android first
@@ -76,11 +76,13 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Decision:** Unique, permanent @username (3-20 chars, a-z 0-9 _) for finding people, plus an editable display name shown in chats. Initials as avatar, no photos. The username is chosen on the signup form, together with email, password and display name. Username input is lowercased automatically. Display name is 1-30 characters, trimmed. The username is reserved from signup, but an unverified account is invisible (not searchable, cannot receive friend requests), and signing up again with the same email replaces the old unverified profile (new username allowed, new code sent). Unverified signups are never otherwise cleaned up.
 **Settings screen:** display name (editable), @username and email (read-only), a "Notifications are off" row when permission is denied (opens system settings), log out, and the app version.
 **Considered:** username only, changeable username, profile photo.
+**Superseded in part by Q73 (2026-12-25):** the signup form, the reservation of the username at signup, and the replacement of unverified profiles. The username format, display-name rule, permanence and Settings screen still apply.
 
 ### Q10. User discovery
 **Decision:** Exact username search, case-insensitive. Returns that user or "No user found"; unverified accounts are never returned. No browsing or prefix search. Searching your own username shows "That's you"; searching a friend shows them as "Already friends"; a user with a pending request shows its state.
 **Implications:** database access rules must not let clients list all profiles; searching needs a connection.
 **Considered:** prefix search, exact + share link/QR.
+**Superseded in part by Q73 (2026-12-25):** the accounts excluded from search are those without a profile, verified or not. The other search rules still apply.
 
 ### Q11. Permission to message
 **Decision:** Friend requests. Two users must be connected before either can send messages.
@@ -155,6 +157,7 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 ### Q26. Events that push
 **Decision:** New message, friend request received, friend request accepted. Never for declines or unfriends. The Android 13+ notification permission is asked once, behind a short explanation screen, the first time the user reaches the Chats tab after signing in or verifying their email. If denied, the app works normally and Settings shows a "Notifications are off" row.
 **Considered:** messages only, messages + incoming requests.
+**Superseded in part by Q73 (2026-12-25):** the first Chats visit that triggers the permission ask is the one after signing in or finishing signup, not after verifying the email. The push events and the rest of the ask still apply.
 
 ### Q27. Message notification content
 **Decision:** Display name + message text (e.g. "Alex: are we still on for 7?"), hidden on the lock screen when Android hides sensitive content. Accepted that message text passes through FCM. Friend request pushes read "Alex sent you a friend request" and "Alex accepted your friend request".
@@ -238,6 +241,7 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Implications:** the signup call must distinguish verified from unverified accounts and report it to the client; anyone can probe which emails have accounts.
 **Accepted risk:** account enumeration through the signup form. Acceptable for a private learning app with few known users.
 **Considered:** a generic "couldn't sign up" error (hides registered emails, but gives a forgetful user no direction).
+**Superseded in part by Q73 and Q74 (2026-12-25):** no unverified account is replaced, and "registered" means a finished account. The explicit error and the accepted risk still apply.
 
 ### Q45. Resending codes
 **Decision:** Resending a verification or reset code has a 60-second cooldown with a visible countdown on the button. There is no maximum number of resends. The cooldown is enforced on the client; the backend's own rate limits are the only server-side protection.
@@ -253,6 +257,7 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Decision:** Logging in with an unverified account goes to the Verify email screen and sends a fresh code automatically, subject to the Q45 cooldown.
 **Implications:** each such login attempt sends an email.
 **Considered:** sending only when the user taps Resend (fewer emails, but a user waiting for a code that never comes).
+**Superseded by Q73 (2026-12-25):** the app no longer creates unverified accounts that can log in, so there is no unverified-login state.
 
 ### Q48. Display-name validation in Settings
 **Decision:** Editing the display name in Settings validates inline with the same rules as signup (1-30 characters, trimmed, Q9). Assumed during the PRD, not discussed.
@@ -359,6 +364,26 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Decision:** `--dart-define-from-file`, without build flavors (Q2).
 **Considered:** build flavors.
 
+### Q73. Signup verifies the email first
+**Decision:** Signup is three steps: (1) email, (2) 6-digit code, (3) password, display name and @username. The profile is created only at the final submit of step 3, which is also when the username is reserved. Nothing is replaced on a repeated signup. An account that stopped before step 3 finished is "unfinished": it has no profile, so nobody can see it, search for it or send it a request. Entering the same email again and verifying a new code, or reopening the app with the stored session, resumes at step 3. Step 3 offers "Use a different email", which signs out locally. There is no unverified-login state. Supersedes the parts of Q9, Q44 and Q47 noted on those entries.
+**Implications:** steps 1 and 2 use Supabase `signInWithOtp` and `verifyOtp` (type `email`); the server emails the confirmation template to a new address and the magic link template to a verified one, so both must contain the code. Step 3 sets the password with `updateUser`, then calls `complete_profile`; the database refuses a profile without a verified email and a password. A signed-in user without a profile is routed to step 3, so the app must know locally whether setup is complete in order to open offline (PRD 4.6). Abandoned signups hold no username.
+**Considered:** collect everything first and remove the unverified account before signing up again (needs a signed-out call that deletes accounts).
+
+### Q74. Entering an email that already has an account
+**Decision:** If the email belongs to a finished account (verified, with a profile), step 1 shows "already registered" with a route to Login and sends no code. There is no login by code. A verified, unfinished account is not "registered": it gets a code and resumes at step 3.
+**Implications:** step 1 calls `is_email_registered` before requesting a code. The no-login-by-code rule is enforced by the app only: someone who controls the mailbox can call the auth API directly and get a session, which grants nothing that Forgot password (Q7) doesn't.
+**Considered:** letting a registered user sign in with the code.
+
+### Q75. Passwords set before verification
+**Decision:** A password set on an account before its email is first verified is discarded at verification.
+**Implications:** anyone can call the auth API's password signup with someone else's address, and GoTrue keeps that password if a signup code is later entered. A database trigger on `auth.users` clears it. Accounts an admin creates as already confirmed keep theirs.
+**Considered:** relying on GoTrue, which drops the password on some verification paths only.
+
+### Q76. Telling a wrong code from an expired one
+**Decision:** The server returns the same error for a wrong, superseded or expired code (`otp_expired`), so the app records when it last sent a code. A rejection more than 1 hour (Q46) after that shows "expired"; otherwise it shows "wrong". Applies to the signup code screen. Reset password keeps its single "wrong or expired" message.
+**Implications:** the send time is kept by the app with an injected clock. A code replaced by a resend shows as "wrong".
+**Considered:** one combined message.
+
 ## Open items
 Nothing blocks the PRD.
 
@@ -374,7 +399,7 @@ Nothing blocks the PRD.
 - Verification and reset codes may land in spam (Q6)
 - Push goes only to the most recently opened device; opening another device takes it over (Q8)
 - A declined person can re-send friend requests repeatedly (Q13)
-- An abandoned unverified signup keeps its username until the same email signs up again (Q9)
+- An abandoned unfinished signup leaves an account with no profile, which is never cleaned up (Q73)
 - A password reset does not sign out other sessions, and abandoning the reset midway leaves the user signed in (Q7)
 - After an offline "Log out anyway", message previews can keep arriving on the logged-out device (Q29)
 - Bugs found during the week of real use are follow-up work, not part of v1 done (Q1)
