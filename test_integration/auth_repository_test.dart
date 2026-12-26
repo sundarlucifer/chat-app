@@ -1,13 +1,15 @@
-// Signup's repository calls against the local Supabase stack. Not part
+// The auth repository's calls against the local Supabase stack. Not part
 // of `flutter test`; run it with `./tool/integration_test.sh`.
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
+import 'package:chat_app/core/db/app_database.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
-    show AuthClientOptions, AuthFlowType, SupabaseClient;
+    show AuthClientOptions, AuthFlowType, SignOutScope, SupabaseClient;
 
 /// The newest code in the local mail catcher for `email`.
 Future<String> _latestCode(String email) async {
@@ -32,11 +34,17 @@ Future<String> _latestCode(String email) async {
 }
 
 void main() {
+  late AppDatabase database;
+  late SupabaseClient client;
+
+  setUp(() => database = AppDatabase(NativeDatabase.memory()));
+  tearDown(() => database.close());
+
   AuthRepository repository() {
     final connectivity = ConnectivityRepository(
       hasNetwork: const Stream.empty(),
     );
-    final client = SupabaseClient(
+    client = SupabaseClient(
       'http://127.0.0.1:54321',
       Platform.environment['ANON_KEY'] ??
           (throw StateError('Use ./tool/integration_test.sh')),
@@ -47,7 +55,7 @@ void main() {
     );
     addTearDown(client.dispose);
     addTearDown(connectivity.dispose);
-    return AuthRepository(client, connectivity);
+    return AuthRepository(client, connectivity, database);
   }
 
   test('a new email is unregistered and can be sent a code twice', () async {
@@ -85,5 +93,29 @@ void main() {
 
     auth.signOutLocally();
     expect(auth.signedInEmail, isNull);
+
+    expect(await auth.logIn(email, 'wrong password'), isFalse);
+    expect(await auth.logIn(email, 'correct horse'), isTrue);
+
+    final first = client;
+    var expired = 0;
+    final subscription = auth.sessionExpired.listen((_) => expired++);
+    addTearDown(subscription.cancel);
+    final elsewhere = repository();
+    expect(await elsewhere.logIn(email, 'correct horse'), isTrue);
+    // Revokes every session of the account, the first client's included.
+    await client.auth.signOut(scope: SignOutScope.global);
+
+    await expectLater(first.auth.refreshSession(), throwsA(anything));
+    await pumpEventQueue();
+
+    expect(expired, 1);
+    expect(auth.signedInEmail, isNull);
+  });
+
+  test('logging in to an unknown account is refused', () async {
+    final auth = repository();
+
+    expect(await auth.logIn('nobody@example.com', 'whatever1'), isFalse);
   });
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/core/config/app_config.dart';
 import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
@@ -28,10 +30,21 @@ class ChatApp extends StatefulWidget {
 }
 
 class _ChatAppState extends State<ChatApp> {
-  final GoRouter _router = createRouter();
+  late final GoRouter _router = createRouter(auth: widget.auth);
+  late final StreamSubscription<void> _sessionExpired;
+
+  @override
+  void initState() {
+    super.initState();
+    // Re-runs the router's redirect, which leaves signed-in screens.
+    _sessionExpired = widget.auth.sessionExpired.listen(
+      (_) => _router.refresh(),
+    );
+  }
 
   @override
   void dispose() {
+    unawaited(_sessionExpired.cancel());
     _router.dispose();
     super.dispose();
   }

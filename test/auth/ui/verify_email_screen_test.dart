@@ -28,6 +28,7 @@ void main() {
 
   Future<void> pumpScreen(WidgetTester tester) async {
     final router = createRouter(
+      auth: auth,
       initialLocation: AppRoutes.verifyEmailFor(email),
     );
     addTearDown(router.dispose);
@@ -111,7 +112,7 @@ void main() {
 
     await verifyCode(tester);
 
-    expect(find.text('Signed in'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
   });
 
   testWidgets('spins while verifying', (tester) async {

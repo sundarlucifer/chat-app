@@ -24,6 +24,14 @@ abstract final class AppRadii {
     bottomRight: Radius.circular(6),
   );
 
+  /// The selected tab's indicator.
+  static const BorderRadius tabIndicator = BorderRadius.only(
+    topLeft: Radius.circular(16),
+    topRight: Radius.circular(16),
+    bottomLeft: Radius.circular(16),
+    bottomRight: Radius.circular(4),
+  );
+
   /// Like a received message, for errors and notices.
   static const BorderRadius system = BorderRadius.only(
     topLeft: Radius.circular(20),
