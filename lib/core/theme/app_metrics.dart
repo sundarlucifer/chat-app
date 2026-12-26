@@ -40,7 +40,6 @@ abstract final class AppRadii {
     bottomRight: Radius.circular(20),
   );
 
-  /// The avatar, shaped like a received message: the tail is bottom left.
   static const BorderRadius dialog = BorderRadius.only(
     topLeft: Radius.circular(28),
     topRight: Radius.circular(28),
@@ -55,6 +54,7 @@ abstract final class AppRadii {
     bottomRight: Radius.circular(6),
   );
 
+  /// The avatar, shaped like a received message: the tail is bottom left.
   static const BorderRadius avatar = BorderRadius.only(
     topLeft: Radius.circular(24),
     topRight: Radius.circular(24),
