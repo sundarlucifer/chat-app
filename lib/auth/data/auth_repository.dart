@@ -221,7 +221,9 @@ class AuthRepository {
   /// Ends the session on the server and on this device, and wipes the local
   /// database.
   ///
-  /// When it throws, the account is still logged in and nothing is wiped.
+  /// When it throws before signing out, the account is still logged in and
+  /// nothing is wiped. A failing wipe throws after signing out, leaving the
+  /// data for [logOutAnyway] to retry.
   Future<void> logOut() async {
     // Timed one by one: a timeout abandons its own future without stopping it,
     // which must not let what follows run.

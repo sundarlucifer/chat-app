@@ -867,6 +867,23 @@ void main() {
         await expectLoggedOut(auth);
       });
 
+      test('a failed wipe leaves it signed out, to be retried', () async {
+        final auth = repository(reply(204, null));
+        await restore();
+        await database.customStatement(
+          'CREATE TRIGGER no_delete BEFORE DELETE ON cached_profiles '
+          "BEGIN SELECT RAISE(ABORT, 'no'); END",
+        );
+
+        await expectLater(auth.logOut(), throwsA(anything));
+
+        expect(auth.signedInEmail, isNull);
+        expect((await rowCounts(database)).values, everyElement(1));
+        await database.customStatement('DROP TRIGGER no_delete');
+        await auth.logOutAnyway();
+        await expectLoggedOut(auth);
+      });
+
       test('a profile arriving during the wipe is not cached', () async {
         final slow = Completer<void>();
         final auth = repository((request) async {

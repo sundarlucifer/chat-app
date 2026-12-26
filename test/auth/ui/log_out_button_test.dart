@@ -185,6 +185,30 @@ void main() {
     verifyNever(auth.logOutAnyway);
   });
 
+  testWidgets('once signed out, the only way on is to try again', (
+    tester,
+  ) async {
+    when(auth.logOut).thenAnswer((_) async {
+      when(() => auth.signedInEmail).thenReturn(null);
+      throw StateError('disk');
+    });
+    await pumpSettings(tester);
+
+    await tester.tap(logOut);
+    await tester.pumpAndSettle();
+    expect(cancel, findsNothing);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+
+    await tester.tap(anyway);
+    await tester.pumpAndSettle();
+
+    verify(auth.logOutAnyway).called(1);
+    expect(find.text('login screen'), findsOneWidget);
+  });
+
   testWidgets('the confirm button is dark text on the error colour', (
     tester,
   ) async {

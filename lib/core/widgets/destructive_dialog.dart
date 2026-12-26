@@ -2,19 +2,26 @@ import 'package:chat_app/core/theme/app_metrics.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The one confirmation before something destructive. True when confirmed;
-/// Cancel and dismissing it are both false.
+/// Cancel and dismissing it are both false. With [cancellable] off, neither is
+/// offered.
 Future<bool> showDestructiveDialog(
   BuildContext context, {
   required String title,
   required String message,
   required String confirmLabel,
+  bool cancellable = true,
 }) async =>
     await showDialog<bool>(
       context: context,
-      builder: (context) => _DestructiveDialog(
-        title: title,
-        message: message,
-        confirmLabel: confirmLabel,
+      barrierDismissible: cancellable,
+      builder: (context) => PopScope(
+        canPop: cancellable,
+        child: _DestructiveDialog(
+          title: title,
+          message: message,
+          confirmLabel: confirmLabel,
+          cancellable: cancellable,
+        ),
       ),
     ) ??
     false;
@@ -24,11 +31,13 @@ class _DestructiveDialog extends StatelessWidget {
     required this.title,
     required this.message,
     required this.confirmLabel,
+    required this.cancellable,
   });
 
   final String title;
   final String message;
   final String confirmLabel;
+  final bool cancellable;
 
   static const double _buttonHeight = 44;
   static const double _fontSize = 14;
@@ -43,11 +52,12 @@ class _DestructiveDialog extends StatelessWidget {
       title: Text(title),
       content: Text(message),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          style: TextButton.styleFrom(textStyle: textStyle),
-          child: const Text('Cancel'),
-        ),
+        if (cancellable)
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            style: TextButton.styleFrom(textStyle: textStyle),
+            child: const Text('Cancel'),
+          ),
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
           style: FilledButton.styleFrom(

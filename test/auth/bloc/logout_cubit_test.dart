@@ -15,6 +15,7 @@ void main() {
 
   setUp(() {
     auth = MockAuthRepository();
+    when(() => auth.signedInEmail).thenReturn('maya@example.com');
     when(auth.logOut).thenAnswer((_) async {});
     when(auth.logOutAnyway).thenAnswer((_) async {});
   });
@@ -55,6 +56,20 @@ void main() {
     build: () => LogoutCubit(auth),
     act: (cubit) => cubit.logOutAnyway(),
     expect: () => const [LoggingOut(), LogoutFailed(AppErrorKind.unexpected)],
+  );
+
+  blocTest<LogoutCubit, LogoutState>(
+    'reports a failure that left the account signed out',
+    setUp: () {
+      when(() => auth.signedInEmail).thenReturn(null);
+      when(auth.logOut).thenThrow(StateError('disk'));
+    },
+    build: () => LogoutCubit(auth),
+    act: (cubit) => cubit.logOut(),
+    expect: () => const [
+      LoggingOut(),
+      LogoutFailed(AppErrorKind.unexpected, signedOut: true),
+    ],
   );
 
   blocTest<LogoutCubit, LogoutState>(

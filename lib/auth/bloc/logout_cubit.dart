@@ -16,7 +16,7 @@ class LogoutCubit extends Cubit<LogoutState> {
   /// Wipes and signs out without telling the server.
   Future<void> logOutAnyway() => _run(_auth.logOutAnyway);
 
-  /// The user stays logged in after a failure.
+  /// The user stays logged in after a failure that did not sign them out.
   void cancel() => emit(const LogoutIdle());
 
   Future<void> _run(Future<void> Function() logOut) async {
@@ -26,7 +26,13 @@ class LogoutCubit extends Cubit<LogoutState> {
       await logOut();
       if (!isClosed) emit(const LoggedOut());
     } on Object catch (error) {
-      if (!isClosed) emit(LogoutFailed(AppErrorKind.of(error)));
+      if (isClosed) return;
+      emit(
+        LogoutFailed(
+          AppErrorKind.of(error),
+          signedOut: _auth.signedInEmail == null,
+        ),
+      );
     }
   }
 }

@@ -25,7 +25,7 @@ class LogOutButton extends StatelessWidget {
       listener: (context, state) => switch (state) {
         // The router only redirects by itself when a session expires.
         LoggedOut() => context.go(AppRoutes.login),
-        LogoutFailed(:final kind) => unawaited(_offerAnyway(context, kind)),
+        final LogoutFailed failure => unawaited(_offerAnyway(context, failure)),
         LogoutIdle() || LoggingOut() => null,
       },
       builder: (context, state) {
@@ -60,9 +60,9 @@ class LogOutButton extends StatelessWidget {
     );
   }
 
-  Future<void> _offerAnyway(BuildContext context, AppErrorKind kind) async {
+  Future<void> _offerAnyway(BuildContext context, LogoutFailed failure) async {
     final cubit = context.read<LogoutCubit>();
-    final reason = switch (kind) {
+    final reason = switch (failure.kind) {
       AppErrorKind.network => 'No connection.',
       AppErrorKind.unexpected => 'Something went wrong.',
     };
@@ -71,6 +71,8 @@ class LogOutButton extends StatelessWidget {
       title: "Couldn't log out",
       message: "$reason If you log out anyway, this phone's data is removed.",
       confirmLabel: 'Log out anyway',
+      // There is no session left to stay logged in with.
+      cancellable: !failure.signedOut,
     );
     if (cubit.isClosed) return;
     if (confirmed) {
