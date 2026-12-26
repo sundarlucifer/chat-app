@@ -63,7 +63,7 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Considered:** Brevo free tier, Resend + own domain, deciding at deploy.
 
 ### Q7. Forgotten password
-**Decision:** In-app "Forgot password": emailed 6-digit code, then set a new password. No change-password screen while logged in. A reset leaves other sessions signed in (Q8). The code flow gives a session before the new password is set, so abandoning midway leaves the user signed in; accepted. Password minimum is 8 characters.
+**Decision:** In-app "Forgot password": emailed 6-digit code, then set a new password. No change-password screen while logged in. A reset leaves other sessions signed in (Q8; see Q77 for how). The code flow gives a session before the new password is set, so abandoning midway leaves the user signed in; accepted. Password minimum is 8 characters.
 **Considered:** manual reset from dashboard, reset + change in settings.
 
 ### Q8. Devices per account
@@ -383,6 +383,11 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Decision:** The server returns the same error for a wrong, superseded or expired code (`otp_expired`), so the app records when it last sent a code. A rejection more than 1 hour (Q46) after that shows "expired"; otherwise it shows "wrong". Applies to the signup code screen. Reset password keeps its single "wrong or expired" message.
 **Implications:** the send time is kept by the app with an injected clock. A code replaced by a resend shows as "wrong".
 **Considered:** one combined message.
+
+### Q77. How a reset sets the password
+**Decision:** The last step of Forgot password calls the database function `reset_password(p_password)` and not the auth API's `updateUser(password)`. `updateUser` signs out every other session of the account and has no setting to turn that off, which would break Q7 and Q8. Decided during S-11 (PR #62).
+**Implications:** the function is `security definer` and writes the bcrypt hash to `auth.users.encrypted_password`, a table Supabase owns, so a GoTrue change to how it stores passwords can break it. It updates only the caller's row, needs a session that verified an emailed code less than 1 hour ago (Q46), takes 8-72 bytes and is not executable by `anon`. The hosted project needs migration `20261226000000_reset_password.sql` at deploy. Signup step 3 (Q73) still uses `updateUser`, so an unfinished account that resets its password and then finishes signup has its other sessions signed out there.
+**Considered:** keeping `updateUser` and amending Q7 to accept that other devices are signed out.
 
 ## Open items
 Nothing blocks the PRD.
