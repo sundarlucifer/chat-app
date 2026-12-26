@@ -326,7 +326,7 @@ function signup(s) {
   return screen(`<div class="content">${bar({ step: 'Step 1 of 3' })}
     ${head('Say hello', 'Create an account to start chatting.')}
     ${top}
-    ${field('Email', e ? 'maya@' : f ? 'maya@example.com' : '', { first: true, ph: 'you@example.com', state: e || s === 'email-registered' ? 'err' : dis, err: e ? 'Enter a valid email address.' : '', help: e ? '' : "We'll send a 6-digit code to this address." })}
+    ${field('Email', e ? 'maya@' : f ? 'maya@example.com' : '', { first: true, ph: 'you@example.com', state: e || s === 'email-registered' ? 'err' : dis, err: e ? 'Enter a valid email address.' : '', help: e || s === 'email-registered' ? '' : "We'll send a 6-digit code to this address." })}
     ${btn('Send code', s === 'submitting' ? 'busy' : (s === 'offline' || s === 'default') ? 'off' : '')}
     <div class="foot">Have an account? <span class="link">Log in</span></div>
   </div>`);
@@ -366,7 +366,7 @@ function details(s) {
     ${field('Display name', e ? '' : f ? 'Maya Patel' : '', { state: e ? 'err' : dis, err: e ? 'Enter 1–30 characters.' : '' })}
     ${field('Username', e ? '@maya.p' : f ? '@maya_p' : '', { ph: '@', state: e || taken ? 'err' : dis, err: e ? 'Use 3–20 characters: a–z, 0–9 or _' : taken ? 'That username is taken.' : '', help: "Permanent. You can't change it later." })}
     ${btn('Create account', s === 'submitting' ? 'busy' : (s === 'offline' || s === 'default') ? 'off' : '')}
-    <div class="foot">Not you? <span class="link">Use a different email</span></div>
+    <div class="foot">Not you? <span class="link ${s === 'submitting' ? 'off' : ''}">Use a different email</span></div>
   </div>`);
 }
 

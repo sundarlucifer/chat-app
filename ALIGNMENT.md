@@ -82,6 +82,7 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Decision:** Exact username search, case-insensitive. Returns that user or "No user found"; unverified accounts are never returned. No browsing or prefix search. Searching your own username shows "That's you"; searching a friend shows them as "Already friends"; a user with a pending request shows its state.
 **Implications:** database access rules must not let clients list all profiles; searching needs a connection.
 **Considered:** prefix search, exact + share link/QR.
+**Superseded in part by Q73 (2026-12-25):** the accounts excluded from search are those without a profile, verified or not. The other search rules still apply.
 
 ### Q11. Permission to message
 **Decision:** Friend requests. Two users must be connected before either can send messages.
@@ -156,6 +157,7 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 ### Q26. Events that push
 **Decision:** New message, friend request received, friend request accepted. Never for declines or unfriends. The Android 13+ notification permission is asked once, behind a short explanation screen, the first time the user reaches the Chats tab after signing in or verifying their email. If denied, the app works normally and Settings shows a "Notifications are off" row.
 **Considered:** messages only, messages + incoming requests.
+**Superseded in part by Q73 (2026-12-25):** the first Chats visit that triggers the permission ask is the one after signing in or finishing signup, not after verifying the email. The push events and the rest of the ask still apply.
 
 ### Q27. Message notification content
 **Decision:** Display name + message text (e.g. "Alex: are we still on for 7?"), hidden on the lock screen when Android hides sensitive content. Accepted that message text passes through FCM. Friend request pushes read "Alex sent you a friend request" and "Alex accepted your friend request".
