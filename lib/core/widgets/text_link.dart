@@ -3,10 +3,18 @@ import 'package:material_ui/material_ui.dart';
 
 /// An accent-colored text action, such as "Try again".
 class TextLink extends StatelessWidget {
-  const new({required this.label, required this.onPressed, super.key});
+  const new({
+    required this.label,
+    required this.onPressed,
+    this.alignment = AlignmentDirectional.centerStart,
+    super.key,
+  });
 
   final String label;
   final VoidCallback? onPressed;
+
+  /// Where the label sits when it is narrower than its tap target.
+  final AlignmentGeometry alignment;
 
   @override
   Widget build(BuildContext context) {
@@ -20,7 +28,7 @@ class TextLink extends StatelessWidget {
         ),
         minimumSize: const Size.square(48),
         padding: EdgeInsets.zero,
-        alignment: AlignmentDirectional.centerStart,
+        alignment: alignment,
         tapTargetSize: MaterialTapTargetSize.padded,
         visualDensity: VisualDensity.standard,
       ),

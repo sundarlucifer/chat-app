@@ -1,38 +1,57 @@
+import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/core/config/app_config.dart';
 import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/db/app_database.dart';
+import 'package:chat_app/core/router/app_router.dart';
 import 'package:chat_app/core/theme/app_theme.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-class ChatApp extends StatelessWidget {
+class ChatApp extends StatefulWidget {
   const new({
     required this.config,
     required this.database,
     required this.connectivity,
+    required this.auth,
     super.key,
   });
 
   final AppConfig config;
   final AppDatabase database;
   final ConnectivityRepository connectivity;
+  final AuthRepository auth;
+
+  @override
+  State<ChatApp> createState() => _ChatAppState();
+}
+
+class _ChatAppState extends State<ChatApp> {
+  final GoRouter _router = createRouter();
+
+  @override
+  void dispose() {
+    _router.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return MultiRepositoryProvider(
       providers: [
-        RepositoryProvider.value(value: config),
-        RepositoryProvider.value(value: database),
-        RepositoryProvider.value(value: connectivity),
+        RepositoryProvider.value(value: widget.config),
+        RepositoryProvider.value(value: widget.database),
+        RepositoryProvider.value(value: widget.connectivity),
+        RepositoryProvider.value(value: widget.auth),
       ],
       child: BlocProvider(
-        create: (_) => ConnectivityCubit(connectivity),
+        create: (_) => ConnectivityCubit(widget.connectivity),
         // Dark only (Q35): with no darkTheme, the system setting has no effect.
-        child: MaterialApp(
+        child: MaterialApp.router(
           title: 'chat-app',
           theme: AppTheme.dark(),
-          home: const Scaffold(body: Center(child: Text('chat-app'))),
+          routerConfig: _router,
         ),
       ),
     );

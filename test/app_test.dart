@@ -1,4 +1,5 @@
 import 'package:chat_app/app.dart';
+import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/core/config/app_config.dart';
 import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
@@ -8,6 +9,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'helpers/mock_auth_repository.dart';
 
 void main() {
   final config = AppConfig.fromValues(
@@ -27,8 +30,14 @@ void main() {
     await database.close();
   });
 
-  Widget app() =>
-      ChatApp(config: config, database: database, connectivity: connectivity);
+  final auth = MockAuthRepository();
+
+  Widget app() => ChatApp(
+    config: config,
+    database: database,
+    connectivity: connectivity,
+    auth: auth,
+  );
 
   testWidgets('provides the app-wide objects to the tree', (tester) async {
     await tester.pumpWidget(app());
@@ -36,6 +45,7 @@ void main() {
     final context = tester.element(find.byType(Scaffold));
     expect(context.read<AppConfig>(), same(config));
     expect(context.read<AppDatabase>(), same(database));
+    expect(context.read<AuthRepository>(), same(auth));
     expect(context.read<ConnectivityRepository>(), same(connectivity));
     expect(context.read<ConnectivityCubit>().state, ConnectivityStatus.online);
   });

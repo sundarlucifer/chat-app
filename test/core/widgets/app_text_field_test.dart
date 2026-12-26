@@ -65,6 +65,19 @@ void main() {
     expect(label.style.color, _error);
   });
 
+  testWidgets('hasError gives the error look with no text', (tester) async {
+    await tester.pumpThemed(const AppTextField(label: 'Email', hasError: true));
+    await tester.pumpAndSettle();
+
+    expect(_labelColor(tester, 'Email'), _error);
+    final decorator = tester.widget<InputDecorator>(
+      find.byType(InputDecorator),
+    );
+    expect(decorator.decoration.error, isA<SizedBox>());
+    // No line is reserved under the box.
+    expect(_boxHeight(tester), 60);
+  });
+
   testWidgets('error and focus outlines are 1.5 wide', (tester) async {
     await tester.pumpThemed(const AppTextField(label: 'Email'));
 
