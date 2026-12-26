@@ -43,7 +43,10 @@ class _SignUpFormState extends State<_SignUpForm> {
     super.dispose();
   }
 
-  void _submit() => unawaited(context.read<SignUpCubit>().submit(_email.text));
+  void _submit() {
+    FocusScope.of(context).unfocus();
+    unawaited(context.read<SignUpCubit>().submit(_email.text));
+  }
 
   void _logIn() => unawaited(context.push(AppRoutes.login));
 
@@ -179,7 +182,11 @@ class _LoginFooter extends StatelessWidget {
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        TextLink(label: 'Log in', onPressed: onPressed),
+        TextLink(
+          label: 'Log in',
+          onPressed: onPressed,
+          alignment: Alignment.center,
+        ),
       ],
     );
   }

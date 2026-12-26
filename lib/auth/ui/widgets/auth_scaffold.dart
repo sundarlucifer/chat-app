@@ -15,7 +15,6 @@ class AuthScaffold extends StatelessWidget {
   });
 
   static const double _barHeight = 56;
-  static const double _bottomPadding = 32;
 
   final String title;
   final String subtitle;
@@ -36,11 +35,8 @@ class AuthScaffold extends StatelessWidget {
         child: CustomScrollView(
           slivers: [
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.screen,
-                0,
-                AppSpacing.screen,
-                _bottomPadding,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.screen,
               ),
               sliver: SliverFillRemaining(
                 hasScrollBody: false,
@@ -82,7 +78,10 @@ class AuthScaffold extends StatelessWidget {
                       const Spacer(),
                       const SizedBox(height: 16),
                       footer!,
-                    ],
+                    ] else
+                      // Inside the fill: a sliver's trailing padding would add
+                      // to the screen's height and make it scroll.
+                      const SizedBox(height: AppSpacing.screen),
                   ],
                 ),
               ),

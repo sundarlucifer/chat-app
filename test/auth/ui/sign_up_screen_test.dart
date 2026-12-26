@@ -61,6 +61,9 @@ void main() {
       findsOneWidget,
     );
     expect(buttonEnabled(tester), isFalse);
+    // The footer sits at the bottom without making the screen scroll.
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    expect(scroll.position.maxScrollExtent, 0);
   });
 
   testWidgets('shows an inline error for an invalid email', (tester) async {
