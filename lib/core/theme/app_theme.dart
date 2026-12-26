@@ -170,8 +170,8 @@ abstract final class AppTheme {
       28,
       FontWeight.w700,
       family: _display,
-      lineHeight: 34,
-    ).copyWith(fontVariations: _opticalSize(28)),
+      lineHeight: 32,
+    ).copyWith(letterSpacing: -0.4, fontVariations: _opticalSize(28)),
     // Empty state title.
     headlineMedium: _style(
       22,

@@ -41,7 +41,12 @@ class SplashScreen extends StatelessWidget {
                     children: [
                       const AppLogo(size: _logoSize),
                       const SizedBox(height: 20),
-                      Text('chat-app', style: theme.textTheme.titleLarge),
+                      Text(
+                        'chat-app',
+                        style: theme.textTheme.titleLarge!.copyWith(
+                          letterSpacing: -0.5,
+                        ),
+                      ),
                     ],
                   ),
                 ),
