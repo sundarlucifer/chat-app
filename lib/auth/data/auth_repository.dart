@@ -98,7 +98,7 @@ class AuthRepository {
   void signOutLocally() {
     // The SDK drops the stored session before it first waits, then tells the
     // server. That request failing changes nothing here.
-    _client.auth.signOut(scope: SignOutScope.local).ignore();
+    _client.auth.signOut().ignore();
   }
 
   Future<T> _run<T>(Future<T> Function() request) =>

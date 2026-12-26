@@ -209,12 +209,14 @@ void main() {
     }) async {
       final auth = repository((request) async {
         final path = request.url.path;
-        if (path == '/auth/v1/verify') return reply(200, session)(request);
-        if (path == '/auth/v1/user') {
-          return password?.call(request) ??
-              await reply(200, session['user'])(request);
+        if (path == '/auth/v1/user' && password != null) {
+          return password(request);
         }
-        return reply(200, result)(request);
+        return await reply(200, switch (path) {
+          '/auth/v1/verify' => session,
+          '/auth/v1/user' => session['user'],
+          _ => result,
+        })(request);
       });
       await auth.verifyCode('maya@example.com', '123456');
       requests.clear();

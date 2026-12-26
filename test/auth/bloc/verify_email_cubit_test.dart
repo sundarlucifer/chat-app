@@ -25,11 +25,7 @@ void main() {
   /// Runs [body] with a cubit on a fake clock.
   void withCubit(void Function(FakeAsync, VerifyEmailCubit) body) {
     fakeAsync((async) {
-      final cubit = VerifyEmailCubit(
-        auth,
-        email,
-        now: async.getClock(DateTime(2026)).now,
-      );
+      final cubit = VerifyEmailCubit(auth, email);
       body(async, cubit);
       unawaited(cubit.close());
       expect(async.pendingTimers, isEmpty);

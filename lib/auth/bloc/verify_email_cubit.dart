@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/core/errors/app_error_kind.dart';
+import 'package:clock/clock.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -12,9 +13,8 @@ part 'verify_email_state.dart';
 /// Created right after a code is requested, so it takes the time of its own
 /// creation as when that code was sent.
 class VerifyEmailCubit extends Cubit<VerifyEmailState> {
-  new(this._auth, this.email, {DateTime Function() now = DateTime.now})
-    : _now = now,
-      super(
+  new(this._auth, this.email)
+    : super(
         VerifyEmailState(
           status: VerifyEmailStatus.editing,
           resendIn: resendCooldown.inSeconds,
@@ -34,7 +34,6 @@ class VerifyEmailCubit extends Cubit<VerifyEmailState> {
   /// Where the code was sent.
   final String email;
 
-  final DateTime Function() _now;
   late DateTime _sentAt;
   Timer? _ticker;
 
@@ -56,7 +55,7 @@ class VerifyEmailCubit extends Cubit<VerifyEmailState> {
         if (!_accepted) {
           // The server doesn't say why, so go by the age of the code.
           _emit(
-            _now().difference(_sentAt) > codeLifetime
+            clock.now().difference(_sentAt) > codeLifetime
                 ? VerifyEmailStatus.expiredCode
                 : VerifyEmailStatus.wrongCode,
           );
@@ -102,11 +101,11 @@ class VerifyEmailCubit extends Cubit<VerifyEmailState> {
   }
 
   void _codeSent() {
-    _sentAt = _now();
+    _sentAt = clock.now();
     _ticker?.cancel();
     _ticker = Timer.periodic(const Duration(seconds: 1), (ticker) {
       // Read from the clock: ticks are late after time in the background.
-      final left = resendCooldown - _now().difference(_sentAt);
+      final left = resendCooldown - clock.now().difference(_sentAt);
       final seconds = left.isNegative
           ? 0
           : (left.inMilliseconds / Duration.millisecondsPerSecond).ceil();
