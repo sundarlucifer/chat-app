@@ -133,6 +133,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Something went wrong. Try again.'), findsOneWidget);
+    // The name is not at fault, so the field is not in the error state.
+    final decoration = field(tester).decoration!;
+    expect(decoration.errorText, isNull);
+    expect(decoration.helperStyle!.color, AppTheme.dark().colorScheme.error);
     expect(typed(tester), 'Maya P.');
     expect(tester.widget<TextButton>(save).onPressed, isNotNull);
   });

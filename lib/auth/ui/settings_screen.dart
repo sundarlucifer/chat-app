@@ -22,6 +22,7 @@ class SettingsScreen extends StatelessWidget {
   /// Puts the back arrow and title where the design has them.
   static const double _backInset = 12;
   static const double _leadingWidth = 60;
+  static const double _backIconSize = 20;
 
   @override
   Widget build(BuildContext context) {
@@ -37,10 +38,14 @@ class SettingsScreen extends StatelessWidget {
           leadingWidth: _leadingWidth,
           leading: Padding(
             padding: const EdgeInsets.only(left: _backInset),
-            child: BackButton(color: scheme.onSurfaceVariant),
+            child: BackButton(
+              color: scheme.onSurfaceVariant,
+              style: IconButton.styleFrom(iconSize: _backIconSize),
+            ),
           ),
           titleSpacing: AppSpacing.screen / 3,
           title: const Text('Settings'),
+          titleTextStyle: theme.textTheme.headlineMedium,
           shape: Border(bottom: BorderSide(color: scheme.surfaceContainer)),
         ),
         body: SafeArea(
@@ -147,14 +152,15 @@ class _ProfileViewState extends State<_ProfileView> {
                 enabled: !offline,
                 readOnly: state.saving,
                 textInputAction: TextInputAction.done,
+                // A failed save is not a fault in the name, so it doesn't
+                // put the field in the error state.
                 helperText: offline
                     ? 'Connect to the internet to change your name.'
-                    : null,
-                errorText: offline
-                    ? null
-                    : state.invalidName
-                    ? 'Enter 1–30 characters.'
                     : state.saveError?.message,
+                helperIsError: !offline && state.saveError != null,
+                errorText: !offline && state.invalidName
+                    ? 'Enter 1–30 characters.'
+                    : null,
                 suffixIcon: _suffix(state, offline: offline),
                 onChanged: _cubit.nameChanged,
                 onSubmitted: (name) => unawaited(_cubit.save(name)),
@@ -195,13 +201,17 @@ class _SaveButton extends StatelessWidget {
 
   final VoidCallback? onPressed;
 
+  static const double _fontSize = 14;
+
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(right: AppSpacing.screen / 4),
+      padding: const EdgeInsets.only(right: AppSpacing.screen / 8),
       child: TextButton(
         onPressed: onPressed,
         style: TextButton.styleFrom(
+          textStyle: Theme.of(context).textTheme.labelLarge!
+              .copyWith(fontSize: _fontSize),
           disabledForegroundColor: Theme.of(context)
               .extension<AppColors>()!
               .disabled,
@@ -221,7 +231,7 @@ class _SavingIndicator extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.only(right: AppSpacing.screen * 2 / 3),
+      padding: const EdgeInsets.only(right: AppSpacing.screen / 2),
       // Keeps the spinner its own size inside the field's suffix slot.
       child: Center(
         widthFactor: 1,

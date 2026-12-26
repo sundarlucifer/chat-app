@@ -29,6 +29,7 @@ Fonts are bundled in `fonts/` (OFL); the app's `pubspec.yaml` loads them from th
 |---|---|---|---|
 | Heading | Bricolage Grotesque | 700 | 34 / 38, letter spacing -0.6 |
 | Screen title | Bricolage Grotesque | 700 | 28 / 32, letter spacing -0.4 |
+| Pushed screen title (beside a back button) | Bricolage Grotesque | 700 | 22 / 28 |
 | Splash wordmark | Bricolage Grotesque | 700 | 28 / 32, letter spacing -0.5 |
 | Empty state title | Bricolage Grotesque | 700 | 22 / 28 |
 | Code digit | Bricolage Grotesque | 600 | 26 |
@@ -48,7 +49,7 @@ Bricolage Grotesque styles set the optical size (`opsz`) to their font size.
 - Screen side padding 24; gap between fields 12; button top margin 24.
 - Primary button: height 56, radii 24 except bottom-right 6 (shaped like a sent message).
 - System message (errors, notices): radii 20 except bottom-left 6 (shaped like a received message). Title Figtree 700 14, body 13, muted.
-- Input: height 60, radius 16, label inside, 1.5 outline only on focus or error. The label is accent on focus, error color in error (error wins). Disabled: fill, label, value and suffix at 0.55 opacity; helper text at full strength.
+- Input: height 60, radius 16, label inside, 1.5 outline only on focus or error. The label is accent on focus, error color in error (error wins). Disabled: fill, label, value and suffix at 0.55 opacity; helper text at full strength. A failed save is not a field error: the outline and label stay as they are and only the message below is error color. The cursor stays accent.
 - Code input: six 44x60 cells, radius 14, grouped 3 + 3.
 
 ## Chats and Chat

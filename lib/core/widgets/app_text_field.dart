@@ -20,6 +20,7 @@ class AppTextField extends StatelessWidget {
     this.enabled = true,
     this.readOnly = false,
     this.hasError = false,
+    this.helperIsError = false,
     this.keyboardType,
     this.textInputAction,
     this.autofillHints,
@@ -50,6 +51,10 @@ class AppTextField extends StatelessWidget {
   /// Shows the error outline with no text under the field, for an error that
   /// is explained elsewhere.
   final bool hasError;
+
+  /// Colors [helperText] as an error without putting the field in the error
+  /// state, for a failure that is not about the value.
+  final bool helperIsError;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final Iterable<String>? autofillHints;
@@ -82,6 +87,7 @@ class AppTextField extends StatelessWidget {
       autocorrect: false,
       onChanged: onChanged,
       onSubmitted: onSubmitted,
+      cursorErrorColor: Theme.of(context).colorScheme.primary,
       inputFormatters: inputFormatters,
       style: enabled
           ? valueStyle
@@ -100,6 +106,10 @@ class AppTextField extends StatelessWidget {
               : prefixColor.withValues(alpha: AppTheme.disabledOpacity),
         ),
         helperText: helperText,
+        helperStyle: helperIsError
+            ? Theme.of(context).textTheme.bodySmall!
+                  .copyWith(color: Theme.of(context).colorScheme.error)
+            : null,
         errorText: errorText,
         error: hasError && errorText == null ? const SizedBox.shrink() : null,
         suffixIcon: enabled || suffix == null
