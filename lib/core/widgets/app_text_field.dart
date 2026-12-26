@@ -15,6 +15,8 @@ class AppTextField extends StatelessWidget {
     this.suffixIcon,
     this.obscureText = false,
     this.enabled = true,
+    this.readOnly = false,
+    this.hasError = false,
     this.keyboardType,
     this.textInputAction,
     this.autofillHints,
@@ -35,6 +37,13 @@ class AppTextField extends StatelessWidget {
   final Widget? suffixIcon;
   final bool obscureText;
   final bool enabled;
+
+  /// Keeps the enabled look but takes no input.
+  final bool readOnly;
+
+  /// Shows the error outline with no text under the field, for an error that
+  /// is explained elsewhere.
+  final bool hasError;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final Iterable<String>? autofillHints;
@@ -50,6 +59,7 @@ class AppTextField extends StatelessWidget {
       focusNode: focusNode,
       obscureText: obscureText,
       enabled: enabled,
+      readOnly: readOnly,
       keyboardType: keyboardType,
       textInputAction: textInputAction,
       autofillHints: autofillHints,
@@ -68,6 +78,7 @@ class AppTextField extends StatelessWidget {
         hintText: hintText,
         helperText: helperText,
         errorText: errorText,
+        error: hasError && errorText == null ? const SizedBox.shrink() : null,
         suffixIcon: enabled || suffix == null
             ? suffix
             : Opacity(opacity: AppTheme.disabledOpacity, child: suffix),
