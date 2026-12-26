@@ -39,6 +39,10 @@ class _LoginForm extends StatefulWidget {
 }
 
 class _LoginFormState extends State<_LoginForm> {
+  /// Less than the usual margin: the link's tap target above already has
+  /// space under its text.
+  static const double _buttonGap = 10;
+
   final _email = TextEditingController();
   final _password = TextEditingController();
 
@@ -148,7 +152,7 @@ class _LoginFormState extends State<_LoginForm> {
             ),
           ),
         ),
-        const SizedBox(height: AppSpacing.buttonTop),
+        const SizedBox(height: _buttonGap),
         AppButton.primary(
           label: 'Log in',
           inProgress: submitting,
