@@ -15,7 +15,7 @@ abstract final class AppTheme {
   static const _onAccent = Color(0xff2b1606);
   static const _peer = Color(0xffa5adff);
   static const _error = Color(0xffff8089);
-  static const _scrim = Color(0xb308090f);
+  static const _scrim = Color(0xb307070b);
 
   /// Opacity of a disabled input; its helper text stays at full strength.
   static const disabledOpacity = 0.55;
