@@ -2,6 +2,7 @@
 abstract final class AppRoutes {
   static const splash = '/';
   static const forgotPassword = '/login/forgot-password';
+  static const resetPassword = '/login/reset-password';
   static const settings = '/settings';
   static const signUp = '/signup';
   static const verifyEmail = '/signup/verify';
@@ -14,6 +15,11 @@ abstract final class AppRoutes {
 
   static String verifyEmailFor(String email) => Uri(
     path: verifyEmail,
+    queryParameters: {emailParameter: email},
+  ).toString();
+
+  static String resetPasswordFor(String email) => Uri(
+    path: resetPassword,
     queryParameters: {emailParameter: email},
   ).toString();
 }

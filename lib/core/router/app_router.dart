@@ -2,6 +2,7 @@ import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/auth/ui/account_details_screen.dart';
 import 'package:chat_app/auth/ui/forgot_password_screen.dart';
 import 'package:chat_app/auth/ui/login_screen.dart';
+import 'package:chat_app/auth/ui/reset_password_screen.dart';
 import 'package:chat_app/auth/ui/settings_screen.dart';
 import 'package:chat_app/auth/ui/sign_up_screen.dart';
 import 'package:chat_app/auth/ui/splash_screen.dart';
@@ -17,6 +18,7 @@ const _signedOutRoutes = <String>{
   AppRoutes.verifyEmail,
   AppRoutes.login,
   AppRoutes.forgotPassword,
+  AppRoutes.resetPassword,
 };
 
 GoRouter createRouter({
@@ -60,6 +62,16 @@ GoRouter createRouter({
     GoRoute(
       path: AppRoutes.forgotPassword,
       builder: (context, state) => const ForgotPasswordScreen(),
+    ),
+    GoRoute(
+      path: AppRoutes.resetPassword,
+      redirect: (context, state) =>
+          state.uri.queryParameters[AppRoutes.emailParameter] == null
+          ? AppRoutes.forgotPassword
+          : null,
+      builder: (context, state) => ResetPasswordScreen(
+        email: state.uri.queryParameters[AppRoutes.emailParameter]!,
+      ),
     ),
     // Signed in.
     GoRoute(
