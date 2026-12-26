@@ -50,6 +50,21 @@ void main() {
         headers: {'content-type': 'application/json'},
       );
 
+  const session = {
+    'access_token': 'access',
+    'token_type': 'bearer',
+    'expires_in': 3600,
+    'refresh_token': 'refresh',
+    'user': {
+      'id': 'user-1',
+      'aud': 'authenticated',
+      'email': 'maya@example.com',
+      'app_metadata': <String, Object>{},
+      'user_metadata': <String, Object>{},
+      'created_at': '2026-12-26T00:00:00Z',
+    },
+  };
+
   Future<Response> unreachable(Request request) =>
       throw ClientException('Connection refused', request.url);
 
@@ -140,6 +155,134 @@ void main() {
       async.elapse(AuthRepository.requestTimeout);
 
       expect(error, isA<NetworkException>());
+    });
+  });
+
+  test('verifies an emailed code', () async {
+    final auth = repository(reply(200, session));
+
+    expect(await auth.verifyCode('maya@example.com', '123456'), isTrue);
+    expect(requests.single.url.path, '/auth/v1/verify');
+    final body = jsonDecode(requests.single.body) as Map;
+    expect(body['token'], '123456');
+    expect(body['type'], 'email');
+    expect(auth.signedInEmail, 'maya@example.com');
+  });
+
+  test('a wrong or expired code is rejected, not an error', () async {
+    final auth = repository(
+      reply(403, {'error_code': 'otp_expired', 'msg': 'Token has expired'}),
+    );
+
+    expect(await auth.verifyCode('maya@example.com', '123456'), isFalse);
+    expect(connectivity.status, ConnectivityStatus.online);
+  });
+
+  test('any other refusal to verify is a server error', () async {
+    final auth = repository(
+      reply(403, {'error_code': 'user_banned', 'msg': 'Banned'}),
+    );
+
+    await expectLater(
+      auth.verifyCode('maya@example.com', '123456'),
+      throwsA(isA<ServerException>()),
+    );
+  });
+
+  test('knows whether the signed-in account has a profile', () async {
+    var auth = repository(
+      reply(200, [
+        {'id': 'user-1'},
+      ]),
+    );
+    expect(await auth.hasProfile(), isTrue);
+    expect(requests.single.url.path, '/rest/v1/profiles');
+
+    auth = repository(reply(200, <Object>[]));
+    expect(await auth.hasProfile(), isFalse);
+  });
+
+  group('finishing signup', () {
+    Future<AuthRepository> signedIn({
+      Response Function(Request)? password,
+      String result = 'created',
+    }) async {
+      final auth = repository((request) async {
+        final path = request.url.path;
+        if (path == '/auth/v1/verify') return reply(200, session)(request);
+        if (path == '/auth/v1/user') {
+          return password?.call(request) ??
+              await reply(200, session['user'])(request);
+        }
+        return reply(200, result)(request);
+      });
+      await auth.verifyCode('maya@example.com', '123456');
+      requests.clear();
+      return auth;
+    }
+
+    Future<bool> complete(AuthRepository auth) => auth.completeSignUp(
+      password: 'correct horse',
+      displayName: 'Maya',
+      username: 'maya_p',
+    );
+
+    Response refusal(String code) => Response(
+      jsonEncode({'error_code': code, 'msg': code}),
+      422,
+      headers: {'content-type': 'application/json'},
+    );
+
+    test('sets the password, then creates the profile', () async {
+      final auth = await signedIn();
+
+      expect(await complete(auth), isTrue);
+      expect(requests.map((request) => request.url.path), [
+        '/auth/v1/user',
+        '/rest/v1/rpc/complete_profile',
+      ]);
+      expect(jsonDecode(requests.first.body), {'password': 'correct horse'});
+      expect(jsonDecode(requests.last.body), {
+        'p_username': 'maya_p',
+        'p_display_name': 'Maya',
+      });
+    });
+
+    test('carries on when an earlier attempt set the password', () async {
+      final auth = await signedIn(password: (_) => refusal('same_password'));
+
+      expect(await complete(auth), isTrue);
+      expect(requests.last.url.path, '/rest/v1/rpc/complete_profile');
+    });
+
+    test('stops when the password is refused', () async {
+      final auth = await signedIn(password: (_) => refusal('weak_password'));
+
+      await expectLater(complete(auth), throwsA(isA<ServerException>()));
+      expect(requests, hasLength(1));
+    });
+
+    test('counts an already set up profile as success', () async {
+      final auth = await signedIn(result: 'already_set_up');
+
+      expect(await complete(auth), isTrue);
+    });
+
+    test('reports a taken username', () async {
+      final auth = await signedIn(result: 'username_taken');
+
+      expect(await complete(auth), isFalse);
+    });
+
+    test('signs out locally even when the server is unreachable', () async {
+      final auth = await signedIn(
+        password: (request) => throw ClientException('down', request.url),
+      );
+      expect(auth.signedInEmail, isNotNull);
+
+      auth.signOutLocally();
+
+      expect(auth.signedInEmail, isNull);
     });
   });
 }
