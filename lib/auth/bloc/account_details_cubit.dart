@@ -1,3 +1,4 @@
+import 'package:chat_app/auth/bloc/display_name.dart';
 import 'package:chat_app/auth/bloc/password_error.dart';
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/core/errors/app_error_kind.dart';
@@ -13,9 +14,6 @@ class AccountDetailsCubit extends Cubit<AccountDetailsState> {
   new(this._auth) : super(const AccountDetailsEditing());
 
   static const int minPasswordLength = PasswordError.minLength;
-
-  /// In code points, as the database counts it.
-  static const maxDisplayNameLength = 30;
 
   static final _username = RegExp(r'^[a-z0-9_]{3,20}$');
 
@@ -40,8 +38,7 @@ class AccountDetailsCubit extends Cubit<AccountDetailsState> {
     final handle = username.toLowerCase();
     final errors = AccountDetailsEditing(
       passwordError: PasswordError.of(password),
-      invalidDisplayName:
-          name.isEmpty || name.runes.length > maxDisplayNameLength,
+      invalidDisplayName: !DisplayName.isValid(name),
       invalidUsername: !_username.hasMatch(handle),
     );
     if (errors.hasErrors) {

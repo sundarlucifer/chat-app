@@ -561,7 +561,7 @@ void main() {
           await slow.future;
           return stale;
         }
-        return handler(request);
+        return await handler(request);
       });
       await restore();
 
