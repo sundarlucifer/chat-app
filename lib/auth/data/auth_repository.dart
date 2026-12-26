@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:chat_app/auth/data/invalid_email_exception.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
@@ -8,7 +9,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Accounts and sessions on Supabase.
 ///
-/// Methods throw [NetworkException] or `ServerException`.
+/// Methods throw [NetworkException] or `ServerException`, and those that say so
+/// throw [InvalidEmailException].
 class AuthRepository {
   new(this._client, this._connectivity);
 
@@ -26,12 +28,20 @@ class AuthRepository {
   /// Emails a 6-digit code to [email], creating the user if there is none.
   ///
   /// Also completes when the server refuses because it sent a code too
-  /// recently: that code is the one to enter.
+  /// recently: that code is the one to enter. Throws [InvalidEmailException]
+  /// when the server rejects the address.
   Future<void> requestCode(String email) => _run(() async {
     try {
       await _client.auth.signInWithOtp(email: email);
     } on AuthApiException catch (error) {
-      if (error.code != 'over_email_send_rate_limit') rethrow;
+      switch (error.code) {
+        case 'over_email_send_rate_limit':
+          return;
+        case 'validation_failed' || 'email_address_invalid':
+          throw const InvalidEmailException();
+        default:
+          rethrow;
+      }
     }
   });
 

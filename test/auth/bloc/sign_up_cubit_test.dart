@@ -1,5 +1,6 @@
 import 'package:bloc_test/bloc_test.dart';
 import 'package:chat_app/auth/bloc/sign_up_cubit.dart';
+import 'package:chat_app/auth/data/invalid_email_exception.dart';
 import 'package:chat_app/core/errors/app_error_kind.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
@@ -18,7 +19,21 @@ void main() {
     when(() => auth.requestCode(any())).thenAnswer((_) async {});
   });
 
-  for (final invalid in ['', 'maya', 'maya@', '@example.com', 'a b@c.co']) {
+  for (final invalid in [
+    '',
+    'maya',
+    'maya@',
+    '@example.com',
+    'a b@c.co',
+    'maya@example',
+    'maya@example.com.',
+    'maya@example.com,',
+    'maya@example..com',
+    'maya@.example.com',
+    'maya.@example.com',
+    '.maya@example.com',
+    'ma..ya@example.com',
+  ]) {
     blocTest<SignUpCubit, SignUpState>(
       '"$invalid" is rejected with no network call',
       build: () => SignUpCubit(auth),
@@ -34,6 +49,31 @@ void main() {
     act: (cubit) => cubit.submit(' $email '),
     expect: () => [const SignUpSubmitting(), const SignUpCodeRequested(email)],
     verify: (_) => verify(() => auth.requestCode(email)).called(1),
+  );
+
+  for (final valid in [
+    'maya+x@example.com',
+    "m.o'brien@mail.example-site.co.uk",
+  ]) {
+    blocTest<SignUpCubit, SignUpState>(
+      '"$valid" is accepted',
+      build: () => SignUpCubit(auth),
+      act: (cubit) => cubit.submit(valid),
+      expect: () => [const SignUpSubmitting(), SignUpCodeRequested(valid)],
+    );
+  }
+
+  blocTest<SignUpCubit, SignUpState>(
+    'an email the server rejects shows the inline error',
+    setUp: () =>
+        when(() => auth.requestCode(any()))
+            .thenThrow(const InvalidEmailException()),
+    build: () => SignUpCubit(auth),
+    act: (cubit) => cubit.submit(email),
+    expect: () => [
+      const SignUpSubmitting(),
+      const SignUpEditing(invalidEmail: true),
+    ],
   );
 
   blocTest<SignUpCubit, SignUpState>(

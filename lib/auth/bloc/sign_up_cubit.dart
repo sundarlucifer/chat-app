@@ -1,4 +1,5 @@
 import 'package:chat_app/auth/data/auth_repository.dart';
+import 'package:chat_app/auth/data/invalid_email_exception.dart';
 import 'package:chat_app/core/errors/app_error_kind.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -9,8 +10,12 @@ part 'sign_up_state.dart';
 class SignUpCubit extends Cubit<SignUpState> {
   new(this._auth) : super(const SignUpEditing());
 
-  /// Something, an `@` and a dotted domain. The server has the final say.
-  static final _email = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+  /// Dot-separated, non-empty parts on both sides of the `@`, and a dot in
+  /// the domain. The server has the final say.
+  static final _email = RegExp(
+    r"^[\w!#$%&'*+/=?^`{|}~-]+(\.[\w!#$%&'*+/=?^`{|}~-]+)*"
+    r'@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$',
+  );
 
   final AuthRepository _auth;
 
@@ -34,6 +39,8 @@ class SignUpCubit extends Cubit<SignUpState> {
       }
       await _auth.requestCode(email);
       _finish(SignUpCodeRequested(email));
+    } on InvalidEmailException {
+      _finish(const SignUpEditing(invalidEmail: true));
     } on Object catch (error) {
       _finish(SignUpFailed(AppErrorKind.of(error)));
     }

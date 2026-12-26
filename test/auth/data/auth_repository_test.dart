@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:chat_app/auth/data/auth_repository.dart';
+import 'package:chat_app/auth/data/invalid_email_exception.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/connectivity/connectivity_status.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
@@ -92,6 +93,20 @@ void main() {
       throwsA(isA<ServerException>()),
     );
   });
+
+  for (final code in ['validation_failed', 'email_address_invalid']) {
+    test('a code request refused with $code is an invalid email', () async {
+      final auth = repository(
+        reply(400, {'error_code': code, 'msg': 'Unable to validate email'}),
+      );
+
+      await expectLater(
+        auth.requestCode('maya@example.com'),
+        throwsA(isA<InvalidEmailException>()),
+      );
+      expect(connectivity.status, ConnectivityStatus.online);
+    });
+  }
 
   for (final (name, call) in [
     ('email check', (AuthRepository auth) => auth.isEmailRegistered('a@b.co')),
