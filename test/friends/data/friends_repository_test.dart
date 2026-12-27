@@ -756,7 +756,8 @@ void main() {
     });
 
     for (final (name, refusals, lose) in [
-      ('refused', 1, (FakeRealtimeServer server) {}),
+      // Two refusals: `watch`'s own join takes the first.
+      ('refused', 2, (FakeRealtimeServer server) {}),
       (
         'closed by the server',
         0,
