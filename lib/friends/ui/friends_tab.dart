@@ -18,70 +18,41 @@ import 'package:chat_app/friends/bloc/friends_state.dart';
 import 'package:chat_app/friends/data/friend_action.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
-import 'package:chat_app/friends/ui/widgets/friend_action_notice.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The Friends tab: incoming requests, outgoing requests and friends.
+/// The Friends tab: incoming requests, outgoing requests and friends. Needs a
+/// `FriendActionsScope` above it.
 class FriendsTab extends StatelessWidget {
   const new({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MultiBlocProvider(
-      providers: [
-        BlocProvider(
-          create: (context) => FriendsCubit(
-            context.read<FriendsRepository>(),
-            context.read<ConnectivityRepository>(),
+    return BlocProvider(
+      create: (context) => FriendsCubit(
+        context.read<FriendsRepository>(),
+        context.read<ConnectivityRepository>(),
+      ),
+      child: BlocBuilder<FriendsCubit, FriendsState>(
+        builder: (context, state) => switch (state) {
+          FriendsInitial() => const SizedBox.shrink(),
+          FriendsLoading() => const LoadingView(),
+          FriendsLoadFailed(:final kind) => ErrorView(
+            kind: kind,
+            onRetry: context.read<FriendsCubit>().retry,
           ),
-        ),
-        BlocProvider(
-          create: (context) =>
-              FriendActionsCubit(context.read<FriendsRepository>()),
-        ),
-      ],
-      child: BlocListener<FriendActionsCubit, FriendActionsState>(
-        listenWhen: (previous, current) => previous.outcome != current.outcome,
-        listener: _onOutcome,
-        child: BlocBuilder<FriendsCubit, FriendsState>(
-          builder: (context, state) => switch (state) {
-            FriendsInitial() => const SizedBox.shrink(),
-            FriendsLoading() => const LoadingView(),
-            FriendsLoadFailed(:final kind) => ErrorView(
-              kind: kind,
-              onRetry: context.read<FriendsCubit>().retry,
-            ),
-            FriendsLoaded(:final lists) when lists.isEmpty => EmptyView(
-              illustration: const AppLogo(size: 72),
-              title: 'No friends yet',
-              message: 'Find people by their exact username.',
-              actionLabel: 'Add friend',
-              onAction: () => _addFriend(context),
-            ),
-            FriendsLoaded(:final lists) => _Lists(lists),
-          },
-        ),
+          FriendsLoaded(:final lists) when lists.isEmpty => EmptyView(
+            illustration: const AppLogo(size: 72),
+            title: 'No friends yet',
+            message: 'Find people by their exact username.',
+            actionLabel: 'Add friend',
+            onAction: () => _addFriend(context),
+          ),
+          FriendsLoaded(:final lists) => _Lists(lists),
+        },
       ),
     );
-  }
-
-  void _onOutcome(BuildContext context, FriendActionsState state) {
-    switch (state.outcome) {
-      // The lists show how it went.
-      case null || FriendActionDone():
-        break;
-      case FriendRequestGone():
-        showRequestGoneNotice(context, message: 'The list is up to date now.');
-      case FriendActionFailed(:final action, :final user, :final kind):
-        final actions = context.read<FriendActionsCubit>();
-        showFailedActionNotice(
-          context,
-          kind,
-          onRetry: () => unawaited(actions.perform(action, user)),
-        );
-    }
   }
 }
 

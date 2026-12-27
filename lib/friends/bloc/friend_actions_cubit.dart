@@ -26,7 +26,7 @@ class FriendActionsCubit extends Cubit<FriendActionsState> {
     try {
       final relation = await _friends.perform(action, user);
       outcome = relation == null
-          ? FriendRequestGone(user)
+          ? FriendRequestGone(user, upToDate: await _refreshLists())
           : FriendActionDone(user, relation);
     } on Exception catch (error) {
       outcome = FriendActionFailed(action, user, AppErrorKind.of(error));
@@ -38,5 +38,16 @@ class FriendActionsCubit extends Cubit<FriendActionsState> {
         outcome: outcome,
       ),
     );
+  }
+
+  /// The server has moved on: finds out where to. False if that failed.
+  Future<bool> _refreshLists() async {
+    try {
+      await _friends.refresh();
+      return true;
+    } on Exception {
+      // The request is already dropped from the cache.
+      return false;
+    }
   }
 }

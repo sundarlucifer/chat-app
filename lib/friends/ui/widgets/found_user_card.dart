@@ -24,7 +24,7 @@ class FoundUserCard extends StatelessWidget {
   /// The action running on [user], if any.
   final FriendAction? inProgress;
 
-  /// The last request didn't reach the server.
+  /// The last send failed with an unexpected error.
   final bool sendFailed;
 
   /// Null, so disabled, while another action is running.

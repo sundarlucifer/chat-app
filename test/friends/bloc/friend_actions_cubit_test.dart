@@ -40,13 +40,36 @@ void main() {
   );
 
   blocTest<FriendActionsCubit, FriendActionsState>(
-    'reports a gone request',
-    setUp: () => answer(null),
+    'fetches the lists after a gone request',
+    setUp: () {
+      answer(null);
+      when(friends.refresh).thenAnswer((_) async {});
+    },
     build: () => FriendActionsCubit(friends),
     act: (cubit) => cubit.perform(FriendAction.accept, dana),
     expect: () => [
       running,
-      const FriendActionsState(outcome: FriendRequestGone(dana)),
+      const FriendActionsState(
+        outcome: FriendRequestGone(dana, upToDate: true),
+      ),
+    ],
+    verify: (_) => verify(friends.refresh).called(1),
+  );
+
+  blocTest<FriendActionsCubit, FriendActionsState>(
+    'reports a gone request whose fetch failed',
+    setUp: () {
+      answer(null);
+      when(friends.refresh)
+          .thenAnswer((_) async => throw const NetworkException());
+    },
+    build: () => FriendActionsCubit(friends),
+    act: (cubit) => cubit.perform(FriendAction.accept, dana),
+    expect: () => [
+      running,
+      const FriendActionsState(
+        outcome: FriendRequestGone(dana, upToDate: false),
+      ),
     ],
   );
 

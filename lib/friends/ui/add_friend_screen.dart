@@ -56,10 +56,18 @@ class AddFriendScreen extends StatelessWidget {
       case FriendRequestGone():
         showRequestGoneNotice(context);
         unawaited(search.reload());
-      // Offline shows itself, and a failed send shows on the card.
-      case FriendActionFailed(kind: AppErrorKind.network) ||
-          FriendActionFailed(action: FriendAction.send):
+      // Offline shows itself. A request can fail to connect without the app
+      // going offline, which the notice below covers.
+      case FriendActionFailed(kind: AppErrorKind.network)
+          when context.read<ConnectivityCubit>().state ==
+              ConnectivityStatus.offline:
         break;
+      case FriendActionFailed(
+        action: FriendAction.send,
+        kind: AppErrorKind.unexpected,
+        :final user,
+      ):
+        search.sendFailed(user.id);
       case FriendActionFailed(:final action, :final user, :final kind):
         final actions = context.read<FriendActionsCubit>();
         showFailedActionNotice(
@@ -168,9 +176,9 @@ class _SearchFormState extends State<_SearchForm> {
                     kind: AppErrorKind.network,
                     onRetry: _search,
                   ),
-                  AddFriendFound(:final user) => Padding(
+                  AddFriendFound(:final user, :final sendFailed) => Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.buttonTop),
-                    child: _Result(user),
+                    child: _Result(user, sendFailed: sendFailed),
                   ),
                   AddFriendFailed(:final kind) => _Failure(
                     kind: kind,
@@ -187,22 +195,22 @@ class _SearchFormState extends State<_SearchForm> {
 }
 
 class _Result extends StatelessWidget {
-  const new(this.user);
+  const new(this.user, {required this.sendFailed});
 
   final FoundUser user;
+  final bool sendFailed;
 
   @override
   Widget build(BuildContext context) {
-    final actions = context.watch<FriendActionsCubit>().state;
-    final outcome = actions.outcome;
+    final running = context
+        .watch<FriendActionsCubit>()
+        .state
+        .inProgress[user.id];
     return FoundUserCard(
       user: user,
-      inProgress: actions.inProgress[user.id],
-      sendFailed:
-          outcome is FriendActionFailed &&
-          outcome.action == FriendAction.send &&
-          outcome.kind == AppErrorKind.unexpected &&
-          outcome.user.id == user.id,
+      inProgress: running,
+      // Not while it's being tried again.
+      sendFailed: sendFailed && running == null,
       onAction: (action) => unawaited(
         context.read<FriendActionsCubit>().perform(
           action,

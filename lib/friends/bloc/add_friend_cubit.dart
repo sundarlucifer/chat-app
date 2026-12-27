@@ -57,6 +57,13 @@ class AddFriendCubit extends Cubit<AddFriendState> {
     );
   }
 
+  /// Sending a request to the user with [userId] failed.
+  void sendFailed(String userId) {
+    final current = state;
+    if (current is! AddFriendFound || current.user.id != userId) return;
+    emit(AddFriendFound(current.user, sendFailed: true));
+  }
+
   /// Looks the shown user up again, keeping the result on screen meanwhile
   /// and if that fails.
   Future<void> reload() async {

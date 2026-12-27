@@ -491,7 +491,7 @@ void main() {
       expect(await lists(), const FriendLists());
     });
 
-    test('a gone request is dropped and the lists are fetched', () async {
+    test('a gone request is dropped', () async {
       await receiveRequest();
       result = 'request_gone';
 
@@ -500,21 +500,7 @@ void main() {
       expect(relation, isNull);
       expect(log.map((r) => r.url.pathSegments.last), [
         'accept_friend_request',
-        'friend_requests',
-        'friendships',
       ]);
-      expect(await lists(), const FriendLists());
-    });
-
-    test('a gone request is dropped when the fetch then fails', () async {
-      await receiveRequest();
-      respond = (request) async => request.url.path.contains('/rpc/')
-          ? json('request_gone', request)
-          : throw ClientException('down', request.url);
-
-      final relation = await friends.perform(FriendAction.accept, sam);
-
-      expect(relation, isNull);
       expect(await lists(), const FriendLists());
     });
 

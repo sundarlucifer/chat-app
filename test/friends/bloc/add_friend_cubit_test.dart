@@ -145,6 +145,24 @@ void main() {
     );
 
     blocTest<AddFriendCubit, AddFriendState>(
+      'marks a failed send on the shown user only',
+      setUp: () =>
+          when(() => friends.search('dana_k'))
+              .thenAnswer((_) async => related(FriendRelation.none)),
+      build: () => AddFriendCubit(friends),
+      act: (cubit) async {
+        await cubit.search('dana_k');
+        cubit
+          ..sendFailed('other')
+          ..sendFailed(dana.id);
+      },
+      skip: 2,
+      expect: () => [
+        AddFriendFound(related(FriendRelation.none), sendFailed: true),
+      ],
+    );
+
+    blocTest<AddFriendCubit, AddFriendState>(
       'looks the user up again without a spinner',
       setUp: () =>
           when(() => friends.search('dana_k'))

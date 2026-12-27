@@ -283,6 +283,53 @@ void main() {
       expect(find.text('Something went wrong.'), findsNothing);
     });
 
+    testWidgets('a new search forgets an old send failure', (tester) async {
+      fail(FriendAction.send, const ServerException());
+      await findDana(tester, FriendRelation.none);
+      await tester.tap(find.text('Send request'));
+      await tester.pumpAndSettle();
+
+      await search(tester, 'dana');
+      await search(tester, 'dana_k');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Something went wrong.'), findsNothing);
+      expect(find.text('Send request'), findsOneWidget);
+    });
+
+    testWidgets('a send that fails to connect while online says so', (
+      tester,
+    ) async {
+      fail(FriendAction.send, const NetworkException());
+      await findDana(tester, FriendRelation.none);
+
+      await tester.tap(find.text('Send request'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No connection'), findsOneWidget);
+      perform(FriendAction.send, FriendRelation.outgoing);
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cancel request'), findsOneWidget);
+    });
+
+    testWidgets('a send that takes the app offline shows that once', (
+      tester,
+    ) async {
+      when(() => friends.perform(FriendAction.send, user))
+          .thenAnswer((_) async {
+            connectivity.reportFailure(const NetworkException());
+            throw const NetworkException();
+          });
+      await findDana(tester, FriendRelation.none);
+
+      await tester.tap(find.text('Send request'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No connection'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
     testWidgets('a failed cancel shows a notice that retries', (tester) async {
       fail(FriendAction.cancel, const ServerException());
       await findDana(tester, FriendRelation.outgoing);
@@ -299,6 +346,7 @@ void main() {
 
     testWidgets('a gone request says so and reloads the user', (tester) async {
       perform(FriendAction.accept, null);
+      when(friends.refresh).thenAnswer((_) async {});
       await findDana(tester, FriendRelation.incoming);
       answer(dana(FriendRelation.none));
 

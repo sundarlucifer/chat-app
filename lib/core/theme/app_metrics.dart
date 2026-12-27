@@ -78,3 +78,11 @@ abstract final class AppRadii {
     bottomRight: Radius.circular(28),
   );
 }
+
+/// Shared shadows from `design/tokens.md`.
+abstract final class AppShadows {
+  /// Under a notice that floats over the screen.
+  static const List<BoxShadow> toast = [
+    BoxShadow(color: Color(0xaa000000), offset: Offset(0, 12), blurRadius: 32),
+  ];
+}

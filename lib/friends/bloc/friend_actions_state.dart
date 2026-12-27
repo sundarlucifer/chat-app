@@ -33,7 +33,13 @@ final class FriendActionDone extends FriendActionOutcome {
 
 /// The request had already been cancelled or answered.
 final class FriendRequestGone extends FriendActionOutcome {
-  const new(super.user);
+  const new(super.user, {required this.upToDate});
+
+  /// Whether the lists were fetched again afterwards.
+  final bool upToDate;
+
+  @override
+  List<Object?> get props => [user, upToDate];
 }
 
 final class FriendActionFailed extends FriendActionOutcome {

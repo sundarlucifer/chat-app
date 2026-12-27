@@ -47,7 +47,15 @@ void _show(ScaffoldMessengerState messenger, Widget notice, Duration duration) {
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: notice,
+        content: DecoratedBox(
+          decoration: const BoxDecoration(
+            borderRadius: AppRadii.system,
+            boxShadow: AppShadows.toast,
+          ),
+          child: notice,
+        ),
+        // Lets the shadow spread past the snack bar.
+        clipBehavior: Clip.none,
         duration: duration,
         behavior: SnackBarBehavior.floating,
         backgroundColor: Colors.transparent,

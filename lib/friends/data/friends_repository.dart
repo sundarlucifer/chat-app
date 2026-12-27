@@ -85,7 +85,7 @@ class FriendsRepository {
 
   /// Sends, cancels, accepts or declines a friend request, and caches the
   /// outcome. Returns how [user] now relates to the signed-in account, or null
-  /// if the request was no longer there.
+  /// if the request was no longer there. The lists then need a [refresh].
   Future<FriendRelation?> perform(FriendAction action, FriendUser user) async {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) throw const ServerException();
@@ -110,16 +110,6 @@ class FriendsRepository {
       if (_client.auth.currentUser?.id != userId) return;
       await _cacheRelation(userId, user, relation);
     });
-    if (relation == null) {
-      // The server has moved on: find out where to.
-      try {
-        await refresh();
-      } on NetworkException {
-        // The request is already dropped from the cache.
-      } on ServerException {
-        // Likewise.
-      }
-    }
     return relation;
   }
 
