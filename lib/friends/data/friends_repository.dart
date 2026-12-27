@@ -1,10 +1,8 @@
-import 'dart:async';
-
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
+import 'package:chat_app/core/data/supabase_request.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
 import 'package:chat_app/friends/data/found_user.dart';
-import 'package:http/http.dart' show ClientException;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Friends and friend requests on Supabase.
@@ -40,15 +38,5 @@ class FriendsRepository {
   }
 
   Future<T> _run<T>(Future<T> Function() request) =>
-      _connectivity.track(() async {
-        try {
-          return await request().timeout(requestTimeout);
-        } on ClientException {
-          throw const NetworkException();
-        } on TimeoutException {
-          throw const NetworkException();
-        } on PostgrestException {
-          throw const ServerException();
-        }
-      });
+      runSupabaseRequest(_connectivity, request, timeout: requestTimeout);
 }

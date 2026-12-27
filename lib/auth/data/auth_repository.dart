@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:chat_app/auth/data/invalid_email_exception.dart';
 import 'package:chat_app/auth/data/profile.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
+import 'package:chat_app/core/data/supabase_request.dart';
 import 'package:chat_app/core/db/app_database.dart';
 import 'package:chat_app/core/db/wipe.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
-import 'package:http/http.dart' show ClientException;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Accounts and sessions on Supabase.
@@ -332,21 +332,5 @@ class AuthRepository {
   }
 
   Future<T> _run<T>(Future<T> Function() request) =>
-      _connectivity.track(() async {
-        try {
-          return await request().timeout(requestTimeout);
-        } on ClientException {
-          throw const NetworkException();
-        } on TimeoutException {
-          throw const NetworkException();
-        } on AuthRetryableFetchException catch (error) {
-          // No status code means the server was never reached.
-          if (error.statusCode == null) throw const NetworkException();
-          throw const ServerException();
-        } on AuthException {
-          throw const ServerException();
-        } on PostgrestException {
-          throw const ServerException();
-        }
-      });
+      runSupabaseRequest(_connectivity, request, timeout: requestTimeout);
 }

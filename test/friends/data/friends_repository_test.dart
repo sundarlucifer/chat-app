@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
+import 'package:chat_app/core/connectivity/connectivity_status.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
 import 'package:chat_app/friends/data/found_user.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart';
 import 'package:http/testing.dart';
@@ -14,6 +17,8 @@ void main() {
   late Request sent;
   late Future<Response> Function(Request) respond;
   late FriendsRepository friends;
+  late SupabaseClient client;
+  late ConnectivityRepository connectivity;
 
   Response rows(Request request, String relation, {bool found = true}) =>
       Response(
@@ -31,7 +36,7 @@ void main() {
       );
 
   setUp(() {
-    final client = SupabaseClient(
+    client = SupabaseClient(
       'http://localhost:54321',
       'key',
       authOptions: const AuthClientOptions(autoRefreshToken: false),
@@ -41,9 +46,7 @@ void main() {
       }),
     );
     addTearDown(client.dispose);
-    final connectivity = ConnectivityRepository(
-      hasNetwork: const Stream.empty(),
-    );
+    connectivity = ConnectivityRepository(hasNetwork: const Stream.empty());
     addTearDown(connectivity.dispose);
     friends = FriendsRepository(client, connectivity);
   });
@@ -106,5 +109,60 @@ void main() {
       friends.search('dana_k'),
       throwsA(isA<ServerException>()),
     );
+  });
+
+  group('with an expired access token', () {
+    String segment(Map<String, Object> json) =>
+        base64Url.encode(utf8.encode(jsonEncode(json)));
+
+    setUp(
+      () => client.auth.setInitialSession(
+        jsonEncode({
+          'access_token':
+              '${segment({'alg': 'HS256'})}.${segment({'exp': 0})}.c2ln',
+          'token_type': 'bearer',
+          'refresh_token': 'refresh',
+          'user': {
+            'id': 'user-1',
+            'aud': 'authenticated',
+            'app_metadata': <String, Object>{},
+            'user_metadata': <String, Object>{},
+            'created_at': '2026-01-01T00:00:00Z',
+          },
+        }),
+      ),
+    );
+
+    test('a refresh that cannot reach the server is a network error', () {
+      respond = (request) async => throw ClientException('down', request.url);
+
+      fakeAsync((async) {
+        Object? error;
+        unawaited(
+          friends
+              .search('dana_k')
+              .then<void>((_) {}, onError: (Object e) => error = e),
+        );
+
+        async.elapse(FriendsRepository.requestTimeout);
+
+        expect(error, isA<NetworkException>());
+        expect(connectivity.status, ConnectivityStatus.offline);
+      });
+    });
+
+    test('a refused refresh is a server error', () async {
+      respond = (request) async => Response(
+        jsonEncode({'error_code': 'refresh_token_not_found', 'msg': 'no'}),
+        400,
+        request: request,
+        headers: {'content-type': 'application/json'},
+      );
+
+      await expectLater(
+        friends.search('dana_k'),
+        throwsA(isA<ServerException>()),
+      );
+    });
   });
 }

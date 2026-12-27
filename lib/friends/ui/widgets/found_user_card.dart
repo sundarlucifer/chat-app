@@ -80,7 +80,7 @@ class FoundUserCard extends StatelessWidget {
               Text(
                 note,
                 textAlign: TextAlign.center,
-                style: muted.copyWith(fontWeight: FontWeight.w700),
+                style: muted.copyWith(fontWeight: FontWeight.w600),
               ),
             ],
             if (actions != null) ...[
