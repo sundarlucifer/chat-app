@@ -2,16 +2,20 @@ import 'dart:async';
 
 import 'package:chat_app/core/router/app_routes.dart';
 import 'package:chat_app/core/theme/app_metrics.dart';
+import 'package:chat_app/core/widgets/connection_banner.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The signed-in app: the Chats tab, still empty, and the Friends tab.
 class HomeScreen extends StatefulWidget {
-  const new({required this.friendsTab, super.key});
+  const new({required this.friendsTab, required this.friendsIcon, super.key});
 
   /// The body of the Friends tab, passed in because it belongs to the friends
   /// feature. It is built again each time the tab is opened.
   final Widget friendsTab;
+
+  /// The icon of the Friends tab, from the friends feature for its badge.
+  final Widget friendsIcon;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -46,19 +50,23 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: _tab == _chats ? const SizedBox.expand() : widget.friendsTab,
+      body: Column(
+        children: [
+          const ConnectionBanner(),
+          Expanded(
+            child: _tab == _chats ? const SizedBox.expand() : widget.friendsTab,
+          ),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (tab) => setState(() => _tab = tab),
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.chat_bubble_outline),
             label: 'Chats',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.group_outlined),
-            label: 'Friends',
-          ),
+          NavigationDestination(icon: widget.friendsIcon, label: 'Friends'),
         ],
       ),
     );

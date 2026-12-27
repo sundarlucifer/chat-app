@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/data/supabase_request.dart';
 import 'package:chat_app/core/db/app_database.dart';
@@ -18,6 +20,10 @@ class FriendsRepository {
   /// How long a request may go unanswered before it counts as offline.
   static const requestTimeout = Duration(seconds: 30);
 
+  /// How long after the server refuses or closes the remote changes channel
+  /// before it is joined again.
+  static const rejoinDelay = Duration(seconds: 10);
+
   final SupabaseClient _client;
   final ConnectivityRepository _connectivity;
   final AppDatabase _database;
@@ -26,6 +32,12 @@ class FriendsRepository {
 
   /// Counts the actions cached, so that a fetch overtaken by one is redone.
   int _actions = 0;
+
+  /// The running [refresh] of each account.
+  final _refreshes = <String, Future<void>>{};
+
+  /// Accounts whose running fetch must be repeated.
+  final _outdated = <String>{};
 
   /// The cached lists of the signed-in account, and every later change to
   /// them. Null until [refresh] has succeeded once, and when signed out.
@@ -46,41 +58,141 @@ class FriendsRepository {
   }
 
   /// Fetches the friends and requests into the cache.
-  Future<void> refresh() async {
+  ///
+  /// A call during a fetch waits for it, and has it fetch once more so that
+  /// the cache reflects anything that changed before the call.
+  Future<void> refresh() {
     final userId = _client.auth.currentUser?.id;
-    if (userId == null) throw const ServerException();
+    if (userId == null) return Future.error(const ServerException());
+    final running = _refreshes[userId];
+    if (running != null) {
+      _outdated.add(userId);
+      return running;
+    }
+    return _refreshes[userId] = _fetchUntilCurrent(userId);
+  }
+
+  Future<void> _fetchUntilCurrent(String userId) async {
+    try {
+      do {
+        _outdated.remove(userId);
+        await _fetch(userId);
+      } while (_outdated.contains(userId));
+    } finally {
+      // The removed future is this one.
+      unawaited(_refreshes.remove(userId));
+    }
+  }
+
+  Future<void> _fetch(String userId) async {
     late List<Map<String, dynamic>> requests;
     late List<Map<String, dynamic>> friendships;
-    int actions;
-    do {
-      actions = _actions;
-      await _run(() async {
-        // Requests first: one accepted in between then shows up twice until
-        // the next fetch, rather than not at all. No retries, so that with
-        // no network the failure shows at once.
-        requests = await _client
-            .from('friend_requests')
-            .select(
-              'sender_id, recipient_id, created_at, '
-              'sender:profiles!friend_requests_sender_id_fkey($_profile), '
-              'recipient:profiles!friend_requests_recipient_id_fkey($_profile)',
-            )
-            .retry(enabled: false);
-        friendships = await _client
-            .from('friendships')
-            .select(
-              'lower_user_id, higher_user_id, '
-              'lower:profiles!friendships_lower_user_id_fkey($_profile), '
-              'higher:profiles!friendships_higher_user_id_fkey($_profile)',
-            )
-            .retry(enabled: false);
-      });
-    } while (actions != _actions);
+    final actions = _actions;
+    await _run(() async {
+      // Requests first: one accepted in between then shows up twice until
+      // the next fetch, rather than not at all. No retries, so that with
+      // no network the failure shows at once.
+      requests = await _client
+          .from('friend_requests')
+          .select(
+            'sender_id, recipient_id, created_at, '
+            'sender:profiles!friend_requests_sender_id_fkey($_profile), '
+            'recipient:profiles!friend_requests_recipient_id_fkey($_profile)',
+          )
+          .retry(enabled: false);
+      friendships = await _client
+          .from('friendships')
+          .select(
+            'lower_user_id, higher_user_id, '
+            'lower:profiles!friendships_lower_user_id_fkey($_profile), '
+            'higher:profiles!friendships_higher_user_id_fkey($_profile)',
+          )
+          .retry(enabled: false);
+    });
+    if (actions != _actions) {
+      _outdated.add(userId);
+      return;
+    }
     await _database.transaction(() async {
       // A response that arrives after logout must not refill a wiped cache.
       if (_client.auth.currentUser?.id != userId) return;
       await _cache(userId, requests, friendships);
     });
+  }
+
+  /// An event when the server reports that the signed-in account's friends or
+  /// requests changed, and each time the channel for those reports is joined,
+  /// since changes may have been missed before it.
+  ///
+  /// A lost connection counts as offline; the client remakes it. A channel the
+  /// server refuses or closes is replaced after [rejoinDelay], and does not
+  /// count as offline.
+  ///
+  /// Connected while listened to.
+  Stream<void> watchRemoteChanges() {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return const Stream.empty();
+    // The current channel; what an earlier one reports is ignored.
+    RealtimeChannel? channel;
+    Timer? rejoin;
+    late final StreamController<void> events;
+
+    void join() {
+      final joining = _client.channel(
+        'friends:$userId',
+        opts: const RealtimeChannelConfig(private: true),
+      );
+      channel = joining;
+
+      void rejoinLater() {
+        rejoin ??= Timer(rejoinDelay, () async {
+          rejoin = null;
+          channel = null;
+          // Leave first: the next channel has the same topic.
+          await _client.removeChannel(joining);
+          if (!events.isClosed) join();
+        });
+      }
+
+      joining
+          .onBroadcast(
+            event: 'friends_changed',
+            callback: (_) {
+              if (!events.isClosed) events.add(null);
+            },
+          )
+          .subscribe((status, _) {
+            if (events.isClosed || !identical(channel, joining)) return;
+            switch (status) {
+              case RealtimeSubscribeStatus.subscribed:
+                rejoin?.cancel();
+                rejoin = null;
+                events.add(null);
+              case RealtimeSubscribeStatus.channelError:
+                if (_client.realtime.isConnected) {
+                  rejoinLater();
+                } else {
+                  _connectivity.reportFailure(const NetworkException());
+                }
+              case RealtimeSubscribeStatus.timedOut:
+                _connectivity.reportFailure(const NetworkException());
+              case RealtimeSubscribeStatus.closed:
+                rejoinLater();
+            }
+          });
+    }
+
+    events = StreamController<void>(
+      onListen: join,
+      onCancel: () async {
+        rejoin?.cancel();
+        final current = channel;
+        channel = null;
+        unawaited(events.close());
+        if (current != null) await _client.removeChannel(current);
+      },
+    );
+    return events.stream;
   }
 
   /// Sends, cancels, accepts or declines a friend request, and caches the

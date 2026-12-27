@@ -74,6 +74,16 @@ abstract final class AppTheme {
         iconTheme: const IconThemeData(color: _text),
         actionsIconTheme: const IconThemeData(color: _muted),
       ),
+      badgeTheme: BadgeThemeData(
+        backgroundColor: _peer,
+        textColor: _background,
+        largeSize: 20,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        textStyle: text.labelSmall?.copyWith(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: _surface,
         elevation: 0,

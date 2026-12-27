@@ -70,7 +70,7 @@ class DestructiveDialog extends StatelessWidget {
   static const double _noticeIconSize = 20;
   static const double _noticeGap = 8;
   static const double _noticeFontSize = 13;
-  static const double _noticeLineHeight = 18;
+  static const double _noticeLineHeight = 20;
 
   @override
   Widget build(BuildContext context) {

@@ -13,11 +13,16 @@ import 'package:chat_app/core/errors/app_error_kind.dart';
 class ConnectivityRepository {
   new({required Stream<bool> hasNetwork}) {
     _osSubscription = hasNetwork.listen((hasNetwork) {
-      if (!hasNetwork) _set(ConnectivityStatus.offline);
+      if (!hasNetwork) {
+        _set(ConnectivityStatus.offline);
+      } else if (_status == ConnectivityStatus.offline) {
+        _networkRestored.add(null);
+      }
     });
   }
 
   final _changes = StreamController<ConnectivityStatus>.broadcast();
+  final _networkRestored = StreamController<void>.broadcast();
   late final StreamSubscription<bool> _osSubscription;
   ConnectivityStatus _status = ConnectivityStatus.online;
   int _successCount = 0;
@@ -26,6 +31,10 @@ class ConnectivityRepository {
 
   /// Each new [status].
   Stream<ConnectivityStatus> get changes => _changes.stream;
+
+  /// The OS reports a network again while offline. Status stays offline until
+  /// a request succeeds, so this is the moment to try one.
+  Stream<void> get networkRestored => _networkRestored.stream;
 
   /// Runs [request] and records how it went. Errors are rethrown.
   ///
@@ -61,6 +70,7 @@ class ConnectivityRepository {
   Future<void> dispose() async {
     await _osSubscription.cancel();
     await _changes.close();
+    await _networkRestored.close();
   }
 
   void _set(ConnectivityStatus status) {

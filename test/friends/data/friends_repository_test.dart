@@ -17,6 +17,8 @@ import 'package:http/http.dart';
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../helpers/fake_realtime_server.dart';
+
 void main() {
   late Request sent;
   late List<Request> log;
@@ -245,6 +247,34 @@ void main() {
 
     setUp(signIn);
 
+    test(
+      'a refresh asked for during a fetch joins it and fetches again',
+      () async {
+        final gate = Completer<void>();
+        serve(before: () => gate.future);
+
+        final first = friends.refresh();
+        final second = friends.refresh();
+        final third = friends.refresh();
+        gate.complete();
+        await Future.wait([first, second, third]);
+
+        expect(log, hasLength(4));
+        await friends.refresh();
+        expect(log, hasLength(6));
+      },
+    );
+
+    test('a failed fetch does not block the next one', () async {
+      respond = (_) async => throw ClientException('down');
+      await expectLater(friends.refresh(), throwsA(isA<NetworkException>()));
+      serve();
+
+      await friends.refresh();
+
+      expect(await friends.watchLists().first, const FriendLists());
+    });
+
     test('are null until first fetched', () async {
       expect(await friends.watchLists().first, isNull);
     });
@@ -361,6 +391,10 @@ void main() {
       await expectLater(friends.refresh(), throwsA(isA<ServerException>()));
       expect(await friends.watchLists().first, isNull);
     });
+  });
+
+  test('has no remote changes to watch when signed out', () async {
+    expect(await friends.watchRemoteChanges().isEmpty, isTrue);
   });
 
   group('friend actions', () {
@@ -610,5 +644,137 @@ void main() {
         isEmpty,
       );
     });
+  });
+
+  group('the remote changes channel', () {
+    String segment(Map<String, Object> json) =>
+        base64Url.encode(utf8.encode(jsonEncode(json)));
+
+    /// Listens to a signed-in repository's remote changes on [server].
+    void watch(
+      FakeRealtimeServer server,
+      void Function(
+        FakeAsync async,
+        List<void> events,
+        StreamSubscription<void> subscription,
+      )
+      body,
+    ) {
+      fakeAsync((async) {
+        final client = SupabaseClient(
+          'http://localhost:54321',
+          'key',
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+          realtimeClientOptions: RealtimeClientOptions(
+            transport: server.connect,
+          ),
+        );
+        unawaited(
+          client.auth.setInitialSession(
+            jsonEncode({
+              'access_token':
+                  '${segment({'alg': 'HS256'})}.'
+                  '${segment({'exp': 4000000000})}.c2ln',
+              'token_type': 'bearer',
+              'refresh_token': 'refresh',
+              'user': {
+                'id': 'user-1',
+                'aud': 'authenticated',
+                'app_metadata': <String, Object>{},
+                'user_metadata': <String, Object>{},
+                'created_at': '2026-01-01T00:00:00Z',
+              },
+            }),
+          ),
+        );
+        async.flushMicrotasks();
+        final events = <void>[];
+        final subscription = FriendsRepository(
+          client,
+          connectivity,
+          database,
+        ).watchRemoteChanges().listen(events.add);
+        async.flushMicrotasks();
+
+        body(async, events, subscription);
+
+        unawaited(subscription.cancel());
+        unawaited(client.dispose());
+        async.flushMicrotasks();
+      });
+    }
+
+    test('reports the connection and each change', () {
+      final server = FakeRealtimeServer();
+
+      watch(server, (async, events, _) {
+        expect(events, hasLength(1));
+
+        server.broadcast('friends_changed');
+        async.flushMicrotasks();
+
+        expect(events, hasLength(2));
+      });
+    });
+
+    test('is joined again after a refusal, without going offline', () {
+      final server = FakeRealtimeServer(refusals: 2);
+
+      watch(server, (async, events, _) {
+        expect(server.joins, 1);
+        expect(events, isEmpty);
+        expect(connectivity.status, ConnectivityStatus.online);
+
+        async.elapse(FriendsRepository.rejoinDelay);
+        expect(server.joins, 2);
+
+        async.elapse(FriendsRepository.rejoinDelay);
+        expect(server.joins, 3);
+        expect(events, hasLength(1));
+        expect(connectivity.status, ConnectivityStatus.online);
+      });
+    });
+
+    test('is joined again after the server closes it', () {
+      final server = FakeRealtimeServer();
+
+      watch(server, (async, events, _) {
+        server.closeChannel();
+        async.elapse(FriendsRepository.rejoinDelay);
+
+        expect(server.joins, 2);
+        expect(events, hasLength(2));
+        expect(connectivity.status, ConnectivityStatus.online);
+
+        server.broadcast('friends_changed');
+        async.flushMicrotasks();
+
+        expect(events, hasLength(3));
+      });
+    });
+
+    test('counts a lost connection as offline', () {
+      final server = FakeRealtimeServer();
+
+      watch(server, (async, events, _) {
+        server.drop();
+        async.flushMicrotasks();
+
+        expect(connectivity.status, ConnectivityStatus.offline);
+      });
+    });
+
+    for (final refusals in [0, 1]) {
+      test('is not joined again once cancelled, $refusals refusals', () {
+        final server = FakeRealtimeServer(refusals: refusals);
+
+        watch(server, (async, events, subscription) {
+          unawaited(subscription.cancel());
+          async.elapse(const Duration(minutes: 1));
+
+          expect(server.joins, 1);
+        });
+      });
+    }
   });
 }
