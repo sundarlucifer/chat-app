@@ -113,6 +113,30 @@ class FriendsRepository {
     return relation;
   }
 
+  /// Ends the friendship with [user] and drops them from the cache. Succeeds if
+  /// there was none left to end.
+  Future<void> unfriend(FriendUser user) async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) throw const ServerException();
+    final result = await _run(
+      () => _client.rpc<String>('unfriend', params: {'p_user_id': user.id}),
+    );
+    if (result != 'unfriended' && result != 'not_friends') {
+      throw const ServerException();
+    }
+    _actions++;
+    await _database.transaction(() async {
+      if (_client.auth.currentUser?.id != userId) return;
+      await _uncacheFriend(userId, user);
+    });
+  }
+
+  Future<void> _uncacheFriend(String ownerId, FriendUser user) =>
+      (_database.delete(_database.cachedFriends)..where(
+            (row) => row.ownerId.equals(ownerId) & row.userId.equals(user.id),
+          ))
+          .go();
+
   Future<void> _cacheRelation(
     String ownerId,
     FriendUser user,
@@ -124,10 +148,7 @@ class FriendsRepository {
         .go();
     // A gone request says nothing about the friendship.
     if (relation == null) return;
-    await (_database.delete(_database.cachedFriends)..where(
-          (row) => row.ownerId.equals(ownerId) & row.userId.equals(user.id),
-        ))
-        .go();
+    await _uncacheFriend(ownerId, user);
     if (relation == FriendRelation.outgoing) {
       await _database
           .into(_database.cachedFriendRequests)

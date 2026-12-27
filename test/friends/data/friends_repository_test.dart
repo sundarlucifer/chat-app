@@ -504,6 +504,45 @@ void main() {
       expect(await lists(), const FriendLists());
     });
 
+    for (final answer in ['unfriended', 'not_friends']) {
+      test('unfriend answering "$answer" drops the friend', () async {
+        result = 'friends';
+        await friends.perform(FriendAction.send, sam);
+        log.clear();
+        result = answer;
+
+        await friends.unfriend(sam);
+
+        expect(log.single.url.path, endsWith('/rpc/unfriend'));
+        expect(jsonDecode(log.single.body), {'p_user_id': sam.id});
+        expect(await lists(), const FriendLists());
+      });
+    }
+
+    for (final (name, fail, error) in [
+      (
+        'offline',
+        (BaseRequest request) async =>
+            throw ClientException('down', request.url),
+        isA<NetworkException>(),
+      ),
+      (
+        'on an unexpected answer',
+        (BaseRequest request) async => json('nope', request),
+        isA<ServerException>(),
+      ),
+    ]) {
+      test('unfriend keeps the friend $name', () async {
+        result = 'friends';
+        await friends.perform(FriendAction.send, sam);
+        respond = fail;
+
+        await expectLater(friends.unfriend(sam), throwsA(error));
+
+        expect((await lists())!.friends, [sam]);
+      });
+    }
+
     test('a fetch overtaken by an action is made again', () async {
       final answer = respond;
       final release = Completer<void>();
