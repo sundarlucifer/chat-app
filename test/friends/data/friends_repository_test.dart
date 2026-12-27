@@ -7,6 +7,7 @@ import 'package:chat_app/core/db/app_database.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
 import 'package:chat_app/friends/data/found_user.dart';
+import 'package:chat_app/friends/data/friend_action.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
 import 'package:drift/native.dart';
@@ -18,6 +19,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   late Request sent;
+  late List<Request> log;
   late Future<Response> Function(Request) respond;
   late FriendsRepository friends;
   late SupabaseClient client;
@@ -40,12 +42,14 @@ void main() {
       );
 
   setUp(() {
+    log = [];
     client = SupabaseClient(
       'http://localhost:54321',
       'key',
       authOptions: const AuthClientOptions(autoRefreshToken: false),
       httpClient: MockClient((request) {
         sent = request;
+        log.add(request);
         return respond(request);
       }),
     );
@@ -356,6 +360,216 @@ void main() {
 
       await expectLater(friends.refresh(), throwsA(isA<ServerException>()));
       expect(await friends.watchLists().first, isNull);
+    });
+  });
+
+  group('friend actions', () {
+    const me = 'user-1';
+    const sam = FriendUser(id: 'sam', username: 'sam_o', displayName: 'Sam');
+
+    /// What the action function answers. The lists fetch as [requests].
+    var result = 'sent';
+    var requests = <Object>[];
+
+    Future<void> signIn([String userId = me]) => client.auth.setInitialSession(
+      jsonEncode({
+        'access_token': 'access',
+        'token_type': 'bearer',
+        'refresh_token': 'refresh',
+        'user': {
+          'id': userId,
+          'aud': 'authenticated',
+          'app_metadata': <String, Object>{},
+          'user_metadata': <String, Object>{},
+          'created_at': '2026-01-01T00:00:00Z',
+        },
+      }),
+    );
+
+    Response json(Object body, BaseRequest request) => Response(
+      jsonEncode(body),
+      200,
+      request: request,
+      headers: {'content-type': 'application/json'},
+    );
+
+    setUp(() async {
+      result = 'sent';
+      requests = [];
+      respond = (request) async => json(
+        request.url.path.contains('/rpc/')
+            ? result
+            : request.url.path.endsWith('/friend_requests')
+            ? requests
+            : <Object>[],
+        request,
+      );
+      await signIn();
+      // Lists are only read once they have been fetched.
+      await friends.refresh();
+      log.clear();
+    });
+
+    Future<FriendLists?> lists() => friends.watchLists().first;
+
+    Map<String, Object> incoming() => {
+      'sender_id': sam.id,
+      'recipient_id': me,
+      'created_at': '2026-01-01T10:00:00+00:00',
+      'sender': {
+        'id': sam.id,
+        'username': sam.username,
+        'display_name': sam.displayName,
+      },
+      'recipient': {'id': me, 'username': 'me', 'display_name': 'Me'},
+    };
+
+    Future<void> receiveRequest() async {
+      requests = [incoming()];
+      await friends.refresh();
+      requests = [];
+      log.clear();
+    }
+
+    for (final (action, function, parameter) in [
+      (FriendAction.send, 'send_friend_request', 'p_recipient_id'),
+      (FriendAction.cancel, 'cancel_friend_request', 'p_recipient_id'),
+      (FriendAction.accept, 'accept_friend_request', 'p_sender_id'),
+      (FriendAction.decline, 'decline_friend_request', 'p_sender_id'),
+    ]) {
+      test('${action.name} calls $function with the other user', () async {
+        result = 'request_gone';
+
+        await friends.perform(action, sam);
+
+        final call = log.first;
+        expect(call.url.path, endsWith('/rpc/$function'));
+        expect(jsonDecode(call.body), {parameter: sam.id});
+      });
+    }
+
+    for (final answer in ['sent', 'already_sent']) {
+      test('"$answer" caches an outgoing request', () async {
+        result = answer;
+
+        final relation = await friends.perform(FriendAction.send, sam);
+
+        expect(relation, FriendRelation.outgoing);
+        expect((await lists())!.outgoing, [sam]);
+      });
+    }
+
+    for (final answer in ['friends', 'already_friends', 'accepted']) {
+      test('"$answer" caches a friend and drops the request', () async {
+        await receiveRequest();
+        result = answer;
+
+        final relation = await friends.perform(FriendAction.accept, sam);
+
+        expect(relation, FriendRelation.friends);
+        expect(await lists(), const FriendLists(friends: [sam]));
+      });
+    }
+
+    test('"declined" drops the request', () async {
+      await receiveRequest();
+      result = 'declined';
+
+      final relation = await friends.perform(FriendAction.decline, sam);
+
+      expect(relation, FriendRelation.none);
+      expect(await lists(), const FriendLists());
+    });
+
+    test('"cancelled" drops the request', () async {
+      await friends.perform(FriendAction.send, sam);
+      result = 'cancelled';
+
+      final relation = await friends.perform(FriendAction.cancel, sam);
+
+      expect(relation, FriendRelation.none);
+      expect(await lists(), const FriendLists());
+    });
+
+    test('a gone request is dropped', () async {
+      await receiveRequest();
+      result = 'request_gone';
+
+      final relation = await friends.perform(FriendAction.accept, sam);
+
+      expect(relation, isNull);
+      expect(log.map((r) => r.url.pathSegments.last), [
+        'accept_friend_request',
+      ]);
+      expect(await lists(), const FriendLists());
+    });
+
+    test('a fetch overtaken by an action is made again', () async {
+      final answer = respond;
+      final release = Completer<void>();
+      var held = false;
+      respond = (request) async {
+        if (!held && request.url.path.endsWith('/friendships')) {
+          held = true;
+          await release.future;
+        }
+        return await answer(request);
+      };
+      final refresh = friends.refresh();
+      await pumpEventQueue();
+
+      await friends.perform(FriendAction.send, sam);
+      // The server now has the request.
+      requests = [
+        {
+          'sender_id': me,
+          'recipient_id': sam.id,
+          'created_at': '2026-01-01T10:00:00+00:00',
+          'sender': incoming()['recipient'],
+          'recipient': incoming()['sender'],
+        },
+      ];
+      release.complete();
+      await refresh;
+
+      expect((await lists())!.outgoing, [sam]);
+    });
+
+    for (final answer in ['self', 'not_found']) {
+      test('"$answer" is a server error', () async {
+        result = answer;
+
+        await expectLater(
+          friends.perform(FriendAction.send, sam),
+          throwsA(isA<ServerException>()),
+        );
+      });
+    }
+
+    test('offline, fails and caches nothing', () async {
+      respond = (request) async => throw ClientException('down', request.url);
+
+      await expectLater(
+        friends.perform(FriendAction.send, sam),
+        throwsA(isA<NetworkException>()),
+      );
+
+      expect(connectivity.status, ConnectivityStatus.offline);
+      expect(await lists(), const FriendLists());
+    });
+
+    test('caches nothing when the account changed mid-action', () async {
+      respond = (request) async {
+        await signIn('user-2');
+        return json('sent', request);
+      };
+
+      await friends.perform(FriendAction.send, sam);
+
+      expect(
+        await database.select(database.cachedFriendRequests).get(),
+        isEmpty,
+      );
     });
   });
 }

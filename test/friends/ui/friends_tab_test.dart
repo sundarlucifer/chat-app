@@ -1,11 +1,20 @@
 import 'dart:async';
 
+import 'package:chat_app/chat/ui/home_screen.dart';
+import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
+import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
+import 'package:chat_app/core/errors/server_exception.dart';
 import 'package:chat_app/core/router/app_routes.dart';
 import 'package:chat_app/core/theme/app_theme.dart';
+import 'package:chat_app/core/widgets/app_button.dart';
 import 'package:chat_app/core/widgets/loading_view.dart';
+import 'package:chat_app/core/widgets/text_link.dart';
+import 'package:chat_app/friends/data/found_user.dart';
+import 'package:chat_app/friends/data/friend_action.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
+import 'package:chat_app/friends/ui/friend_actions_scope.dart';
 import 'package:chat_app/friends/ui/friends_tab.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,8 +30,12 @@ void main() {
   const lee = FriendUser(id: '3', username: 'lee_w', displayName: 'Lee Wong');
 
   late MockFriendsRepository friends;
+  late ConnectivityRepository connectivity;
+
+  tearDown(() => connectivity.dispose());
 
   setUp(() {
+    connectivity = ConnectivityRepository(hasNetwork: const Stream.empty());
     friends = MockFriendsRepository();
     when(friends.refresh).thenAnswer((_) async {});
   });
@@ -32,14 +45,14 @@ void main() {
     WidgetTester tester,
     Stream<FriendLists?> lists, {
     bool settle = true,
+    Widget screen = const FriendActionsScope(
+      child: Scaffold(body: FriendsTab()),
+    ),
   }) async {
     when(friends.watchLists).thenAnswer((_) => lists);
     final router = GoRouter(
       routes: [
-        GoRoute(
-          path: '/',
-          builder: (_, _) => const Scaffold(body: FriendsTab()),
-        ),
+        GoRoute(path: '/', builder: (_, _) => screen),
         GoRoute(
           path: AppRoutes.addFriend,
           builder: (_, _) => const Text('add friend screen'),
@@ -48,9 +61,18 @@ void main() {
     );
     addTearDown(router.dispose);
     await tester.pumpWidget(
-      RepositoryProvider<FriendsRepository>.value(
-        value: friends,
-        child: MaterialApp.router(theme: AppTheme.dark(), routerConfig: router),
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider.value(value: connectivity),
+          RepositoryProvider<FriendsRepository>.value(value: friends),
+        ],
+        child: BlocProvider(
+          create: (_) => ConnectivityCubit(connectivity),
+          child: MaterialApp.router(
+            theme: AppTheme.dark(),
+            routerConfig: router,
+          ),
+        ),
       ),
     );
     if (settle) await tester.pump();
@@ -170,5 +192,203 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
+  });
+
+  group('actions', () {
+    const lists = FriendLists(incoming: [sam], outgoing: [lee]);
+
+    void perform(FriendAction action, FriendUser user, [FriendRelation? to]) =>
+        when(() => friends.perform(action, user)).thenAnswer((_) async => to);
+
+    AppButton button(WidgetTester tester, String label) =>
+        tester.widget<AppButton>(find.widgetWithText(AppButton, label));
+
+    for (final (label, action, user) in [
+      ('Accept', FriendAction.accept, sam),
+      ('Decline', FriendAction.decline, sam),
+      ('Cancel', FriendAction.cancel, lee),
+    ]) {
+      testWidgets('"$label" ${action.name}s the request', (tester) async {
+        perform(action, user, FriendRelation.none);
+        await pumpTab(tester, Stream.value(lists));
+
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+
+        verify(() => friends.perform(action, user)).called(1);
+      });
+    }
+
+    testWidgets("a row in progress can't be tapped again", (tester) async {
+      final gate = Completer<FriendRelation?>();
+      when(() => friends.perform(FriendAction.accept, sam))
+          .thenAnswer((_) => gate.future);
+      await pumpTab(tester, Stream.value(lists));
+
+      await tester.tap(find.text('Accept'));
+      await tester.pump();
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(button(tester, 'Decline').onPressed, isNull);
+      expect(
+        tester
+            .widget<TextLink>(find.widgetWithText(TextLink, 'Cancel'))
+            .onPressed,
+        isNotNull,
+      );
+      await tester.tap(find.byType(CircularProgressIndicator));
+      verify(() => friends.perform(FriendAction.accept, sam)).called(1);
+      gate.complete(FriendRelation.friends);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a cancel in progress shows a spinner', (tester) async {
+      final gate = Completer<FriendRelation?>();
+      when(() => friends.perform(FriendAction.cancel, lee))
+          .thenAnswer((_) => gate.future);
+      await pumpTab(tester, Stream.value(lists));
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Cancel'), findsNothing);
+      gate.complete(FriendRelation.none);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a failed action shows a notice that retries', (tester) async {
+      when(() => friends.perform(FriendAction.accept, sam))
+          .thenAnswer((_) async => throw const ServerException());
+      await pumpTab(tester, Stream.value(lists));
+
+      await tester.tap(find.text('Accept'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Something went wrong'), findsOneWidget);
+      perform(FriendAction.accept, sam, FriendRelation.friends);
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      verify(() => friends.perform(FriendAction.accept, sam)).called(2);
+    });
+
+    testWidgets('a gone request says so, then the notice leaves', (
+      tester,
+    ) async {
+      perform(FriendAction.accept, sam);
+      await pumpTab(tester, Stream.value(lists));
+
+      await tester.tap(find.text('Accept'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Request no longer exists'), findsOneWidget);
+      expect(find.text('The list is up to date now.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      expect(find.text('Request no longer exists'), findsNothing);
+    });
+
+    group('across a switch to Chats', () {
+      Future<void> openTab(WidgetTester tester, String label) async {
+        await tester.tap(find.widgetWithText(NavigationDestination, label));
+        // The frame of the switch, then the one with the cached lists.
+        await tester.pump();
+        await tester.pump();
+      }
+
+      Future<void> pumpFriends(WidgetTester tester) async {
+        await pumpTab(
+          tester,
+          // The tab listens again each time it is opened.
+          Stream.multi((controller) => controller.add(lists)),
+          screen: const FriendActionsScope(
+            child: HomeScreen(friendsTab: FriendsTab()),
+          ),
+        );
+        await openTab(tester, 'Friends');
+      }
+
+      testWidgets('a running action stays busy', (tester) async {
+        final gate = Completer<FriendRelation?>();
+        when(() => friends.perform(FriendAction.accept, sam))
+            .thenAnswer((_) => gate.future);
+        await pumpFriends(tester);
+        await tester.tap(find.text('Accept'));
+        await tester.pump();
+
+        await openTab(tester, 'Chats');
+        await openTab(tester, 'Friends');
+
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        await tester.tap(find.byType(CircularProgressIndicator));
+        verify(() => friends.perform(FriendAction.accept, sam)).called(1);
+        gate.complete(FriendRelation.friends);
+        await tester.pumpAndSettle();
+      });
+
+      testWidgets('a failure still shows its notice', (tester) async {
+        final gate = Completer<FriendRelation?>();
+        when(() => friends.perform(FriendAction.accept, sam))
+            .thenAnswer((_) => gate.future);
+        await pumpFriends(tester);
+        await tester.tap(find.text('Accept'));
+        await tester.pump();
+
+        await openTab(tester, 'Chats');
+        gate.completeError(const ServerException());
+        await tester.pumpAndSettle();
+
+        expect(find.text('Something went wrong'), findsOneWidget);
+      });
+
+      testWidgets('"Try again" still retries', (tester) async {
+        when(() => friends.perform(FriendAction.accept, sam))
+            .thenAnswer((_) async => throw const ServerException());
+        await pumpFriends(tester);
+        await tester.tap(find.text('Accept'));
+        await tester.pumpAndSettle();
+
+        await openTab(tester, 'Chats');
+        await tester.tap(find.text('Try again'));
+        await tester.pumpAndSettle();
+
+        verify(() => friends.perform(FriendAction.accept, sam)).called(2);
+      });
+    });
+
+    testWidgets('a gone request with a failed fetch claims nothing', (
+      tester,
+    ) async {
+      perform(FriendAction.accept, sam);
+      await pumpTab(tester, Stream.value(lists));
+      when(friends.refresh)
+          .thenAnswer((_) async => throw const ServerException());
+
+      await tester.tap(find.text('Accept'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Request no longer exists'), findsOneWidget);
+      expect(find.text('The list is up to date now.'), findsNothing);
+    });
+
+    testWidgets('offline, actions are disabled', (tester) async {
+      await pumpTab(tester, Stream.value(lists));
+
+      connectivity.reportFailure(const NetworkException());
+      await tester.pumpAndSettle();
+
+      expect(button(tester, 'Accept').onPressed, isNull);
+      expect(button(tester, 'Decline').onPressed, isNull);
+      expect(
+        tester
+            .widget<TextLink>(find.widgetWithText(TextLink, 'Cancel'))
+            .onPressed,
+        isNull,
+      );
+      expect(find.text('Sam Ortiz'), findsOneWidget);
+      connectivity.reportSuccess();
+      await tester.pumpAndSettle();
+      expect(button(tester, 'Accept').onPressed, isNotNull);
+    });
   });
 }

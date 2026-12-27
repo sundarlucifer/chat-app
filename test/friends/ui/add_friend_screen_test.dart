@@ -1,10 +1,14 @@
 import 'dart:async';
 
+import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
+import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
 import 'package:chat_app/core/theme/app_theme.dart';
 import 'package:chat_app/core/widgets/app_button.dart';
 import 'package:chat_app/friends/data/found_user.dart';
+import 'package:chat_app/friends/data/friend_action.dart';
+import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
 import 'package:chat_app/friends/ui/add_friend_screen.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -16,8 +20,14 @@ import '../../helpers/mock_friends_repository.dart';
 
 void main() {
   late MockFriendsRepository friends;
+  late ConnectivityRepository connectivity;
 
-  setUp(() => friends = MockFriendsRepository());
+  setUp(() {
+    friends = MockFriendsRepository();
+    connectivity = ConnectivityRepository(hasNetwork: const Stream.empty());
+  });
+
+  tearDown(() => connectivity.dispose());
 
   FoundUser dana(FriendRelation relation) => FoundUser(
     id: 'id-1',
@@ -32,7 +42,13 @@ void main() {
   Future<void> pump(WidgetTester tester) => tester.pumpWidget(
     RepositoryProvider<FriendsRepository>.value(
       value: friends,
-      child: MaterialApp(theme: AppTheme.dark(), home: const AddFriendScreen()),
+      child: BlocProvider(
+        create: (_) => ConnectivityCubit(connectivity),
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const AddFriendScreen(),
+        ),
+      ),
     ),
   );
 
@@ -164,5 +180,195 @@ void main() {
     await search(tester, 'dana_k');
 
     expect(tester.takeException(), isNull);
+  });
+
+  group('actions', () {
+    const user = FriendUser(
+      id: 'id-1',
+      username: 'dana_k',
+      displayName: 'Dana Kim',
+    );
+
+    Future<void> findDana(WidgetTester tester, FriendRelation relation) async {
+      answer(dana(relation));
+      await pump(tester);
+      await search(tester, 'dana_k');
+      await tester.pumpAndSettle();
+    }
+
+    void perform(FriendAction action, FriendRelation? relation) =>
+        when(() => friends.perform(action, user))
+            .thenAnswer((_) async => relation);
+
+    void fail(FriendAction action, Exception error) =>
+        when(() => friends.perform(action, user))
+            .thenAnswer((_) async => throw error);
+
+    for (final (relation, label, action, after, shown) in [
+      (
+        FriendRelation.none,
+        'Send request',
+        FriendAction.send,
+        FriendRelation.outgoing,
+        'Cancel request',
+      ),
+      (
+        FriendRelation.none,
+        'Send request',
+        FriendAction.send,
+        FriendRelation.friends,
+        'Already friends',
+      ),
+      (
+        FriendRelation.outgoing,
+        'Cancel request',
+        FriendAction.cancel,
+        FriendRelation.none,
+        'Send request',
+      ),
+      (
+        FriendRelation.incoming,
+        'Accept',
+        FriendAction.accept,
+        FriendRelation.friends,
+        'Already friends',
+      ),
+      (
+        FriendRelation.incoming,
+        'Decline',
+        FriendAction.decline,
+        FriendRelation.none,
+        'Send request',
+      ),
+    ]) {
+      testWidgets('"$label" shows "$shown"', (tester) async {
+        perform(action, after);
+        await findDana(tester, relation);
+
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+
+        expect(find.text(shown), findsOneWidget);
+      });
+    }
+
+    testWidgets("a send in progress can't be tapped again", (tester) async {
+      final gate = Completer<FriendRelation?>();
+      when(() => friends.perform(FriendAction.send, user))
+          .thenAnswer((_) => gate.future);
+      await findDana(tester, FriendRelation.none);
+
+      await tester.tap(find.byType(AppButton));
+      await tester.pump();
+      await tester.tap(find.byType(AppButton));
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      verify(() => friends.perform(FriendAction.send, user)).called(1);
+      gate.complete(FriendRelation.outgoing);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a failed send offers "Try again"', (tester) async {
+      fail(FriendAction.send, const ServerException());
+      await findDana(tester, FriendRelation.none);
+
+      await tester.tap(find.text('Send request'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Something went wrong.'), findsOneWidget);
+      perform(FriendAction.send, FriendRelation.outgoing);
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cancel request'), findsOneWidget);
+      expect(find.text('Something went wrong.'), findsNothing);
+    });
+
+    testWidgets('a new search forgets an old send failure', (tester) async {
+      fail(FriendAction.send, const ServerException());
+      await findDana(tester, FriendRelation.none);
+      await tester.tap(find.text('Send request'));
+      await tester.pumpAndSettle();
+
+      await search(tester, 'dana');
+      await search(tester, 'dana_k');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Something went wrong.'), findsNothing);
+      expect(find.text('Send request'), findsOneWidget);
+    });
+
+    testWidgets('a send that fails to connect while online says so', (
+      tester,
+    ) async {
+      fail(FriendAction.send, const NetworkException());
+      await findDana(tester, FriendRelation.none);
+
+      await tester.tap(find.text('Send request'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No connection'), findsOneWidget);
+      perform(FriendAction.send, FriendRelation.outgoing);
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cancel request'), findsOneWidget);
+    });
+
+    testWidgets('a send that takes the app offline shows that once', (
+      tester,
+    ) async {
+      when(() => friends.perform(FriendAction.send, user))
+          .thenAnswer((_) async {
+            connectivity.reportFailure(const NetworkException());
+            throw const NetworkException();
+          });
+      await findDana(tester, FriendRelation.none);
+
+      await tester.tap(find.text('Send request'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No connection'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('a failed cancel shows a notice that retries', (tester) async {
+      fail(FriendAction.cancel, const ServerException());
+      await findDana(tester, FriendRelation.outgoing);
+
+      await tester.tap(find.text('Cancel request'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Something went wrong'), findsOneWidget);
+      perform(FriendAction.cancel, FriendRelation.none);
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Send request'), findsOneWidget);
+    });
+
+    testWidgets('a gone request says so and reloads the user', (tester) async {
+      perform(FriendAction.accept, null);
+      when(friends.refresh).thenAnswer((_) async {});
+      await findDana(tester, FriendRelation.incoming);
+      answer(dana(FriendRelation.none));
+
+      await tester.tap(find.text('Accept'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Request no longer exists'), findsOneWidget);
+      expect(find.text('Send request'), findsOneWidget);
+    });
+
+    testWidgets('offline replaces the result, and retries the search', (
+      tester,
+    ) async {
+      await findDana(tester, FriendRelation.none);
+
+      connectivity.reportFailure(const NetworkException());
+      await tester.pumpAndSettle();
+
+      expect(find.text('No connection'), findsOneWidget);
+      expect(find.text('Send request'), findsNothing);
+      await tester.tap(find.text('Try again'));
+      verify(() => friends.search('dana_k')).called(2);
+    });
   });
 }

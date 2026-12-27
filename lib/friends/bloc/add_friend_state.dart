@@ -31,12 +31,15 @@ final class AddFriendNotFound extends AddFriendState {
 }
 
 final class AddFriendFound extends AddFriendState {
-  const new(this.user);
+  const new(this.user, {this.sendFailed = false});
 
   final FoundUser user;
 
+  /// The last request to [user] failed, other than for the connection.
+  final bool sendFailed;
+
   @override
-  List<Object?> get props => [user];
+  List<Object?> get props => [user, sendFailed];
 }
 
 final class AddFriendFailed extends AddFriendState {
