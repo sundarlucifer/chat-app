@@ -120,12 +120,16 @@ class AuthRepository {
   /// connection.
   Future<bool> hasProfile() async {
     final userId = _client.auth.currentUser?.id;
-    if (userId != null && await _isCompleted(userId)) return true;
+    if (userId == null) throw const ServerException();
+    if (await _isCompleted(userId)) return true;
     final row = await _run(
-      // Row level security limits this to the caller's own profile.
-      () => _client.from('profiles').select(_profileColumns).maybeSingle(),
+      () => _client
+          .from('profiles')
+          .select(_profileColumns)
+          .eq('id', userId)
+          .maybeSingle(),
     );
-    if (row != null && userId != null) {
+    if (row != null) {
       await _cacheProfile(userId, row);
       await _markCompleted(userId);
     }
