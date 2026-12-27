@@ -4,7 +4,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(36);
+select plan(41);
 
 -- A verified account, finished unless `username` is null.
 create function pg_temp.add_user(user_id uuid, username text default null)
@@ -185,6 +185,30 @@ select is(
 select is(
   pg_temp.relations(), '{"friends a+b"}',
   'and removes both requests'
+);
+
+-- The same from the friend with the lower id.
+select is(
+  public.send_friend_request(pg_temp.uid('b')), 'already_friends',
+  'the lower-id friend cannot send a request either'
+);
+select is(
+  public.unfriend(pg_temp.uid('b')), 'unfriended',
+  'the lower-id friend can unfriend'
+);
+select pg_temp.act_as('b');
+select is(
+  public.send_friend_request(pg_temp.uid('a')), 'sent',
+  'the higher-id user sends'
+);
+select pg_temp.act_as('a');
+select is(
+  public.accept_friend_request(pg_temp.uid('b')), 'accepted',
+  'the lower-id recipient accepts'
+);
+select is(
+  pg_temp.relations(), '{"friends a+b"}',
+  'and the pair is stored in order'
 );
 
 select throws_ok(
