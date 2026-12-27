@@ -70,7 +70,6 @@ class FoundUserCard extends StatelessWidget {
               textAlign: TextAlign.center,
               style: theme.textTheme.headlineMedium,
             ),
-            const SizedBox(height: 2),
             Text(
               '@${user.username}',
               textAlign: TextAlign.center,

@@ -176,6 +176,7 @@ class _Searching extends StatelessWidget {
           dimension: _size,
           child: CircularProgressIndicator(
             strokeWidth: 3,
+            strokeAlign: BorderSide.strokeAlignInside,
             color: scheme.secondary,
             backgroundColor: scheme.outline,
             semanticsLabel: 'Searching',
