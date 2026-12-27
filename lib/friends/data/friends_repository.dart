@@ -128,7 +128,9 @@ class FriendsRepository {
   /// server refuses or closes is replaced after [rejoinDelay], and does not
   /// count as offline.
   ///
-  /// Connected while listened to.
+  /// Connected while listened to, so cancel while the app is in the background:
+  /// a join opens the connection (Q36). A new stream joins at once, also after
+  /// a refused or closed channel.
   Stream<void> watchRemoteChanges() {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) return const Stream.empty();
