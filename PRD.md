@@ -118,8 +118,8 @@ Settled during PRD review and recorded in `ALIGNMENT.md`: already-registered ema
 - **Decline (recipient):** deletes the request with no push to the sender. The request just disappears from their outgoing list (Q13). Same missing-request handling as Accept (Q53).
 - **Unfriend:** requires a confirmation dialog, from the Friends row long-press or the chat app-bar menu (Q15). It ends messaging both ways and keeps history. The chat stays listed, read-only, and its composer is replaced by "You can't message this person" (Q21). The other person gets no push and no notice, and the app never says they were unfriended (Q21, Q26).
 - **Connection:** search and all friend actions need a connection and show an offline state otherwise. Cached friends and requests are readable offline (Q19).
-- **Visibility:** unfinished accounts (no profile) never appear in search or receive requests (Q9, Q10, Q73). There is no way to list or browse profiles, so RLS must not allow clients to read all profiles (Q10).
-- **Live updates:** the Friends tab badge (incoming count) and the lists update live through Realtime while the app is in the foreground, with a catch-up fetch on resume and reconnect (Q28, Q36). A friend renaming themselves can reorder the list after the next sync (Q50).
+- **Visibility:** unfinished accounts (no profile) never appear in search or receive requests (Q9, Q10, Q73). There is no way to list or browse profiles, so RLS must not allow clients to read all profiles (Q10). Outside that exact search, a client can read the name and username only of itself, its friends, users with a pending request to or from it, and users it shares a conversation with, also after unfriending (Q79).
+- **Live updates:** the Friends tab badge (incoming count) and the lists update live through Realtime while the app is in the foreground, with a catch-up fetch on resume and reconnect (Q28, Q36). The live signal is a database-trigger broadcast to a private per-user topic (Q80). A friend renaming themselves can reorder the list after the next sync (Q50).
 - **Navigation:** tapping a friend-request or "accepted" push opens the Friends tab (Q28).
 
 **Implementation constraints:**
@@ -184,7 +184,7 @@ Recorded in `ALIGNMENT.md`: hidden empty sections (Q49), sort order (Q50), searc
 - **Read-only chat (Q21):** as soon as the cached friendship is gone, the composer is replaced by "You can't message this person", for both sides, without saying they were unfriended. History stays visible. If they become friends again, the composer returns.
 - **Friendship enforcement (Q11):** the server rejects message inserts unless the two users are friends. The client check is only for UX.
 - **History and paging (Q22):** a fresh device downloads the latest ~50 messages per conversation, and the Chats tab lists only conversations that have messages. Older pages (~50) load on scroll-up and are then cached. After being offline, a device fetches messages with a sequence number above its newest cached one, paged, with no gaps. Conversations list and unread counts come from the server.
-- **Live updates (Q36):** new messages and unread counts update through Realtime while the app is in the foreground, with a catch-up fetch on resume and reconnect. UI reads only from Drift streams.
+- **Live updates (Q36):** new messages and unread counts update through Realtime while the app is in the foreground, with a catch-up fetch on resume and reconnect. Database triggers broadcast to a private per-user topic; no `postgres_changes` table subscriptions (Q80). UI reads only from Drift streams.
 - **New messages while scrolled up (Q57):** the list doesn't move; a floating "New messages" pill with a count jumps to the bottom. Auto-scroll happens only when already at the bottom or after the user sends. Messages aren't marked read until the bottom is reached (Q24).
 - **Notification clearing (Q28):** opening a chat clears its notification.
 - **Offline:** cached chats are readable and messages can be written (queued). Friend actions from the app bar need a connection (3.2).
@@ -193,6 +193,7 @@ Recorded in `ALIGNMENT.md`: hidden empty sections (Q49), sort order (Q50), searc
 **Implementation constraints:**
 - Message insert is a server-side checked path: friendship check, 4,000-character and non-empty validation, counter increment on the conversation row, idempotent on client message ID.
 - RLS lets a user read only conversations and messages they are part of.
+- The `profiles` select policy also covers users who share a conversation, also after unfriending, so the read-only chat can show the other person's name and username (Q79).
 - Every RLS policy and DB function needs a pgTAP test (Q38), including concurrent inserts producing consecutive sequence numbers and a duplicate client ID producing one row.
 
 ### Acceptance criteria
