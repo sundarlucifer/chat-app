@@ -22,6 +22,7 @@ void main() {
     WidgetTester tester, {
     Stream<FriendLists?>? lists,
     Stream<bool> hasNetwork = const Stream.empty(),
+    MockFriendsRepository? friendsRepository,
   }) async {
     final auth = MockAuthRepository();
     when(() => auth.signedInEmail).thenReturn('maya@example.com');
@@ -31,7 +32,7 @@ void main() {
       ),
     );
     when(auth.refreshProfile).thenAnswer((_) async {});
-    final friends = MockFriendsRepository();
+    final friends = friendsRepository ?? MockFriendsRepository();
     final cached = lists?.asBroadcastStream();
     when(friends.watchLists).thenAnswer(
       (_) =>
@@ -83,6 +84,35 @@ void main() {
     expect(title('Friends'), findsOneWidget);
     expect(find.byTooltip('Settings'), findsNothing);
     expect(find.text('Dana Kim'), findsOneWidget);
+  });
+
+  testWidgets('refreshes on a remote change and when the network returns', (
+    tester,
+  ) async {
+    final friends = MockFriendsRepository();
+    final changes = StreamController<void>.broadcast();
+    final network = StreamController<bool>();
+    addTearDown(changes.close);
+    addTearDown(network.close);
+    when(friends.watchRemoteChanges).thenAnswer((_) => changes.stream);
+    await pumpHome(
+      tester,
+      friendsRepository: friends,
+      hasNetwork: network.stream,
+    );
+    await tester.pump();
+    verify(friends.refresh).called(1);
+
+    changes.add(null);
+    await tester.pump();
+    verify(friends.refresh).called(1);
+
+    network
+      ..add(false)
+      ..add(true);
+    await tester.pump();
+    verify(friends.refresh).called(1);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('opens Settings from Chats and comes back', (tester) async {

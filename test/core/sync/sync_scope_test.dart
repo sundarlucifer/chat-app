@@ -33,4 +33,35 @@ void main() {
     expect(runs, 2);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('stops the offline retries while the app is hidden', (
+    tester,
+  ) async {
+    var runs = 0;
+    final connectivity = ConnectivityRepository(
+      hasNetwork: Stream.value(false),
+    );
+    await tester.pumpWidget(
+      SyncScope(
+        create: (_) =>
+            SyncCubit(steps: [() async => runs++], connectivity: connectivity),
+        child: const SizedBox(),
+      ),
+    );
+    await tester.pump(SyncCubit.retryInterval);
+    expect(runs, 2);
+
+    [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+    ].forEach(tester.binding.handleAppLifecycleStateChanged);
+    await tester.pump(const Duration(minutes: 1));
+
+    expect(runs, 2);
+    [
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ].forEach(tester.binding.handleAppLifecycleStateChanged);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

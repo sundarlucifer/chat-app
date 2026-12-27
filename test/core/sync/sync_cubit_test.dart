@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
+import 'package:chat_app/core/connectivity/connectivity_status.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
 import 'package:chat_app/core/sync/sync_cubit.dart';
@@ -134,6 +135,40 @@ void main() {
       async.flushMicrotasks();
 
       expect(cubit.state, SyncStatus.offline);
+    });
+  });
+
+  test('tries again when a newer request got through meanwhile', () {
+    fakeAsync((async) {
+      reset();
+      final request = Completer<void>();
+      var calls = 0;
+      final cubit = SyncCubit(
+        steps: [
+          () => connectivity.track(
+            () => ++calls == 1 ? request.future : Future.value(),
+          ),
+        ],
+        connectivity: connectivity,
+      );
+      async.flushMicrotasks();
+
+      unawaited(connectivity.track(() async {}));
+      async.flushMicrotasks();
+      request.completeError(const NetworkException());
+      async.flushMicrotasks();
+
+      expect(connectivity.status, ConnectivityStatus.online);
+      expect(cubit.state, SyncStatus.online);
+
+      async.elapse(SyncCubit.retryInterval);
+      expect(calls, 2);
+
+      async.elapse(const Duration(minutes: 1));
+      expect(calls, 2);
+
+      unawaited(cubit.close());
+      async.flushMicrotasks();
     });
   });
 

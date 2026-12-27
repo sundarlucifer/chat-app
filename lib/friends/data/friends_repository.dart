@@ -20,6 +20,10 @@ class FriendsRepository {
   /// How long a request may go unanswered before it counts as offline.
   static const requestTimeout = Duration(seconds: 30);
 
+  /// How long after the server refuses or closes the remote changes channel
+  /// before it is joined again.
+  static const rejoinDelay = Duration(seconds: 10);
+
   final SupabaseClient _client;
   final ConnectivityRepository _connectivity;
   final AppDatabase _database;
@@ -117,45 +121,75 @@ class FriendsRepository {
   }
 
   /// An event when the server reports that the signed-in account's friends or
-  /// requests changed, and each time the connection for those reports is made,
-  /// since changes may have been missed before it. A lost connection counts as
-  /// offline; it is remade automatically.
+  /// requests changed, and each time the channel for those reports is joined,
+  /// since changes may have been missed before it.
+  ///
+  /// A lost connection counts as offline; the client remakes it. A channel the
+  /// server refuses or closes is replaced after [rejoinDelay], and does not
+  /// count as offline.
   ///
   /// Connected while listened to.
   Stream<void> watchRemoteChanges() {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) return const Stream.empty();
+    // The current channel; what an earlier one reports is ignored.
     RealtimeChannel? channel;
+    Timer? rejoin;
     late final StreamController<void> events;
-    events = StreamController<void>(
-      onListen: () {
-        channel = _client
-            .channel(
-              'friends:$userId',
-              opts: const RealtimeChannelConfig(private: true),
-            )
-            .onBroadcast(
-              event: 'friends_changed',
-              callback: (_) {
-                if (!events.isClosed) events.add(null);
-              },
-            )
-            .subscribe((status, _) {
-              if (events.isClosed) return;
-              switch (status) {
-                case RealtimeSubscribeStatus.subscribed:
-                  events.add(null);
-                case RealtimeSubscribeStatus.channelError:
-                case RealtimeSubscribeStatus.timedOut:
+
+    void join() {
+      final joining = _client.channel(
+        'friends:$userId',
+        opts: const RealtimeChannelConfig(private: true),
+      );
+      channel = joining;
+
+      void rejoinLater() {
+        rejoin ??= Timer(rejoinDelay, () async {
+          rejoin = null;
+          channel = null;
+          // Leave first: the next channel has the same topic.
+          await _client.removeChannel(joining);
+          if (!events.isClosed) join();
+        });
+      }
+
+      joining
+          .onBroadcast(
+            event: 'friends_changed',
+            callback: (_) {
+              if (!events.isClosed) events.add(null);
+            },
+          )
+          .subscribe((status, _) {
+            if (events.isClosed || !identical(channel, joining)) return;
+            switch (status) {
+              case RealtimeSubscribeStatus.subscribed:
+                rejoin?.cancel();
+                rejoin = null;
+                events.add(null);
+              case RealtimeSubscribeStatus.channelError:
+                if (_client.realtime.isConnected) {
+                  rejoinLater();
+                } else {
                   _connectivity.reportFailure(const NetworkException());
-                case RealtimeSubscribeStatus.closed:
-              }
-            });
-      },
+                }
+              case RealtimeSubscribeStatus.timedOut:
+                _connectivity.reportFailure(const NetworkException());
+              case RealtimeSubscribeStatus.closed:
+                rejoinLater();
+            }
+          });
+    }
+
+    events = StreamController<void>(
+      onListen: join,
       onCancel: () async {
-        final subscribed = channel;
+        rejoin?.cancel();
+        final current = channel;
+        channel = null;
         unawaited(events.close());
-        if (subscribed != null) await _client.removeChannel(subscribed);
+        if (current != null) await _client.removeChannel(current);
       },
     );
     return events.stream;

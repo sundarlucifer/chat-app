@@ -16,7 +16,8 @@ typedef SyncStep = Future<void> Function();
 ///
 /// Runs the steps in order when created, on [resume], on each event of the
 /// triggers, and when the app comes back online. While offline it tries every
-/// [retryInterval], since only a successful request clears offline.
+/// [retryInterval], since only a successful request clears offline, and so it
+/// does after a catch-up that could not reach the server.
 class SyncCubit extends Cubit<SyncStatus> {
   new({
     required this._steps,
@@ -40,6 +41,10 @@ class SyncCubit extends Cubit<SyncStatus> {
   bool _running = false;
   bool _again = false;
   bool _paused = false;
+
+  /// Whether the last run could not reach the server. The app may still be
+  /// online, when a newer request has got through.
+  bool _behind = false;
 
   /// Whether the app has been offline since the last catch-up.
   bool _recovering = false;
@@ -84,6 +89,7 @@ class SyncCubit extends Cubit<SyncStatus> {
   }
 
   Future<void> _runSteps() async {
+    _behind = false;
     try {
       for (final step in _steps) {
         if (isClosed) return;
@@ -93,7 +99,7 @@ class SyncCubit extends Cubit<SyncStatus> {
     } on Object catch (error, stackTrace) {
       if (isClosed) return;
       if (AppErrorKind.of(error) == AppErrorKind.network) {
-        _connectivity.reportFailure(error);
+        _behind = true;
         _again = false;
       } else {
         // The server answered, so there is nothing left to reconnect to.
@@ -111,7 +117,7 @@ class SyncCubit extends Cubit<SyncStatus> {
   void _update() {
     if (isClosed) return;
     if (_offline) _recovering = true;
-    if (_offline && !_paused) {
+    if ((_offline || _behind) && !_paused) {
       _retryTimer ??= Timer.periodic(retryInterval, (_) => unawaited(sync()));
     } else {
       _retryTimer?.cancel();
