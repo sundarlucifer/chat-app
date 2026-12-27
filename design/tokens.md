@@ -40,6 +40,9 @@ Fonts are bundled in `fonts/` (OFL); the app's `pubspec.yaml` loads them from th
 | Subtitle | Figtree | 400 | 15 / 22 |
 | Body | Figtree | 400 | 14 / 20 |
 | Label, helper | Figtree | 500 / 400 | 12 / 16 |
+| List section header | Figtree | 700 | 12 / 16 |
+| List row `@username` | Figtree | 400 | 13 / 18 |
+| List row status ("Pending") | Figtree | 400 | 12 / 16 |
 
 Bricolage Grotesque styles set the optical size (`opsz`) to their font size.
 
@@ -65,7 +68,7 @@ Bricolage Grotesque styles set the optical size (`opsz`) to their font size.
 - Small button: height 36, min width 96; primary is shaped like a sent message, secondary is a surface-2 pill.
 - Incoming rows put Accept and Decline under the name; outgoing rows put "Pending" and Cancel at the end. Add friend opens from the Friends app bar.
 - Transient notices ("Request no longer exists", row action errors): received-message bubble floating above the bottom edge or tabs.
-- Search result: centered card shaped like a received message.
+- Search result: centered card shaped like a received message: surface, radii 28 except bottom-left 8, padding 24. Avatar 72x72, radii 36 except bottom-left 12, initials 24. Name in the pushed-screen title style, @username muted body, note muted body 600. Its full-width button is 48 high; paired buttons are small, 8 apart.
 - Destructive confirmations share one dialog; the confirm button is error-filled. Dialog: surface, radii 28 except bottom-left 8, scrim `#07070b` at 70%. Confirm button: height 44, radii 20 except bottom-right 6, on-accent text. Cancel is an accent text button. When there is nothing to go back to (log out after the session has gone), Cancel is omitted and the dialog can't be dismissed.
 - Log out: outlined pill, height 48, 1.5 line outline, error text, above the version.
 

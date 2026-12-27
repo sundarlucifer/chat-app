@@ -9,9 +9,11 @@ import 'package:chat_app/auth/ui/widgets/password_field.dart';
 import 'package:chat_app/core/errors/app_error_kind.dart';
 import 'package:chat_app/core/router/app_routes.dart';
 import 'package:chat_app/core/theme/app_metrics.dart';
+import 'package:chat_app/core/username/username.dart';
 import 'package:chat_app/core/widgets/app_button.dart';
 import 'package:chat_app/core/widgets/app_text_field.dart';
 import 'package:chat_app/core/widgets/failure_notice.dart';
+import 'package:chat_app/core/widgets/lowercase_formatter.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -157,12 +159,12 @@ class _AccountDetailsFormState extends State<_AccountDetailsForm> {
               label: 'Username',
               controller: _username,
               prefixText: '@',
-              inputFormatters: const [_LowercaseFormatter()],
+              inputFormatters: const [LowercaseFormatter()],
               helperText: "Permanent. You can't change it later.",
               errorText: errors.usernameTaken
                   ? 'That username is taken.'
                   : errors.invalidUsername
-                  ? 'Use 3–20 characters: a–z, 0–9 or _'
+                  ? invalidUsernameMessage
                   : null,
               enabled: !offline,
               readOnly: submitting,
@@ -182,23 +184,4 @@ class _AccountDetailsFormState extends State<_AccountDetailsForm> {
       ),
     ]);
   }
-}
-
-/// Lowercases `A-Z` as they are typed. Other characters keep their length, so
-/// the cursor stays put, and are rejected on submit.
-class _LowercaseFormatter extends TextInputFormatter {
-  const new();
-
-  static final _upper = RegExp('[A-Z]');
-
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) => newValue.copyWith(
-    text: newValue.text.replaceAllMapped(
-      _upper,
-      (match) => match[0]!.toLowerCase(),
-    ),
-  );
 }

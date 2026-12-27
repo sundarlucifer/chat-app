@@ -5,9 +5,13 @@ import 'package:chat_app/core/theme/app_metrics.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The signed-in app: the Chats and Friends tabs, still empty.
+/// The signed-in app: the Chats tab, still empty, and the Friends tab.
 class HomeScreen extends StatefulWidget {
-  const new({super.key});
+  const new({required this.friendsTab, super.key});
+
+  /// The body of the Friends tab, passed in because it belongs to the friends
+  /// feature. It is built again each time the tab is opened.
+  final Widget friendsTab;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -24,18 +28,25 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: Text(_tab == _chats ? 'Chats' : 'Friends'),
         actions: [
-          if (_tab == _chats)
-            Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.screen / 2),
-              child: IconButton(
-                tooltip: 'Settings',
-                icon: const Icon(Icons.tune),
-                onPressed: () => unawaited(context.push(AppRoutes.settings)),
-              ),
-            ),
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpacing.screen / 2),
+            child: _tab == _chats
+                ? IconButton(
+                    tooltip: 'Settings',
+                    icon: const Icon(Icons.tune),
+                    onPressed: () =>
+                        unawaited(context.push(AppRoutes.settings)),
+                  )
+                : IconButton(
+                    tooltip: 'Add friend',
+                    icon: const Icon(Icons.person_add_alt),
+                    onPressed: () =>
+                        unawaited(context.push(AppRoutes.addFriend)),
+                  ),
+          ),
         ],
       ),
-      body: const SizedBox.expand(),
+      body: _tab == _chats ? const SizedBox.expand() : widget.friendsTab,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (tab) => setState(() => _tab = tab),
