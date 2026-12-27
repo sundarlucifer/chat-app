@@ -30,6 +30,37 @@ arrive in the mail catcher at <http://127.0.0.1:54324>.
 Settings and email templates are in `supabase/`. After changing them, run
 `supabase stop` and `supabase start`.
 
+## Web (development only)
+
+Android is the target (Q78). The browser build is for quick manual testing
+where an emulator is too heavy.
+
+Copy `config/local.json` to `config/web.json` (untracked) and set
+`SUPABASE_URL` to `http://127.0.0.1:54321`. With the local stack running:
+
+```sh
+flutter run -d web-server --web-port=8080 --dart-define-from-file=config/web.json
+```
+
+Open <http://localhost:8080>. This supports hot restart (`R`). To use less
+memory, build once and serve the files:
+
+```sh
+flutter build web --dart-define-from-file=config/web.json
+python3 -m http.server 8080 --bind 127.0.0.1 --directory build/web
+```
+
+Keep the same port: the browser keeps the session and local database per
+origin. For a second user, open a private window.
+
+Not testable in a browser: push, notification taps, the system back button,
+the on-screen keyboard and app lifecycle behavior.
+
+After upgrading `drift` or `sqlite3`, replace `web/drift_worker.js` and
+`web/sqlite3.wasm` with the files from the matching
+[drift](https://github.com/simolus3/drift/releases) and
+[sqlite3](https://github.com/simolus3/sqlite3.dart/releases) releases.
+
 ## Tests
 
 ```sh

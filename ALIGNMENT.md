@@ -233,7 +233,7 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Considered:** Firebase App Distribution, Play internal testing.
 
 ### Q43. Out of scope for v1
-**Decision:** Out: group chats, media/voice messages, calls, typing indicators, online/last seen, reactions, replies to a message, in-chat search, muting, blocking, account deletion, profile photos, iOS/web, localization.
+**Decision:** Out: group chats, media/voice messages, calls, typing indicators, online/last seen, reactions, replies to a message, in-chat search, muting, blocking, account deletion, profile photos, iOS/web, localization. Web is enabled for development only (Q78).
 **Considered:** pulling in typing indicators, replies, or account deletion.
 
 ### Q44. Signup with an already-registered email
@@ -388,6 +388,11 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Decision:** The last step of Forgot password calls the database function `reset_password(p_password)` and not the auth API's `updateUser(password)`. `updateUser` signs out every other session of the account and has no setting to turn that off, which would break Q7 and Q8. Decided during S-11 (PR #62).
 **Implications:** the function is `security definer` and writes the bcrypt hash to `auth.users.encrypted_password`, a table Supabase owns, so a GoTrue change to how it stores passwords can break it. It updates only the caller's row, needs a session that verified an emailed code less than 1 hour ago (Q46), takes 8-72 bytes and is not executable by `anon`. The hosted project needs migration `20261226000000_reset_password.sql` at deploy. Signup step 3 (Q73) still uses `updateUser`, so an unfinished account that resets its password and then finishes signup has its other sessions signed out there.
 **Considered:** keeping `updateUser` and amending Q7 to accept that other devices are signed out.
+
+### Q78. Web build for development
+**Decision:** The Flutter web platform is enabled as a development and manual testing aid, because the Android emulator and local Supabase together are too heavy for the development machine. Android stays the only target (Q43): web is not shipped, has no acceptance criteria and is not built in CI.
+**Implications:** the app must keep starting in a browser, so Android-only code, Firebase push in particular, is skipped with `kIsWeb`. `web/sqlite3.wasm` and `web/drift_worker.js` come from the `sqlite3` and `drift` GitHub releases that match the versions in `pubspec.lock`, and are replaced when those packages are upgraded. Push, notification taps, the system back button, the soft keyboard and app lifecycle behavior are still tested on Android.
+**Considered:** testing only on the emulator or a real phone; adding a web build to CI.
 
 ## Open items
 Nothing blocks the PRD.
