@@ -394,6 +394,16 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Implications:** the app must keep starting in a browser, so Android-only code, Firebase push in particular, is skipped with `kIsWeb`. `web/sqlite3.wasm` and `web/drift_worker.js` come from the `sqlite3` and `drift` GitHub releases that match the versions in `pubspec.lock`, and are replaced when those packages are upgraded. Push, notification taps, the system back button, the soft keyboard and app lifecycle behavior are still tested on Android.
 **Considered:** testing only on the emulator or a real phone; adding a web build to CI.
 
+### Q79. Profile visibility after unfriending
+**Decision:** Users who share a conversation can read each other's name and username, also after unfriending, because Q21 keeps the chat listed. Decided after M3 (2026-12-28).
+**Implications:** S-21 (issue #25) extends the `profiles` select policy. Without it, a device with no cached profile could not show who a read-only chat is with, since the S-14 policy covers only friends and pending requests. Users with no conversation, friendship or request between them still can't read each other, and there is still no way to list all profiles (Q10). Accepted cost: each user can see the other's later display name changes.
+**Considered:** copying the name onto the conversation; relying on the local cache (lost on logout or a new device).
+
+### Q80. Live updates by database broadcast
+**Decision:** For friends and messages, database triggers broadcast to a private per-user Realtime topic; the app does not subscribe to tables with `postgres_changes`, because Realtime can't filter deletes or apply RLS to them. Decided after M3 (2026-12-28).
+**Implications:** friends are built this way (S-20, PR #75, migration `20261227200000_friend_realtime.sql`): triggers on `friend_requests` and `friendships` send an empty `friends_changed` broadcast to `friends:<user id>` of both people, the app refetches into Drift, and a `select` policy on `realtime.messages` limits joining a topic to its owner. Messages follow the same approach (S-26). Catch-up on resume and reconnect still applies (Q36). Cost: each new live table needs a trigger.
+**Considered:** table subscriptions for messages only; table subscriptions for both.
+
 ## Open items
 Nothing blocks the PRD.
 
