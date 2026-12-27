@@ -33,7 +33,18 @@ class AppDatabase extends _$AppDatabase {
   new(super.e);
 
   /// The on-device database, opened on first use.
-  new open() : super(driftDatabase(name: 'chat_app'));
+  new open()
+    : super(
+        driftDatabase(
+          name: 'chat_app',
+          // Ignored on Android. The web build, for development only (Q78),
+          // loads both files from `web/`.
+          web: DriftWebOptions(
+            sqlite3Wasm: Uri.parse('sqlite3.wasm'),
+            driftWorker: Uri.parse('drift_worker.js'),
+          ),
+        ),
+      );
 
   @override
   int get schemaVersion => 3;

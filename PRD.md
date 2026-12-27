@@ -26,7 +26,7 @@ A 1:1 text chat app for Android. Two people who have added each other as friends
 
 ## 2. Scope
 **In v1:** auth with email verification and password reset, friend requests, 1:1 text messaging, offline support, push notifications, read receipts, dark theme only.
-**Out:** group chats, media or voice messages, calls, typing indicators, online/last seen, reactions, replies, in-chat search, muting, blocking, account deletion, profile photos, iOS/web, localization (Q43).
+**Out:** group chats, media or voice messages, calls, typing indicators, online/last seen, reactions, replies, in-chat search, muting, blocking, account deletion, profile photos, iOS/web, localization (Q43). A web build exists for development only (Q78).
 **Platform:** Android 10 (API 29) and up (Q3).
 
 ---

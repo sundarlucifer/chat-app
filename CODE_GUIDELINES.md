@@ -22,6 +22,11 @@ and `ALIGNMENT.md`; git conventions are in `GIT_GUIDELINES.md`.
 - A feature uses another feature only through its repositories.
 - Files are `snake_case`, one public class per file where practical.
 
+## Web
+
+- Web is for development only (Q78). The app must still start in a browser:
+  guard Android-only code, such as push, with `kIsWeb`.
+
 ## State management
 
 - Cubit by default. Use a Bloc when event ordering or concurrency matters
