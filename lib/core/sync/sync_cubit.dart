@@ -22,13 +22,12 @@ class SyncCubit extends Cubit<SyncStatus> {
   new({
     required this._steps,
     required this._connectivity,
-    Iterable<Stream<void>> triggers = const [],
+    this._triggers = const [],
   }) : super(SyncStatus.online) {
-    _subscriptions = [
-      _connectivity.changes.listen((_) => _onConnectivity()),
-      for (final trigger in triggers)
-        trigger.listen((_) => unawaited(sync(announce: true))),
-    ];
+    _connectivityChanges = _connectivity.changes.listen(
+      (_) => _onConnectivity(),
+    );
+    _listenToTriggers();
     unawaited(sync());
   }
 
@@ -36,7 +35,12 @@ class SyncCubit extends Cubit<SyncStatus> {
 
   final List<SyncStep> _steps;
   final ConnectivityRepository _connectivity;
-  late final List<StreamSubscription<void>> _subscriptions;
+
+  /// Each opens a stream that is cancelled while paused, so that its source can
+  /// stop using the network.
+  final Iterable<Stream<void> Function()> _triggers;
+  late final StreamSubscription<void> _connectivityChanges;
+  List<StreamSubscription<void>> _triggerSubscriptions = const [];
   Timer? _retryTimer;
   bool _running = false;
   bool _again = false;
@@ -80,12 +84,31 @@ class SyncCubit extends Cubit<SyncStatus> {
   /// Stops all syncing, for while the app is in the background.
   void pause() {
     _paused = true;
+    unawaited(_cancelTriggers());
     _update();
   }
 
   void resume() {
-    _paused = false;
+    if (_paused && !isClosed) {
+      _paused = false;
+      _listenToTriggers();
+    }
     unawaited(sync(announce: true));
+  }
+
+  void _listenToTriggers() {
+    _triggerSubscriptions = [
+      for (final trigger in _triggers)
+        trigger().listen((_) => unawaited(sync(announce: true))),
+    ];
+  }
+
+  Future<void> _cancelTriggers() async {
+    final subscriptions = _triggerSubscriptions;
+    _triggerSubscriptions = const [];
+    await Future.wait([
+      for (final subscription in subscriptions) subscription.cancel(),
+    ]);
   }
 
   Future<void> _runSteps() async {
@@ -134,9 +157,7 @@ class SyncCubit extends Cubit<SyncStatus> {
   @override
   Future<void> close() async {
     _retryTimer?.cancel();
-    await Future.wait([
-      for (final subscription in _subscriptions) subscription.cancel(),
-    ]);
+    await Future.wait([_connectivityChanges.cancel(), _cancelTriggers()]);
     await super.close();
   }
 }

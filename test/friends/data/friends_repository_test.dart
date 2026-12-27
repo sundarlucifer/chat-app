@@ -6,6 +6,7 @@ import 'package:chat_app/core/connectivity/connectivity_status.dart';
 import 'package:chat_app/core/db/app_database.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
+import 'package:chat_app/core/sync/sync_cubit.dart';
 import 'package:chat_app/friends/data/found_user.dart';
 import 'package:chat_app/friends/data/friend_action.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
@@ -657,6 +658,7 @@ void main() {
         FakeAsync async,
         List<void> events,
         StreamSubscription<void> subscription,
+        SupabaseClient client,
       )
       body,
     ) {
@@ -696,7 +698,7 @@ void main() {
         ).watchRemoteChanges().listen(events.add);
         async.flushMicrotasks();
 
-        body(async, events, subscription);
+        body(async, events, subscription, client);
 
         unawaited(subscription.cancel());
         unawaited(client.dispose());
@@ -707,7 +709,7 @@ void main() {
     test('reports the connection and each change', () {
       final server = FakeRealtimeServer();
 
-      watch(server, (async, events, _) {
+      watch(server, (async, events, _, _) {
         expect(events, hasLength(1));
 
         server.broadcast('friends_changed');
@@ -720,7 +722,7 @@ void main() {
     test('is joined again after a refusal, without going offline', () {
       final server = FakeRealtimeServer(refusals: 2);
 
-      watch(server, (async, events, _) {
+      watch(server, (async, events, _, _) {
         expect(server.joins, 1);
         expect(events, isEmpty);
         expect(connectivity.status, ConnectivityStatus.online);
@@ -738,7 +740,7 @@ void main() {
     test('is joined again after the server closes it', () {
       final server = FakeRealtimeServer();
 
-      watch(server, (async, events, _) {
+      watch(server, (async, events, _, _) {
         server.closeChannel();
         async.elapse(FriendsRepository.rejoinDelay);
 
@@ -753,10 +755,89 @@ void main() {
       });
     });
 
+    for (final (name, refusals, lose) in [
+      // Two refusals: `watch`'s own join takes the first.
+      ('refused', 2, (FakeRealtimeServer server) {}),
+      (
+        'closed by the server',
+        0,
+        (FakeRealtimeServer server) => server.closeChannel(),
+      ),
+    ]) {
+      test('$name, is not joined again until the app is shown', () {
+        final server = FakeRealtimeServer(refusals: refusals);
+
+        watch(server, (async, _, subscription, client) {
+          // Only the sync listens, as in the app.
+          unawaited(subscription.cancel());
+          async.flushMicrotasks();
+          final joinsBefore = server.joins;
+          final repository = FriendsRepository(client, connectivity, database);
+          final sync = SyncCubit(
+            steps: const [],
+            connectivity: connectivity,
+            triggers: [repository.watchRemoteChanges],
+          );
+          async.flushMicrotasks();
+          // The first join of this listener is the one that is lost.
+          lose(server);
+          async.flushMicrotasks();
+
+          // Hidden; the SDK then disconnects the socket.
+          sync.pause();
+          unawaited(client.realtime.disconnect());
+          async.elapse(const Duration(seconds: 30));
+
+          expect(server.joins, joinsBefore + 1);
+          expect(client.realtime.isConnected, isFalse);
+
+          sync.resume();
+          async.flushMicrotasks();
+
+          expect(server.joins, joinsBefore + 2);
+          expect(client.realtime.isConnected, isTrue);
+
+          unawaited(sync.close());
+          async.flushMicrotasks();
+        });
+      });
+    }
+
+    test('is joined again when the app is shown straight after hiding', () {
+      final server = FakeRealtimeServer();
+
+      watch(server, (async, _, subscription, client) {
+        unawaited(subscription.cancel());
+        async.flushMicrotasks();
+        var runs = 0;
+        final repository = FriendsRepository(client, connectivity, database);
+        final sync = SyncCubit(
+          steps: [() async => runs++],
+          connectivity: connectivity,
+          triggers: [repository.watchRemoteChanges],
+        );
+        async.flushMicrotasks();
+
+        // Nothing is flushed between them, so the old channel is still leaving.
+        sync
+          ..pause()
+          ..resume();
+        async.flushMicrotasks();
+        runs = 0;
+        server.broadcast('friends_changed');
+        async.flushMicrotasks();
+
+        expect(runs, 1);
+
+        unawaited(sync.close());
+        async.flushMicrotasks();
+      });
+    });
+
     test('counts a lost connection as offline', () {
       final server = FakeRealtimeServer();
 
-      watch(server, (async, events, _) {
+      watch(server, (async, events, _, _) {
         server.drop();
         async.flushMicrotasks();
 
@@ -768,7 +849,7 @@ void main() {
       test('is not joined again once cancelled, $refusals refusals', () {
         final server = FakeRealtimeServer(refusals: refusals);
 
-        watch(server, (async, events, subscription) {
+        watch(server, (async, events, subscription, _) {
           unawaited(subscription.cancel());
           async.elapse(const Duration(minutes: 1));
 

@@ -38,7 +38,7 @@ SyncCubit _createSync(BuildContext context) {
   return SyncCubit(
     connectivity: connectivity,
     steps: [friends.refresh],
-    triggers: [friends.watchRemoteChanges(), connectivity.networkRestored],
+    triggers: [friends.watchRemoteChanges, () => connectivity.networkRestored],
   );
 }
 

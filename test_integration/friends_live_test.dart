@@ -123,6 +123,24 @@ void main() {
     expect((await dana.friends.watchLists().first)!.friends, isEmpty);
   });
 
+  test('listening again straight after cancelling joins again', () async {
+    final maya = await _account('maya');
+    final dana = await _account('dana');
+    final first = StreamIterator(maya.friends.watchRemoteChanges());
+    await _next(first);
+
+    // As when the app is hidden and shown at once: not waited for.
+    unawaited(first.cancel());
+    final events = _watch(maya.friends.watchRemoteChanges());
+    await _next(events);
+
+    await dana.client.rpc<Object?>(
+      'send_friend_request',
+      params: {'p_recipient_id': maya.id},
+    );
+    await _next(events);
+  });
+
   test("another user's topic cannot be joined", () async {
     final maya = await _account('maya');
     final other = await _account('nosy');

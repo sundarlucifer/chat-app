@@ -43,7 +43,7 @@ void main() {
   SyncCubit build() => SyncCubit(
     steps: [first, second],
     connectivity: connectivity,
-    triggers: [trigger.stream],
+    triggers: [() => trigger.stream],
   );
 
   void run(void Function(FakeAsync async, SyncCubit cubit) body) =>
@@ -217,6 +217,42 @@ void main() {
 
       expect(ran, ['first', 'second']);
       expect(cubit.state, SyncStatus.online);
+    });
+  });
+
+  test('listens to its triggers only while not paused', () {
+    fakeAsync((async) {
+      reset();
+      var listeners = 0;
+      final cubit = SyncCubit(
+        steps: [first],
+        connectivity: connectivity,
+        triggers: [
+          () => StreamController<void>(
+            onListen: () => listeners++,
+            onCancel: () => listeners--,
+          ).stream,
+        ],
+      );
+      async.flushMicrotasks();
+      expect(listeners, 1);
+
+      // Paused twice and resumed twice, as nothing promises they pair up.
+      cubit
+        ..pause()
+        ..pause();
+      async.flushMicrotasks();
+      expect(listeners, 0);
+
+      cubit
+        ..resume()
+        ..resume();
+      async.flushMicrotasks();
+      expect(listeners, 1);
+
+      unawaited(cubit.close());
+      async.flushMicrotasks();
+      expect(listeners, 0);
     });
   });
 
