@@ -210,16 +210,29 @@ void main() {
   });
 
   test('knows whether the signed-in account has a profile', () async {
-    var auth = repository(
-      reply(200, [
-        {'id': 'user-1'},
-      ]),
-    );
-    expect(await auth.hasProfile(), isTrue);
-    expect(requests.single.url.path, '/rest/v1/profiles');
+    Future<bool> hasProfile(List<Object> rows) async {
+      final auth = repository(
+        (request) => reply(
+          200,
+          request.url.path == '/auth/v1/verify' ? session : rows,
+        )(request),
+      );
+      await auth.verifyCode('maya@example.com', '123456');
+      requests.clear();
+      return await auth.hasProfile();
+    }
 
-    auth = repository(reply(200, <Object>[]));
-    expect(await auth.hasProfile(), isFalse);
+    expect(await hasProfile([]), isFalse);
+    // Friends' profiles are readable too, so it asks for its own.
+    expect(requests.single.url.path, '/rest/v1/profiles');
+    expect(requests.single.url.queryParameters['id'], 'eq.user-1');
+
+    expect(
+      await hasProfile([
+        {'username': 'maya', 'display_name': 'Maya'},
+      ]),
+      isTrue,
+    );
   });
 
   group('finishing signup', () {
