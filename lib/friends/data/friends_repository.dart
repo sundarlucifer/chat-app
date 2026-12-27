@@ -1,21 +1,175 @@
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/data/supabase_request.dart';
+import 'package:chat_app/core/db/app_database.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
 import 'package:chat_app/friends/data/found_user.dart';
+import 'package:chat_app/friends/data/friend_lists.dart';
+import 'package:drift/drift.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Friends and friend requests on Supabase.
 ///
 /// Methods throw [NetworkException] or [ServerException].
 class FriendsRepository {
-  new(this._client, this._connectivity);
+  new(this._client, this._connectivity, this._database);
 
   /// How long a request may go unanswered before it counts as offline.
   static const requestTimeout = Duration(seconds: 30);
 
   final SupabaseClient _client;
   final ConnectivityRepository _connectivity;
+  final AppDatabase _database;
+
+  static const _profile = 'id, username, display_name';
+
+  /// The cached lists of the signed-in account, and every later change to
+  /// them. Null until [refresh] has succeeded once, and when signed out.
+  Stream<FriendLists?> watchLists() {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return Stream.value(null);
+    return _database
+        .customSelect(
+          'SELECT 1',
+          readsFrom: {
+            _database.cachedFriends,
+            _database.cachedFriendRequests,
+            _database.friendsSyncs,
+          },
+        )
+        .watch()
+        .asyncMap((_) => _database.transaction(() => _readLists(userId)));
+  }
+
+  /// Fetches the friends and requests into the cache.
+  Future<void> refresh() async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) throw const ServerException();
+    final (requests, friendships) = await _run(() async {
+      // Requests first: one accepted in between then shows up twice until the
+      // next fetch, rather than not at all.
+      final requests = await _client
+          .from('friend_requests')
+          .select(
+            'sender_id, recipient_id, created_at, '
+            'sender:profiles!friend_requests_sender_id_fkey($_profile), '
+            'recipient:profiles!friend_requests_recipient_id_fkey($_profile)',
+          );
+      final friendships = await _client
+          .from('friendships')
+          .select(
+            'lower_user_id, higher_user_id, '
+            'lower:profiles!friendships_lower_user_id_fkey($_profile), '
+            'higher:profiles!friendships_higher_user_id_fkey($_profile)',
+          );
+      return (requests, friendships);
+    });
+    await _database.transaction(() async {
+      // A response that arrives after logout must not refill a wiped cache.
+      if (_client.auth.currentUser?.id != userId) return;
+      await _cache(userId, requests, friendships);
+    });
+  }
+
+  Future<void> _cache(
+    String ownerId,
+    List<Map<String, dynamic>> requests,
+    List<Map<String, dynamic>> friendships,
+  ) async {
+    await (_database.delete(
+      _database.cachedFriendRequests,
+    )..where((row) => row.ownerId.equals(ownerId))).go();
+    await (_database.delete(
+      _database.cachedFriends,
+    )..where((row) => row.ownerId.equals(ownerId))).go();
+    await _database.batch((batch) {
+      batch
+        ..insertAll(_database.cachedFriendRequests, [
+          for (final row in requests) _requestRow(ownerId, row),
+        ])
+        ..insertAll(_database.cachedFriends, [
+          for (final row in friendships) _friendRow(ownerId, row),
+        ]);
+    });
+    await _database
+        .into(_database.friendsSyncs)
+        .insertOnConflictUpdate(FriendsSyncsCompanion.insert(ownerId: ownerId));
+  }
+
+  CachedFriendRequestsCompanion _requestRow(
+    String ownerId,
+    Map<String, dynamic> row,
+  ) {
+    final incoming = row['recipient_id'] == ownerId;
+    final other =
+        row[incoming ? 'sender' : 'recipient'] as Map<String, dynamic>;
+    return CachedFriendRequestsCompanion.insert(
+      ownerId: ownerId,
+      userId: other['id'] as String,
+      username: other['username'] as String,
+      displayName: other['display_name'] as String,
+      incoming: incoming,
+      createdAtMicros: DateTime.parse(row['created_at'] as String)
+          .microsecondsSinceEpoch,
+    );
+  }
+
+  CachedFriendsCompanion _friendRow(String ownerId, Map<String, dynamic> row) {
+    final other =
+        row[row['lower_user_id'] == ownerId ? 'higher' : 'lower']
+            as Map<String, dynamic>;
+    return CachedFriendsCompanion.insert(
+      ownerId: ownerId,
+      userId: other['id'] as String,
+      username: other['username'] as String,
+      displayName: other['display_name'] as String,
+    );
+  }
+
+  Future<FriendLists?> _readLists(String ownerId) async {
+    final sync = await (_database.select(
+      _database.friendsSyncs,
+    )..where((row) => row.ownerId.equals(ownerId))).getSingleOrNull();
+    if (sync == null) return null;
+    final requests =
+        await (_database.select(_database.cachedFriendRequests)
+              ..where((row) => row.ownerId.equals(ownerId))
+              ..orderBy([(row) => OrderingTerm.desc(row.createdAtMicros)]))
+            .get();
+    final friends = await (_database.select(
+      _database.cachedFriends,
+    )..where((row) => row.ownerId.equals(ownerId))).get();
+
+    List<FriendUser> requested({required bool incoming}) => [
+      for (final row in requests)
+        if (row.incoming == incoming)
+          FriendUser(
+            id: row.userId,
+            username: row.username,
+            displayName: row.displayName,
+          ),
+    ];
+
+    return FriendLists(
+      incoming: requested(incoming: true),
+      outgoing: requested(incoming: false),
+      // Sorted here because SQLite only ignores the case of ASCII letters.
+      friends:
+          [
+            for (final row in friends)
+              FriendUser(
+                id: row.userId,
+                username: row.username,
+                displayName: row.displayName,
+              ),
+          ]..sort((a, b) {
+            final byName = a.displayName.toLowerCase().compareTo(
+              b.displayName.toLowerCase(),
+            );
+            return byName != 0 ? byName : a.username.compareTo(b.username);
+          }),
+    );
+  }
 
   /// The account named exactly [username], or null if there is none.
   Future<FoundUser?> search(String username) async {

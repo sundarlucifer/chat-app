@@ -5,6 +5,7 @@ import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/router/app_router.dart';
 import 'package:chat_app/core/router/app_routes.dart';
 import 'package:chat_app/core/theme/app_theme.dart';
+import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +25,17 @@ void main() {
       ),
     );
     when(auth.refreshProfile).thenAnswer((_) async {});
+    final friends = MockFriendsRepository();
+    when(friends.watchLists).thenAnswer(
+      (_) => Stream.value(
+        const FriendLists(
+          friends: [
+            FriendUser(id: 'id-1', username: 'dana_k', displayName: 'Dana Kim'),
+          ],
+        ),
+      ),
+    );
+    when(friends.refresh).thenAnswer((_) async {});
     final connectivity = ConnectivityRepository(
       hasNetwork: const Stream.empty(),
     );
@@ -35,9 +47,7 @@ void main() {
         providers: [
           RepositoryProvider<AuthRepository>.value(value: auth),
           RepositoryProvider.value(value: connectivity),
-          RepositoryProvider<FriendsRepository>.value(
-            value: MockFriendsRepository(),
-          ),
+          RepositoryProvider<FriendsRepository>.value(value: friends),
         ],
         child: BlocProvider(
           create: (_) => ConnectivityCubit(connectivity),
@@ -61,6 +71,7 @@ void main() {
 
     expect(title('Friends'), findsOneWidget);
     expect(find.byTooltip('Settings'), findsNothing);
+    expect(find.text('Dana Kim'), findsOneWidget);
   });
 
   testWidgets('opens Settings from Chats and comes back', (tester) async {

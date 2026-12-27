@@ -29,7 +29,7 @@ Future<void> main() async {
       database: database,
       connectivity: connectivity,
       auth: AuthRepository(supabase, connectivity, database),
-      friends: FriendsRepository(supabase, connectivity),
+      friends: FriendsRepository(supabase, connectivity, database),
     ),
   );
 }

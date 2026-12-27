@@ -10,6 +10,7 @@ import 'package:chat_app/auth/ui/verify_email_screen.dart';
 import 'package:chat_app/chat/ui/home_screen.dart';
 import 'package:chat_app/core/router/app_routes.dart';
 import 'package:chat_app/friends/ui/add_friend_screen.dart';
+import 'package:chat_app/friends/ui/friends_tab.dart';
 import 'package:go_router/go_router.dart';
 
 /// The routes that don't need a session. Every other one does.
@@ -77,7 +78,7 @@ GoRouter createRouter({
     // Signed in.
     GoRoute(
       path: AppRoutes.home,
-      builder: (context, state) => const HomeScreen(),
+      builder: (context, state) => const HomeScreen(friendsTab: FriendsTab()),
     ),
     GoRoute(
       path: AppRoutes.settings,
