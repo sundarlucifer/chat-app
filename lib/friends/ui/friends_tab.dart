@@ -18,6 +18,7 @@ import 'package:chat_app/friends/bloc/friends_state.dart';
 import 'package:chat_app/friends/data/friend_action.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
+import 'package:chat_app/friends/ui/unfriend_dialog.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -135,7 +136,13 @@ class _Lists extends StatelessWidget {
             ),
         ],
         const _Header('Friends'),
-        for (final user in lists.friends) _Row(user),
+        for (final user in lists.friends)
+          _Row(
+            user,
+            key: ValueKey(user.id),
+            onLongPress: () => unawaited(showUnfriendDialog(context, user)),
+            longPressHint: 'Unfriend',
+          ),
         if (lists.friends.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -195,13 +202,25 @@ class _Header extends StatelessWidget {
 }
 
 class _Row extends StatelessWidget {
-  const new(this.user, {this.trailing, this.below, super.key});
+  const new(
+    this.user, {
+    this.trailing,
+    this.below,
+    this.onLongPress,
+    this.longPressHint,
+    super.key,
+  });
 
   final FriendUser user;
   final Widget? trailing;
 
   /// Actions under the name.
   final Widget? below;
+
+  /// Makes the whole row respond to a long press, described by
+  /// [longPressHint]. Not for rows with actions.
+  final VoidCallback? onLongPress;
+  final String? longPressHint;
 
   static const _avatarGap = 14.0;
   static const _usernameSize = 13.0;
@@ -234,7 +253,7 @@ class _Row extends StatelessWidget {
         ],
       ),
     );
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.screen,
         vertical: 10,
@@ -265,6 +284,13 @@ class _Row extends StatelessWidget {
             trailing!,
           ],
         ],
+      ),
+    );
+    if (onLongPress == null) return row;
+    return MergeSemantics(
+      child: Semantics(
+        onLongPressHint: longPressHint,
+        child: InkWell(onLongPress: onLongPress, child: row),
       ),
     );
   }
