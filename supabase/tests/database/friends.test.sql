@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(28);
+select plan(30);
 
 -- A verified account, finished unless `username` is null.
 create function pg_temp.add_user(user_id uuid, username text default null)
@@ -174,6 +174,17 @@ select results_eq(
   $$select relation from public.search_user('alice')$$,
   $$values ('friends')$$,
   'a friendship is seen from both sides'
+);
+-- Bob has the higher id in his friendship with Alice, and has asked Erin.
+select results_eq(
+  'select username from public.profiles order by username',
+  $$values ('alice'), ('bob'), ('erin')$$,
+  'the higher-id friend sees the other profile too'
+);
+select results_eq(
+  'select lower_user_id, higher_user_id from public.friendships',
+  $$values (pg_temp.uid('a'), pg_temp.uid('b'))$$,
+  'the higher-id friend reads the friendship too'
 );
 
 set local role anon;
