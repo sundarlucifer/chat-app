@@ -30,31 +30,69 @@ void main() {
 
   tearDown(() => lists.close());
 
-  test('starts loading and fetches', () async {
+  test('fetches before the cache has been read', () async {
     final cubit = FriendsCubit(friends);
     addTearDown(cubit.close);
 
-    expect(cubit.state, const FriendsLoading());
+    expect(cubit.state, const FriendsInitial());
     verify(friends.refresh).called(1);
   });
 
   blocTest<FriendsCubit, FriendsState>(
-    'shows the lists once there is a cache, ignoring the unfetched one',
+    'loads while the cache is unfetched, then shows the lists',
     build: () => FriendsCubit(friends),
     act: (_) => lists
       ..add(null)
       ..add(cached),
-    expect: () => [const FriendsLoaded(cached)],
+    expect: () => [const FriendsLoading(), const FriendsLoaded(cached)],
   );
 
   blocTest<FriendsCubit, FriendsState>(
-    'fails when the first fetch fails with nothing cached',
+    'does not load when the lists are already cached',
+    build: () => FriendsCubit(friends),
+    act: (_) => lists.add(cached),
+    expect: () => [const FriendsLoaded(cached)],
+  );
+
+  test('fails when the first fetch fails with nothing cached', () async {
+    final fetch = Completer<void>();
+    when(friends.refresh).thenAnswer((_) => fetch.future);
+    final cubit = FriendsCubit(friends);
+    addTearDown(cubit.close);
+
+    lists.add(null);
+    await pumpEventQueue();
+    expect(cubit.state, const FriendsLoading());
+
+    fetch.completeError(const NetworkException());
+    await pumpEventQueue();
+    expect(cubit.state, const FriendsLoadFailed(AppErrorKind.network));
+  });
+
+  blocTest<FriendsCubit, FriendsState>(
+    'waits for the cache before reporting a failed fetch',
     setUp: () =>
         when(friends.refresh)
             .thenAnswer((_) async => throw const NetworkException()),
     build: () => FriendsCubit(friends),
-    act: (_) => lists.add(null),
+    act: (_) async {
+      await pumpEventQueue();
+      lists.add(null);
+    },
     expect: () => [const FriendsLoadFailed(AppErrorKind.network)],
+  );
+
+  blocTest<FriendsCubit, FriendsState>(
+    'shows the cache read after a failed fetch, without an error',
+    setUp: () =>
+        when(friends.refresh)
+            .thenAnswer((_) async => throw const NetworkException()),
+    build: () => FriendsCubit(friends),
+    act: (_) async {
+      await pumpEventQueue();
+      lists.add(cached);
+    },
+    expect: () => [const FriendsLoaded(cached)],
   );
 
   blocTest<FriendsCubit, FriendsState>(
@@ -80,6 +118,7 @@ void main() {
     },
     build: () => FriendsCubit(friends),
     act: (cubit) async {
+      lists.add(null);
       await pumpEventQueue();
       cubit.retry();
     },

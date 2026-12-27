@@ -26,6 +26,7 @@ class FriendsTab extends StatelessWidget {
       create: (context) => FriendsCubit(context.read<FriendsRepository>()),
       child: BlocBuilder<FriendsCubit, FriendsState>(
         builder: (context, state) => switch (state) {
+          FriendsInitial() => const SizedBox.shrink(),
           FriendsLoading() => const LoadingView(),
           FriendsLoadFailed(:final kind) => ErrorView(
             kind: kind,
@@ -71,7 +72,7 @@ class _Lists extends StatelessWidget {
               user,
               trailing: Text(
                 'Pending',
-                style: theme.textTheme.bodyMedium!.copyWith(color: muted),
+                style: theme.textTheme.bodySmall!.copyWith(color: muted),
               ),
             ),
         ],
@@ -79,7 +80,12 @@ class _Lists extends StatelessWidget {
         for (final user in lists.friends) _Row(user),
         if (lists.friends.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screen),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screen,
+              8,
+              AppSpacing.screen,
+              0,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -120,7 +126,8 @@ class _Header extends StatelessWidget {
         header: true,
         child: Text(
           text,
-          style: theme.textTheme.labelMedium!.copyWith(
+          style: theme.textTheme.labelSmall!.copyWith(
+            fontWeight: FontWeight.w700,
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
@@ -136,6 +143,8 @@ class _Row extends StatelessWidget {
   final Widget? trailing;
 
   static const _avatarGap = 14.0;
+  static const _usernameSize = 13.0;
+  static const _usernameLineHeight = 18.0;
 
   @override
   Widget build(BuildContext context) {
@@ -166,6 +175,8 @@ class _Row extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium!.copyWith(
+                      fontSize: _usernameSize,
+                      height: _usernameLineHeight / _usernameSize,
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),

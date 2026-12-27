@@ -9,6 +9,11 @@ sealed class FriendsState extends Equatable {
   List<Object?> get props => [];
 }
 
+/// The cache has not been read yet.
+final class FriendsInitial extends FriendsState {
+  const new();
+}
+
 /// Nothing cached yet, and the first fetch is running.
 final class FriendsLoading extends FriendsState {
   const new();

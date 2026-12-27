@@ -40,6 +40,9 @@ Fonts are bundled in `fonts/` (OFL); the app's `pubspec.yaml` loads them from th
 | Subtitle | Figtree | 400 | 15 / 22 |
 | Body | Figtree | 400 | 14 / 20 |
 | Label, helper | Figtree | 500 / 400 | 12 / 16 |
+| List section header | Figtree | 700 | 12 / 16 |
+| List row `@username` | Figtree | 400 | 13 / 18 |
+| List row status ("Pending") | Figtree | 400 | 12 / 16 |
 
 Bricolage Grotesque styles set the optical size (`opsz`) to their font size.
 

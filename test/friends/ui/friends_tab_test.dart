@@ -27,7 +27,12 @@ void main() {
     when(friends.refresh).thenAnswer((_) async {});
   });
 
-  Future<void> pumpTab(WidgetTester tester, Stream<FriendLists?> lists) async {
+  /// With [settle] false, only the first frame is drawn.
+  Future<void> pumpTab(
+    WidgetTester tester,
+    Stream<FriendLists?> lists, {
+    bool settle = true,
+  }) async {
     when(friends.watchLists).thenAnswer((_) => lists);
     final router = GoRouter(
       routes: [
@@ -48,7 +53,7 @@ void main() {
         child: MaterialApp.router(theme: AppTheme.dark(), routerConfig: router),
       ),
     );
-    await tester.pump();
+    if (settle) await tester.pump();
   }
 
   testWidgets('shows a spinner while the first load runs', (tester) async {
@@ -105,6 +110,19 @@ void main() {
     expect(find.text('add friend screen'), findsOneWidget);
   });
 
+  testWidgets('draws no spinner before cached lists arrive', (tester) async {
+    await pumpTab(
+      tester,
+      Stream.value(const FriendLists(friends: [dana])),
+      settle: false,
+    );
+    expect(find.byType(LoadingView), findsNothing);
+
+    await tester.pump();
+
+    expect(find.text('Dana Kim'), findsOneWidget);
+  });
+
   testWidgets('shows cached lists offline with no spinner', (tester) async {
     when(friends.refresh)
         .thenAnswer((_) async => throw const NetworkException());
@@ -123,6 +141,8 @@ void main() {
     when(friends.refresh)
         .thenAnswer((_) async => throw const NetworkException());
     await pumpTab(tester, lists.stream);
+    lists.add(null);
+    await tester.pumpAndSettle();
 
     when(friends.refresh)
         .thenAnswer((_) async => lists.add(const FriendLists(friends: [dana])));
