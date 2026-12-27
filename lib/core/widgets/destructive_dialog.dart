@@ -68,6 +68,9 @@ class DestructiveDialog extends StatelessWidget {
   static const double _fontSize = 14;
   static const double _spinnerSize = 22;
   static const double _noticeIconSize = 20;
+  static const double _noticeGap = 8;
+  static const double _noticeFontSize = 13;
+  static const double _noticeLineHeight = 18;
 
   @override
   Widget build(BuildContext context) {
@@ -97,11 +100,13 @@ class DestructiveDialog extends StatelessWidget {
                         size: _noticeIconSize,
                         color: scheme.error,
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: _noticeGap),
                       Expanded(
                         child: Text(
                           notice!.text,
                           style: theme.textTheme.bodyMedium!.copyWith(
+                            fontSize: _noticeFontSize,
+                            height: _noticeLineHeight / _noticeFontSize,
                             color: scheme.error,
                           ),
                         ),

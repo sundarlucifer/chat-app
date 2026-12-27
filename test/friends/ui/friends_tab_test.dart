@@ -392,6 +392,28 @@ void main() {
     });
   });
 
+  // A request accepted between the two fetches is listed twice until the next.
+  for (final (section, both) in const [
+    ('incoming', FriendLists(incoming: [sam], friends: [dana, sam])),
+    ('outgoing', FriendLists(outgoing: [sam], friends: [dana, sam])),
+  ]) {
+    testWidgets('a user also in $section requests can leave them', (
+      tester,
+    ) async {
+      final cache = StreamController<FriendLists?>();
+      addTearDown(cache.close);
+      cache.add(both);
+      await pumpTab(tester, cache.stream);
+
+      cache.add(const FriendLists(friends: [dana, sam]));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Dana Kim'), findsOneWidget);
+      expect(find.text('Sam Ortiz'), findsOneWidget);
+    });
+  }
+
   group('unfriend', () {
     const lists = FriendLists(incoming: [sam], friends: [dana]);
     const offlineText = "No connection. Try again once you're back online.";

@@ -45,11 +45,18 @@ class _UnfriendDialog extends StatelessWidget {
           listener: (context, _) => context.read<UnfriendCubit>().reconnected(),
         ),
       ],
-      child: Builder(builder: _buildDialog),
+      child: _UnfriendContent(user),
     );
   }
+}
 
-  Widget _buildDialog(BuildContext context) {
+class _UnfriendContent extends StatelessWidget {
+  const new(this.user);
+
+  final FriendUser user;
+
+  @override
+  Widget build(BuildContext context) {
     final state = context.watch<UnfriendCubit>().state;
     final offline =
         context.watch<ConnectivityCubit>().state == ConnectivityStatus.offline;

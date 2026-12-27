@@ -81,6 +81,7 @@ class _Lists extends StatelessWidget {
           unawaited(context.read<FriendActionsCubit>().perform(action, user));
     }
 
+    // Keys name the section, since a user can be listed in two for a moment.
     return ListView(
       padding: const EdgeInsets.only(bottom: AppSpacing.screen),
       children: [
@@ -89,7 +90,7 @@ class _Lists extends StatelessWidget {
           for (final user in lists.incoming)
             _Row(
               user,
-              key: ValueKey(user.id),
+              key: ValueKey(('incoming', user.id)),
               // Wraps when the text is large.
               below: Wrap(
                 spacing: 8,
@@ -115,7 +116,7 @@ class _Lists extends StatelessWidget {
           for (final user in lists.outgoing)
             _Row(
               user,
-              key: ValueKey(user.id),
+              key: ValueKey(('outgoing', user.id)),
               trailing: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -139,7 +140,7 @@ class _Lists extends StatelessWidget {
         for (final user in lists.friends)
           _Row(
             user,
-            key: ValueKey(user.id),
+            key: ValueKey(('friend', user.id)),
             onLongPress: () => unawaited(showUnfriendDialog(context, user)),
             longPressHint: 'Unfriend',
           ),
