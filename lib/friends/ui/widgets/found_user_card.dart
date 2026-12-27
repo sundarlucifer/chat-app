@@ -2,19 +2,36 @@ import 'package:chat_app/core/theme/app_metrics.dart';
 import 'package:chat_app/core/widgets/app_button.dart';
 import 'package:chat_app/core/widgets/initials_avatar.dart';
 import 'package:chat_app/friends/data/found_user.dart';
+import 'package:chat_app/friends/data/friend_action.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A search result, with what can be done about it.
 class FoundUserCard extends StatelessWidget {
-  const new({required this.user, super.key});
+  const new({
+    required this.user,
+    required this.onAction,
+    this.inProgress,
+    this.sendFailed = false,
+    super.key,
+  });
 
   static const double _buttonHeight = 48;
 
   final FoundUser user;
 
-  // The actions are wired in S-18. A callback, not null, keeps the enabled
-  // look until then.
-  static void _notWired() {}
+  final ValueChanged<FriendAction> onAction;
+
+  /// The action running on [user], if any.
+  final FriendAction? inProgress;
+
+  /// The last request didn't reach the server.
+  final bool sendFailed;
+
+  /// Null, so disabled, while another action is running.
+  VoidCallback? _onPressed(FriendAction action) =>
+      inProgress == null || inProgress == action
+      ? () => onAction(action)
+      : null;
 
   @override
   Widget build(BuildContext context) {
@@ -30,23 +47,31 @@ class FoundUserCard extends StatelessWidget {
       FriendRelation.incoming => 'Sent you a friend request',
     };
     final actions = switch (user.relation) {
-      FriendRelation.none => const AppButton.primary(
-        label: 'Send request',
-        onPressed: _notWired,
+      FriendRelation.none => AppButton.primary(
+        label: sendFailed ? 'Try again' : 'Send request',
+        onPressed: _onPressed(FriendAction.send),
+        inProgress: inProgress == FriendAction.send,
         height: _buttonHeight,
       ),
-      FriendRelation.outgoing => const _ButtonRow([
+      FriendRelation.outgoing => _ButtonRow([
         AppButton.secondary(
           label: 'Cancel request',
-          onPressed: _notWired,
+          onPressed: _onPressed(FriendAction.cancel),
+          inProgress: inProgress == FriendAction.cancel,
           small: true,
         ),
       ]),
-      FriendRelation.incoming => const _ButtonRow([
-        AppButton.primary(label: 'Accept', onPressed: _notWired, small: true),
+      FriendRelation.incoming => _ButtonRow([
+        AppButton.primary(
+          label: 'Accept',
+          onPressed: _onPressed(FriendAction.accept),
+          inProgress: inProgress == FriendAction.accept,
+          small: true,
+        ),
         AppButton.secondary(
           label: 'Decline',
-          onPressed: _notWired,
+          onPressed: _onPressed(FriendAction.decline),
+          inProgress: inProgress == FriendAction.decline,
           small: true,
         ),
       ]),
@@ -87,6 +112,14 @@ class FoundUserCard extends StatelessWidget {
               // A small button's tap target adds 6 above and below it.
               SizedBox(height: user.relation == FriendRelation.none ? 20 : 14),
               actions,
+            ],
+            if (sendFailed && user.relation == FriendRelation.none) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Something went wrong.',
+                textAlign: TextAlign.center,
+                style: muted.copyWith(color: theme.colorScheme.error),
+              ),
             ],
           ],
         ),

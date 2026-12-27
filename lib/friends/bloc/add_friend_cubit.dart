@@ -39,4 +39,36 @@ class AddFriendCubit extends Cubit<AddFriendState> {
     }
     if (!isClosed && request == _request) emit(result);
   }
+
+  /// An action left the user with [userId] in [relation].
+  void relationChanged(String userId, FriendRelation relation) {
+    final current = state;
+    if (current is! AddFriendFound || current.user.id != userId) return;
+    final user = current.user;
+    emit(
+      AddFriendFound(
+        FoundUser(
+          id: user.id,
+          username: user.username,
+          displayName: user.displayName,
+          relation: relation,
+        ),
+      ),
+    );
+  }
+
+  /// Looks the shown user up again, keeping the result on screen meanwhile
+  /// and if that fails.
+  Future<void> reload() async {
+    final current = state;
+    if (current is! AddFriendFound) return;
+    final request = ++_request;
+    try {
+      final user = await _friends.search(current.user.username);
+      if (isClosed || request != _request) return;
+      emit(user == null ? const AddFriendNotFound() : AddFriendFound(user));
+    } on Exception {
+      // The offline state shows itself, and the old result can be retried.
+    }
+  }
 }

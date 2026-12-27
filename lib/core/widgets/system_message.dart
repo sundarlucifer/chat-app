@@ -12,6 +12,7 @@ class SystemMessage extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.success = false,
+    this.info = false,
     super.key,
   });
 
@@ -23,6 +24,9 @@ class SystemMessage extends StatelessWidget {
 
   /// Colors the icon for good news instead of an error.
   final bool success;
+
+  /// Colors the icon for news that is neither good nor an error.
+  final bool info;
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +51,8 @@ class SystemMessage extends StatelessWidget {
               size: 20,
               color: success
                   ? theme.extension<AppColors>()!.success
+                  : info
+                  ? theme.colorScheme.secondary
                   : theme.colorScheme.error,
             ),
             const SizedBox(width: 10),

@@ -4,6 +4,7 @@ import 'package:chat_app/core/db/app_database.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
 import 'package:chat_app/friends/data/found_user.dart';
+import 'package:chat_app/friends/data/friend_action.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:drift/drift.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -22,6 +23,9 @@ class FriendsRepository {
   final AppDatabase _database;
 
   static const _profile = 'id, username, display_name';
+
+  /// Counts the actions cached, so that a fetch overtaken by one is redone.
+  int _actions = 0;
 
   /// The cached lists of the signed-in account, and every later change to
   /// them. Null until [refresh] has succeeded once, and when signed out.
@@ -45,30 +49,120 @@ class FriendsRepository {
   Future<void> refresh() async {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) throw const ServerException();
-    final (requests, friendships) = await _run(() async {
-      // Requests first: one accepted in between then shows up twice until the
-      // next fetch, rather than not at all.
-      final requests = await _client
-          .from('friend_requests')
-          .select(
-            'sender_id, recipient_id, created_at, '
-            'sender:profiles!friend_requests_sender_id_fkey($_profile), '
-            'recipient:profiles!friend_requests_recipient_id_fkey($_profile)',
-          );
-      final friendships = await _client
-          .from('friendships')
-          .select(
-            'lower_user_id, higher_user_id, '
-            'lower:profiles!friendships_lower_user_id_fkey($_profile), '
-            'higher:profiles!friendships_higher_user_id_fkey($_profile)',
-          );
-      return (requests, friendships);
-    });
+    late List<Map<String, dynamic>> requests;
+    late List<Map<String, dynamic>> friendships;
+    int actions;
+    do {
+      actions = _actions;
+      await _run(() async {
+        // Requests first: one accepted in between then shows up twice until
+        // the next fetch, rather than not at all. No retries, so that with
+        // no network the failure shows at once.
+        requests = await _client
+            .from('friend_requests')
+            .select(
+              'sender_id, recipient_id, created_at, '
+              'sender:profiles!friend_requests_sender_id_fkey($_profile), '
+              'recipient:profiles!friend_requests_recipient_id_fkey($_profile)',
+            )
+            .retry(enabled: false);
+        friendships = await _client
+            .from('friendships')
+            .select(
+              'lower_user_id, higher_user_id, '
+              'lower:profiles!friendships_lower_user_id_fkey($_profile), '
+              'higher:profiles!friendships_higher_user_id_fkey($_profile)',
+            )
+            .retry(enabled: false);
+      });
+    } while (actions != _actions);
     await _database.transaction(() async {
       // A response that arrives after logout must not refill a wiped cache.
       if (_client.auth.currentUser?.id != userId) return;
       await _cache(userId, requests, friendships);
     });
+  }
+
+  /// Sends, cancels, accepts or declines a friend request, and caches the
+  /// outcome. Returns how [user] now relates to the signed-in account, or null
+  /// if the request was no longer there.
+  Future<FriendRelation?> perform(FriendAction action, FriendUser user) async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) throw const ServerException();
+    final (function, parameter) = switch (action) {
+      FriendAction.send => ('send_friend_request', 'p_recipient_id'),
+      FriendAction.cancel => ('cancel_friend_request', 'p_recipient_id'),
+      FriendAction.accept => ('accept_friend_request', 'p_sender_id'),
+      FriendAction.decline => ('decline_friend_request', 'p_sender_id'),
+    };
+    final result = await _run(
+      () => _client.rpc<String>(function, params: {parameter: user.id}),
+    );
+    final relation = switch (result) {
+      'sent' || 'already_sent' => FriendRelation.outgoing,
+      'friends' || 'already_friends' || 'accepted' => FriendRelation.friends,
+      'cancelled' || 'declined' => FriendRelation.none,
+      'request_gone' => null,
+      _ => throw const ServerException(),
+    };
+    _actions++;
+    await _database.transaction(() async {
+      if (_client.auth.currentUser?.id != userId) return;
+      await _cacheRelation(userId, user, relation);
+    });
+    if (relation == null) {
+      // The server has moved on: find out where to.
+      try {
+        await refresh();
+      } on NetworkException {
+        // The request is already dropped from the cache.
+      } on ServerException {
+        // Likewise.
+      }
+    }
+    return relation;
+  }
+
+  Future<void> _cacheRelation(
+    String ownerId,
+    FriendUser user,
+    FriendRelation? relation,
+  ) async {
+    await (_database.delete(_database.cachedFriendRequests)..where(
+          (row) => row.ownerId.equals(ownerId) & row.userId.equals(user.id),
+        ))
+        .go();
+    // A gone request says nothing about the friendship.
+    if (relation == null) return;
+    await (_database.delete(_database.cachedFriends)..where(
+          (row) => row.ownerId.equals(ownerId) & row.userId.equals(user.id),
+        ))
+        .go();
+    if (relation == FriendRelation.outgoing) {
+      await _database
+          .into(_database.cachedFriendRequests)
+          .insert(
+            CachedFriendRequestsCompanion.insert(
+              ownerId: ownerId,
+              userId: user.id,
+              username: user.username,
+              displayName: user.displayName,
+              incoming: false,
+              createdAtMicros: DateTime.now().microsecondsSinceEpoch,
+            ),
+          );
+    } else if (relation == FriendRelation.friends) {
+      await _database
+          .into(_database.cachedFriends)
+          .insert(
+            CachedFriendsCompanion.insert(
+              ownerId: ownerId,
+              userId: user.id,
+              username: user.username,
+              displayName: user.displayName,
+            ),
+          );
+    }
   }
 
   Future<void> _cache(

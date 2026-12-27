@@ -125,4 +125,45 @@ void main() {
 
     await expectLater(search, completes);
   });
+
+  group('after a friend action', () {
+    FoundUser related(FriendRelation relation) => FoundUser(
+      id: dana.id,
+      username: dana.username,
+      displayName: dana.displayName,
+      relation: relation,
+    );
+
+    blocTest<AddFriendCubit, AddFriendState>(
+      'shows the new relation of the user found',
+      build: build,
+      seed: () => const AddFriendFound(dana),
+      act: (cubit) => cubit
+        ..relationChanged('other', FriendRelation.friends)
+        ..relationChanged(dana.id, FriendRelation.friends),
+      expect: () => [AddFriendFound(related(FriendRelation.friends))],
+    );
+
+    blocTest<AddFriendCubit, AddFriendState>(
+      'looks the user up again without a spinner',
+      setUp: () =>
+          when(() => friends.search('dana_k'))
+              .thenAnswer((_) async => related(FriendRelation.incoming)),
+      build: build,
+      seed: () => const AddFriendFound(dana),
+      act: (cubit) => cubit.reload(),
+      expect: () => [AddFriendFound(related(FriendRelation.incoming))],
+    );
+
+    blocTest<AddFriendCubit, AddFriendState>(
+      'keeps the result when looking it up again fails',
+      setUp: () =>
+          when(() => friends.search('dana_k'))
+              .thenAnswer((_) async => throw const NetworkException()),
+      build: build,
+      seed: () => const AddFriendFound(dana),
+      act: (cubit) => cubit.reload(),
+      expect: () => const <AddFriendState>[],
+    );
+  });
 }

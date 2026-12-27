@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
+import 'package:chat_app/core/connectivity/connectivity_status.dart';
+import 'package:chat_app/core/errors/app_error_kind.dart';
 import 'package:chat_app/core/theme/app_metrics.dart';
 import 'package:chat_app/core/username/username.dart';
 import 'package:chat_app/core/widgets/app_button.dart';
@@ -7,8 +10,13 @@ import 'package:chat_app/core/widgets/app_text_field.dart';
 import 'package:chat_app/core/widgets/failure_notice.dart';
 import 'package:chat_app/core/widgets/lowercase_formatter.dart';
 import 'package:chat_app/friends/bloc/add_friend_cubit.dart';
+import 'package:chat_app/friends/bloc/friend_actions_cubit.dart';
+import 'package:chat_app/friends/data/found_user.dart';
+import 'package:chat_app/friends/data/friend_action.dart';
+import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
 import 'package:chat_app/friends/ui/widgets/found_user_card.dart';
+import 'package:chat_app/friends/ui/widgets/friend_action_notice.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,10 +27,47 @@ class AddFriendScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (context) => AddFriendCubit(context.read<FriendsRepository>()),
-      child: const _SearchForm(),
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (context) =>
+              AddFriendCubit(context.read<FriendsRepository>()),
+        ),
+        BlocProvider(
+          create: (context) =>
+              FriendActionsCubit(context.read<FriendsRepository>()),
+        ),
+      ],
+      child: BlocListener<FriendActionsCubit, FriendActionsState>(
+        listenWhen: (previous, current) => previous.outcome != current.outcome,
+        listener: _onOutcome,
+        child: const _SearchForm(),
+      ),
     );
+  }
+
+  void _onOutcome(BuildContext context, FriendActionsState state) {
+    final search = context.read<AddFriendCubit>();
+    switch (state.outcome) {
+      case null:
+        break;
+      case FriendActionDone(:final user, :final relation):
+        search.relationChanged(user.id, relation);
+      case FriendRequestGone():
+        showRequestGoneNotice(context);
+        unawaited(search.reload());
+      // Offline shows itself, and a failed send shows on the card.
+      case FriendActionFailed(kind: AppErrorKind.network) ||
+          FriendActionFailed(action: FriendAction.send):
+        break;
+      case FriendActionFailed(:final action, :final user, :final kind):
+        final actions = context.read<FriendActionsCubit>();
+        showFailedActionNotice(
+          context,
+          kind,
+          onRetry: () => unawaited(actions.perform(action, user)),
+        );
+    }
   }
 }
 
@@ -57,6 +102,8 @@ class _SearchFormState extends State<_SearchForm> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final offline =
+        context.watch<ConnectivityCubit>().state == ConnectivityStatus.offline;
 
     return Scaffold(
       appBar: AppBar(
@@ -116,16 +163,18 @@ class _SearchFormState extends State<_SearchForm> {
                   AddFriendInvalid() => const SizedBox.shrink(),
                   AddFriendSearching() => const _Searching(),
                   AddFriendNotFound() => const _CenteredNote('No user found'),
+                  // Nothing can be done offline, so say so instead.
+                  AddFriendFound() when offline => _Failure(
+                    kind: AppErrorKind.network,
+                    onRetry: _search,
+                  ),
                   AddFriendFound(:final user) => Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.buttonTop),
-                    child: FoundUserCard(user: user),
+                    child: _Result(user),
                   ),
-                  AddFriendFailed(:final kind) => Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.buttonTop),
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: FailureNotice(kind: kind, onRetry: _search),
-                    ),
+                  AddFriendFailed(:final kind) => _Failure(
+                    kind: kind,
+                    onRetry: _search,
                   ),
                 },
               ],
@@ -135,6 +184,53 @@ class _SearchFormState extends State<_SearchForm> {
       ),
     );
   }
+}
+
+class _Result extends StatelessWidget {
+  const new(this.user);
+
+  final FoundUser user;
+
+  @override
+  Widget build(BuildContext context) {
+    final actions = context.watch<FriendActionsCubit>().state;
+    final outcome = actions.outcome;
+    return FoundUserCard(
+      user: user,
+      inProgress: actions.inProgress[user.id],
+      sendFailed:
+          outcome is FriendActionFailed &&
+          outcome.action == FriendAction.send &&
+          outcome.kind == AppErrorKind.unexpected &&
+          outcome.user.id == user.id,
+      onAction: (action) => unawaited(
+        context.read<FriendActionsCubit>().perform(
+          action,
+          FriendUser(
+            id: user.id,
+            username: user.username,
+            displayName: user.displayName,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Failure extends StatelessWidget {
+  const new({required this.kind, required this.onRetry});
+
+  final AppErrorKind kind;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.buttonTop),
+    child: Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: FailureNotice(kind: kind, onRetry: onRetry),
+    ),
+  );
 }
 
 /// Space above the line or spinner that stands in for a result.
