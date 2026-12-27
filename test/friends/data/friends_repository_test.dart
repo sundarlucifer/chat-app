@@ -245,6 +245,34 @@ void main() {
 
     setUp(signIn);
 
+    test(
+      'a refresh asked for during a fetch joins it and fetches again',
+      () async {
+        final gate = Completer<void>();
+        serve(before: () => gate.future);
+
+        final first = friends.refresh();
+        final second = friends.refresh();
+        final third = friends.refresh();
+        gate.complete();
+        await Future.wait([first, second, third]);
+
+        expect(log, hasLength(4));
+        await friends.refresh();
+        expect(log, hasLength(6));
+      },
+    );
+
+    test('a failed fetch does not block the next one', () async {
+      respond = (_) async => throw ClientException('down');
+      await expectLater(friends.refresh(), throwsA(isA<NetworkException>()));
+      serve();
+
+      await friends.refresh();
+
+      expect(await friends.watchLists().first, const FriendLists());
+    });
+
     test('are null until first fetched', () async {
       expect(await friends.watchLists().first, isNull);
     });
@@ -361,6 +389,10 @@ void main() {
       await expectLater(friends.refresh(), throwsA(isA<ServerException>()));
       expect(await friends.watchLists().first, isNull);
     });
+  });
+
+  test('has no remote changes to watch when signed out', () async {
+    expect(await friends.watchRemoteChanges().isEmpty, isTrue);
   });
 
   group('friend actions', () {

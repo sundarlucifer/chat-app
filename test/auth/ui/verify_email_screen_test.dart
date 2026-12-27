@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/auth/ui/widgets/code_input.dart';
+import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
 import 'package:chat_app/core/router/app_router.dart';
@@ -38,6 +39,11 @@ void main() {
       MultiRepositoryProvider(
         providers: [
           RepositoryProvider<AuthRepository>.value(value: auth),
+          RepositoryProvider<ConnectivityRepository>(
+            create: (_) =>
+                ConnectivityRepository(hasNetwork: const Stream.empty()),
+            dispose: (repository) => unawaited(repository.dispose()),
+          ),
           RepositoryProvider<FriendsRepository>.value(
             value: MockFriendsRepository(),
           ),

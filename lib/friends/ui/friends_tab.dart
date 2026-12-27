@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
-import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/connectivity/connectivity_status.dart';
 import 'package:chat_app/core/router/app_routes.dart';
 import 'package:chat_app/core/theme/app_metrics.dart';
@@ -31,10 +30,7 @@ class FriendsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (context) => FriendsCubit(
-        context.read<FriendsRepository>(),
-        context.read<ConnectivityRepository>(),
-      ),
+      create: (context) => FriendsCubit(context.read<FriendsRepository>()),
       child: BlocBuilder<FriendsCubit, FriendsState>(
         builder: (context, state) => switch (state) {
           FriendsInitial() => const SizedBox.shrink(),

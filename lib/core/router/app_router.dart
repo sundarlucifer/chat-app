@@ -8,10 +8,17 @@ import 'package:chat_app/auth/ui/sign_up_screen.dart';
 import 'package:chat_app/auth/ui/splash_screen.dart';
 import 'package:chat_app/auth/ui/verify_email_screen.dart';
 import 'package:chat_app/chat/ui/home_screen.dart';
+import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/router/app_routes.dart';
+import 'package:chat_app/core/sync/sync_cubit.dart';
+import 'package:chat_app/core/sync/sync_scope.dart';
+import 'package:chat_app/friends/data/friends_repository.dart';
 import 'package:chat_app/friends/ui/add_friend_screen.dart';
 import 'package:chat_app/friends/ui/friend_actions_scope.dart';
 import 'package:chat_app/friends/ui/friends_tab.dart';
+import 'package:chat_app/friends/ui/friends_tab_icon.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 /// The routes that don't need a session. Every other one does.
@@ -23,6 +30,17 @@ const _signedOutRoutes = <String>{
   AppRoutes.forgotPassword,
   AppRoutes.resetPassword,
 };
+
+/// The catch-up, in order (PRD 3.4), and what sets it off.
+SyncCubit _createSync(BuildContext context) {
+  final friends = context.read<FriendsRepository>();
+  final connectivity = context.read<ConnectivityRepository>();
+  return SyncCubit(
+    connectivity: connectivity,
+    steps: [friends.refresh],
+    triggers: [friends.watchRemoteChanges(), connectivity.networkRestored],
+  );
+}
 
 GoRouter createRouter({
   required AuthRepository auth,
@@ -79,8 +97,15 @@ GoRouter createRouter({
     // Signed in.
     GoRoute(
       path: AppRoutes.home,
-      builder: (context, state) =>
-          const FriendActionsScope(child: HomeScreen(friendsTab: FriendsTab())),
+      builder: (context, state) => const SyncScope(
+        create: _createSync,
+        child: FriendActionsScope(
+          child: HomeScreen(
+            friendsTab: FriendsTab(),
+            friendsIcon: FriendsTabIcon(),
+          ),
+        ),
+      ),
     ),
     GoRoute(
       path: AppRoutes.settings,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/auth/data/profile.dart';
 import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
@@ -16,7 +18,11 @@ import '../../helpers/mock_auth_repository.dart';
 import '../../helpers/mock_friends_repository.dart';
 
 void main() {
-  Future<void> pumpHome(WidgetTester tester) async {
+  Future<void> pumpHome(
+    WidgetTester tester, {
+    Stream<FriendLists?>? lists,
+    Stream<bool> hasNetwork = const Stream.empty(),
+  }) async {
     final auth = MockAuthRepository();
     when(() => auth.signedInEmail).thenReturn('maya@example.com');
     when(auth.watchProfile).thenAnswer(
@@ -26,19 +32,24 @@ void main() {
     );
     when(auth.refreshProfile).thenAnswer((_) async {});
     final friends = MockFriendsRepository();
+    final cached = lists?.asBroadcastStream();
     when(friends.watchLists).thenAnswer(
-      (_) => Stream.value(
-        const FriendLists(
-          friends: [
-            FriendUser(id: 'id-1', username: 'dana_k', displayName: 'Dana Kim'),
-          ],
-        ),
-      ),
+      (_) =>
+          cached ??
+          Stream.value(
+            const FriendLists(
+              friends: [
+                FriendUser(
+                  id: 'id-1',
+                  username: 'dana_k',
+                  displayName: 'Dana Kim',
+                ),
+              ],
+            ),
+          ),
     );
     when(friends.refresh).thenAnswer((_) async {});
-    final connectivity = ConnectivityRepository(
-      hasNetwork: const Stream.empty(),
-    );
+    final connectivity = ConnectivityRepository(hasNetwork: hasNetwork);
     addTearDown(connectivity.dispose);
     final router = createRouter(auth: auth, initialLocation: AppRoutes.home);
     addTearDown(router.dispose);
@@ -99,5 +110,42 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(title('Friends'), findsOneWidget);
+  });
+
+  testWidgets('badges the Friends tab with the incoming requests', (
+    tester,
+  ) async {
+    final lists = StreamController<FriendLists?>();
+    addTearDown(lists.close);
+    await pumpHome(tester, lists: lists.stream);
+    Badge badge() => tester.widget<Badge>(find.byType(Badge));
+    expect(badge().isLabelVisible, isFalse);
+
+    FriendUser user(String id) =>
+        FriendUser(id: id, username: id, displayName: id);
+    lists.add(FriendLists(incoming: [user('one'), user('two')]));
+    await tester.pumpAndSettle();
+
+    expect(badge().isLabelVisible, isTrue);
+    expect(find.text('2'), findsOneWidget);
+  });
+
+  testWidgets('shows the banner while offline on both tabs', (tester) async {
+    final network = StreamController<bool>();
+    addTearDown(network.close);
+    await pumpHome(tester, hasNetwork: network.stream);
+    expect(find.text('No connection'), findsNothing);
+
+    network.add(false);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('No connection'), findsOneWidget);
+
+    await tester.tap(find.text('Friends'));
+    await tester.pump();
+    expect(find.text('No connection'), findsOneWidget);
+
+    // Ends the retry timer.
+    await tester.pumpWidget(const SizedBox());
   });
 }

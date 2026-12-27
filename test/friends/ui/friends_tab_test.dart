@@ -6,6 +6,8 @@ import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
 import 'package:chat_app/core/router/app_routes.dart';
+import 'package:chat_app/core/sync/sync_cubit.dart';
+import 'package:chat_app/core/sync/sync_scope.dart';
 import 'package:chat_app/core/theme/app_theme.dart';
 import 'package:chat_app/core/widgets/app_button.dart';
 import 'package:chat_app/core/widgets/loading_view.dart';
@@ -301,8 +303,15 @@ void main() {
           tester,
           // The tab listens again each time it is opened.
           Stream.multi((controller) => controller.add(lists)),
-          screen: const FriendActionsScope(
-            child: HomeScreen(friendsTab: FriendsTab()),
+          screen: SyncScope(
+            create: (_) =>
+                SyncCubit(steps: const [], connectivity: connectivity),
+            child: const FriendActionsScope(
+              child: HomeScreen(
+                friendsTab: FriendsTab(),
+                friendsIcon: Icon(Icons.group_outlined),
+              ),
+            ),
           ),
         );
         await openTab(tester, 'Friends');

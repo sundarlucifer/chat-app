@@ -132,6 +132,22 @@ void main() {
     });
   });
 
+  test('reports a network coming back only while offline', () async {
+    var restored = 0;
+    repository.networkRestored.listen((_) => restored++);
+
+    hasNetwork.add(true);
+    await pumpEventQueue();
+    expect(restored, 0);
+
+    hasNetwork
+      ..add(false)
+      ..add(true);
+    await pumpEventQueue();
+    expect(restored, 1);
+    expect(repository.status, ConnectivityStatus.offline);
+  });
+
   test('stops listening to the OS when disposed', () async {
     await repository.dispose();
 
