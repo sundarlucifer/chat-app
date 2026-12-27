@@ -6,6 +6,7 @@ import 'package:chat_app/core/connectivity/os_network.dart';
 import 'package:chat_app/core/data/supabase_backend.dart';
 import 'package:chat_app/core/db/app_database.dart';
 import 'package:chat_app/core/logging/app_logger.dart';
+import 'package:chat_app/friends/data/friends_repository.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,6 +29,7 @@ Future<void> main() async {
       database: database,
       connectivity: connectivity,
       auth: AuthRepository(supabase, connectivity, database),
+      friends: FriendsRepository(supabase, connectivity),
     ),
   );
 }

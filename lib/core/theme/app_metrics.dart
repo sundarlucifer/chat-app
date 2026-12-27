@@ -61,4 +61,20 @@ abstract final class AppRadii {
     bottomLeft: Radius.circular(8),
     bottomRight: Radius.circular(24),
   );
+
+  /// The large avatar on a search result.
+  static const BorderRadius avatarLarge = BorderRadius.only(
+    topLeft: Radius.circular(36),
+    topRight: Radius.circular(36),
+    bottomLeft: Radius.circular(12),
+    bottomRight: Radius.circular(36),
+  );
+
+  /// The search result card, shaped like a received message.
+  static const BorderRadius card = BorderRadius.only(
+    topLeft: Radius.circular(28),
+    topRight: Radius.circular(28),
+    bottomLeft: Radius.circular(8),
+    bottomRight: Radius.circular(28),
+  );
 }

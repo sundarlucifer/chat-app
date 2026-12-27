@@ -9,6 +9,7 @@ abstract final class AppRoutes {
   static const accountDetails = '/signup/details';
   static const login = '/login';
   static const home = '/home';
+  static const addFriend = '/friends/add';
 
   /// The query parameter naming the address a code was sent to.
   static const emailParameter = 'email';

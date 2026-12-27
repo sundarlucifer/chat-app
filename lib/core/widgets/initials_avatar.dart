@@ -4,11 +4,16 @@ import 'package:material_ui/material_ui.dart';
 
 /// The initials of a display name; the app has no profile photos.
 class InitialsAvatar extends StatelessWidget {
-  const new({required this.name, super.key});
+  const new({required this.name, this.large = false, super.key});
 
   static const double _size = 48;
+  static const double _largeSize = 72;
+  static const double _largeFontSize = 24;
 
   final String name;
+
+  /// The size on a search result.
+  final bool large;
 
   /// First letter of the first and last words, uppercased.
   static String initialsOf(String name) {
@@ -27,12 +32,12 @@ class InitialsAvatar extends StatelessWidget {
       label: name,
       excludeSemantics: true,
       child: Container(
-        width: _size,
-        height: _size,
+        width: large ? _largeSize : _size,
+        height: large ? _largeSize : _size,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: theme.extension<AppColors>()!.avatar,
-          borderRadius: AppRadii.avatar,
+          borderRadius: large ? AppRadii.avatarLarge : AppRadii.avatar,
         ),
         // The box has a fixed size, so large system text must not clip.
         child: Text(
@@ -40,6 +45,10 @@ class InitialsAvatar extends StatelessWidget {
           textScaler: TextScaler.noScaling,
           style: theme.textTheme.titleMedium!.copyWith(
             color: theme.colorScheme.secondary,
+            fontSize: large ? _largeFontSize : null,
+            fontVariations: large
+                ? const [FontVariation('opsz', _largeFontSize)]
+                : null,
           ),
         ),
       ),

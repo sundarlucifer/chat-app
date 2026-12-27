@@ -2,6 +2,7 @@ import 'package:chat_app/auth/bloc/display_name.dart';
 import 'package:chat_app/auth/bloc/password_error.dart';
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/core/errors/app_error_kind.dart';
+import 'package:chat_app/core/username/username.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -14,8 +15,6 @@ class AccountDetailsCubit extends Cubit<AccountDetailsState> {
   new(this._auth) : super(const AccountDetailsEditing());
 
   static const int minPasswordLength = PasswordError.minLength;
-
-  static final _username = RegExp(r'^[a-z0-9_]{3,20}$');
 
   final AuthRepository _auth;
 
@@ -39,7 +38,7 @@ class AccountDetailsCubit extends Cubit<AccountDetailsState> {
     final errors = AccountDetailsEditing(
       passwordError: PasswordError.of(password),
       invalidDisplayName: !DisplayName.isValid(name),
-      invalidUsername: !_username.hasMatch(handle),
+      invalidUsername: !isValidUsername(handle),
     );
     if (errors.hasErrors) {
       emit(errors);

@@ -24,15 +24,22 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: Text(_tab == _chats ? 'Chats' : 'Friends'),
         actions: [
-          if (_tab == _chats)
-            Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.screen / 2),
-              child: IconButton(
-                tooltip: 'Settings',
-                icon: const Icon(Icons.tune),
-                onPressed: () => unawaited(context.push(AppRoutes.settings)),
-              ),
-            ),
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpacing.screen / 2),
+            child: _tab == _chats
+                ? IconButton(
+                    tooltip: 'Settings',
+                    icon: const Icon(Icons.tune),
+                    onPressed: () =>
+                        unawaited(context.push(AppRoutes.settings)),
+                  )
+                : IconButton(
+                    tooltip: 'Add friend',
+                    icon: const Icon(Icons.person_add_alt),
+                    onPressed: () =>
+                        unawaited(context.push(AppRoutes.addFriend)),
+                  ),
+          ),
         ],
       ),
       body: const SizedBox.expand(),

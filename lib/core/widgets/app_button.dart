@@ -13,6 +13,7 @@ class AppButton extends StatelessWidget {
     required this.onPressed,
     this.inProgress = false,
     this.small = false,
+    this.height = 56,
     super.key,
   }) : _primary = true;
 
@@ -21,6 +22,7 @@ class AppButton extends StatelessWidget {
     required this.onPressed,
     this.inProgress = false,
     this.small = false,
+    this.height = 56,
     super.key,
   }) : _primary = false;
 
@@ -33,6 +35,9 @@ class AppButton extends StatelessWidget {
   final bool inProgress;
 
   final bool small;
+
+  /// The large size's height.
+  final double height;
 
   final bool _primary;
 
@@ -57,7 +62,7 @@ class AppButton extends StatelessWidget {
         textStyle: small
             ? theme.textTheme.labelMedium
             : theme.textTheme.labelLarge,
-        minimumSize: small ? const Size(96, 36) : const Size.fromHeight(56),
+        minimumSize: small ? const Size(96, 36) : Size.fromHeight(height),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         tapTargetSize: MaterialTapTargetSize.padded,
         visualDensity: VisualDensity.standard,
