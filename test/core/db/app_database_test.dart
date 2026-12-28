@@ -11,11 +11,11 @@ void main() {
   setUp(() => db = AppDatabase(NativeDatabase.memory()));
   tearDown(() => db.close());
 
-  test('creates schema version 5 with foreign keys enforced', () async {
+  test('creates schema version 6 with foreign keys enforced', () async {
     final version = await db.customSelect('PRAGMA user_version').getSingle();
     final keys = await db.customSelect('PRAGMA foreign_keys').getSingle();
 
-    expect(version.read<int>('user_version'), 5);
+    expect(version.read<int>('user_version'), 6);
     expect(keys.read<int>('foreign_keys'), 1);
   });
 
@@ -71,6 +71,24 @@ void main() {
     expect(await db.select(db.conversations).get(), isEmpty);
     expect(await db.select(db.messages).get(), isEmpty);
     expect(await db.select(db.outboxMessages).get(), isEmpty);
+  });
+
+  test('upgrades a version 5 database', () async {
+    await db.close();
+    db = AppDatabase(
+      NativeDatabase.memory(
+        setup: (raw) => raw
+          ..execute(
+            'CREATE TABLE conversations (owner_id TEXT NOT NULL, '
+            'id TEXT NOT NULL, peer_id TEXT NOT NULL, '
+            'PRIMARY KEY (owner_id, id))',
+          )
+          ..execute("INSERT INTO conversations VALUES ('me', 'chat', 'peer')")
+          ..execute('PRAGMA user_version = 5'),
+      ),
+    );
+
+    expect((await db.select(db.conversations).getSingle()).syncedSeq, 0);
   });
 
   // Seeds whatever tables exist, so a table a later story adds outside the

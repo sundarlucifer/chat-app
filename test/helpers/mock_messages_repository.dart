@@ -1,4 +1,12 @@
 import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:mocktail/mocktail.dart';
 
-class MockMessagesRepository extends Mock implements MessagesRepository;
+/// Has nothing to send or fetch and no remote changes unless a test stubs
+/// otherwise.
+class MockMessagesRepository extends Mock implements MessagesRepository {
+  new() {
+    when(flush).thenAnswer((_) async {});
+    when(refresh).thenAnswer((_) async {});
+    when(watchRemoteChanges).thenAnswer((_) => const Stream.empty());
+  }
+}

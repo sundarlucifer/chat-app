@@ -1,0 +1,364 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:chat_app/chat/data/chat_message.dart';
+import 'package:chat_app/chat/data/conversation_id.dart';
+import 'package:chat_app/chat/data/messages_repository.dart';
+import 'package:chat_app/core/connectivity/connectivity_repository.dart';
+import 'package:chat_app/core/connectivity/connectivity_status.dart';
+import 'package:chat_app/core/db/app_database.dart';
+import 'package:chat_app/core/errors/network_exception.dart';
+import 'package:drift/native.dart';
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart';
+import 'package:http/testing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show AuthClientOptions, RealtimeClientOptions, SupabaseClient;
+
+import '../../helpers/fake_realtime_server.dart';
+
+const _me = '11111111-1111-1111-1111-111111111111';
+const _peer = '22222222-2222-2222-2222-222222222222';
+const _otherPeer = '33333333-3333-3333-3333-333333333333';
+
+/// The two tables the catch-up reads, filtered, ordered and limited as
+/// PostgREST does, and `send_message`.
+class _Server {
+  final conversations = <Map<String, dynamic>>[];
+  final messages = <Map<String, dynamic>>[];
+
+  /// The query of every read, by table.
+  final reads = <(String, Map<String, String>)>[];
+
+  bool offline = false;
+
+  /// Lets this many reads through before the network goes.
+  int? readsLeft;
+
+  /// Runs before each read is answered.
+  Future<void> Function()? beforeRead;
+
+  /// Adds [count] messages from [sender] to the chat with [peerId].
+  void receive(int count, {String peerId = _peer, String sender = _peer}) {
+    for (var i = 0; i < count; i++) {
+      _add(peerId, sender: sender);
+    }
+  }
+
+  Map<String, dynamic> _add(
+    String peerId, {
+    required String sender,
+    String? id,
+    String? body,
+  }) {
+    final chatId = conversationId(_me, peerId);
+    var chat = conversations.where((c) => c['id'] == chatId).firstOrNull;
+    if (chat == null) {
+      final ids = [_me, peerId]..sort();
+      conversations.add(
+        chat = {
+          'id': chatId,
+          'lower_user_id': ids.first,
+          'higher_user_id': ids.last,
+          'last_seq': 0,
+        },
+      );
+    }
+    final seq = chat['last_seq'] = (chat['last_seq'] as int) + 1;
+    final message = {
+      'id': id ?? '$chatId-$seq',
+      'conversation_id': chatId,
+      'sender_id': sender,
+      'seq': seq,
+      'body': body ?? '$seq',
+      'created_at': '2026-03-01T12:00:00.000123+00:00',
+    };
+    messages.add(message);
+    return message;
+  }
+
+  Future<Response> handle(Request request) async {
+    if (offline) throw ClientException('offline');
+    if (request.url.pathSegments.contains('auth')) {
+      return Response('', 204, request: request);
+    }
+    final table = request.url.pathSegments.last;
+    if (table == 'send_message') {
+      final send = jsonDecode(request.body) as Map<String, dynamic>;
+      return _json(
+        request,
+        _add(
+          send['p_recipient_id'] as String,
+          sender: _me,
+          id: send['p_id'] as String,
+          body: send['p_body'] as String,
+        ),
+      );
+    }
+    if (readsLeft == 0) throw ClientException('offline');
+    if (readsLeft != null) readsLeft = readsLeft! - 1;
+    await beforeRead?.call();
+    final query = request.url.queryParameters;
+    reads.add((table, query));
+    final rows = [...table == 'conversations' ? conversations : messages];
+    for (final MapEntry(key: column, value: filter) in query.entries) {
+      if (filter.startsWith('eq.')) {
+        rows.retainWhere((row) => '${row[column]}' == filter.substring(3));
+      } else if (filter.startsWith('gt.')) {
+        final bound = filter.substring(3);
+        rows.retainWhere((row) {
+          final value = row[column];
+          return value is int
+              ? value > int.parse(bound)
+              : (value as String).compareTo(bound) > 0;
+        });
+      }
+    }
+    final [column, direction, ...] = query['order']!.split('.');
+    rows.sort((a, b) {
+      final order = Comparable.compare(
+        a[column] as Comparable<Object>,
+        b[column] as Comparable<Object>,
+      );
+      return direction == 'asc' ? order : -order;
+    });
+    return _json(request, rows.take(int.parse(query['limit']!)).toList());
+  }
+
+  Response _json(Request request, Object body) => Response(
+    jsonEncode(body),
+    200,
+    request: request,
+    headers: {'content-type': 'application/json'},
+  );
+}
+
+String _session() {
+  String part(Object json) =>
+      base64Url.encode(utf8.encode(jsonEncode(json))).replaceAll('=', '');
+  return jsonEncode({
+    'access_token':
+        '${part({'alg': 'HS256'})}.${part({'exp': 4000000000})}.c2ln',
+    'token_type': 'bearer',
+    'refresh_token': 'refresh',
+    'user': {
+      'id': _me,
+      'aud': 'authenticated',
+      'app_metadata': <String, dynamic>{},
+      'user_metadata': <String, dynamic>{},
+      'created_at': '2026-01-01T00:00:00Z',
+    },
+  });
+}
+
+void main() {
+  const pageSize = MessagesRepository.pageSize;
+
+  late _Server server;
+  late SupabaseClient client;
+  late ConnectivityRepository connectivity;
+  late AppDatabase database;
+  late MessagesRepository messages;
+
+  setUp(() async {
+    server = _Server();
+    client = SupabaseClient(
+      'http://localhost:54321',
+      'key',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+      httpClient: MockClient(server.handle),
+    );
+    connectivity = ConnectivityRepository(hasNetwork: const Stream.empty());
+    database = AppDatabase(NativeDatabase.memory());
+    messages = MessagesRepository(client, connectivity, database);
+    await client.auth.setInitialSession(_session());
+  });
+
+  tearDown(() async {
+    await client.dispose();
+    await connectivity.dispose();
+    await database.close();
+  });
+
+  Future<List<ChatMessage>> chat([String peerId = _peer]) =>
+      messages.watchMessages(peerId).first;
+
+  Future<List<int?>> seqs([String peerId = _peer]) async => [
+    for (final message in await chat(peerId)) message.seq,
+  ];
+
+  List<int> range(int from, int to) => [for (var i = from; i <= to; i++) i];
+
+  group('refresh', () {
+    test('downloads only the latest page of each chat at first', () async {
+      server
+        ..receive(pageSize + 10)
+        ..receive(3, peerId: _otherPeer, sender: _otherPeer);
+
+      await messages.refresh();
+
+      expect(await seqs(), range(11, pageSize + 10));
+      expect(await seqs(_otherPeer), [1, 2, 3]);
+    });
+
+    test('downloads everything new since, over several pages', () async {
+      server.receive(2);
+      await messages.refresh();
+      server.receive(pageSize * 2 + 5);
+
+      await messages.refresh();
+
+      expect(await seqs(), range(1, pageSize * 2 + 7));
+    });
+
+    test('asks for no messages of a chat with nothing new', () async {
+      server.receive(2);
+      await messages.refresh();
+      server.reads.clear();
+
+      await messages.refresh();
+
+      expect(server.reads.map((read) => read.$1), ['conversations']);
+    });
+
+    test('reads the conversations over several pages', () async {
+      final peers = [
+        for (var i = 0; i <= pageSize; i++)
+          '44444444-4444-4444-4444-${'$i'.padLeft(12, '0')}',
+      ];
+      for (final peer in peers) {
+        server.receive(1, peerId: peer, sender: peer);
+      }
+
+      await messages.refresh();
+
+      for (final peer in peers) {
+        expect(await seqs(peer), [1]);
+      }
+    });
+
+    test('leaves no gap below a message sent before it', () async {
+      server.receive(2);
+      await messages.refresh();
+      server.receive(3);
+      await messages.send(_peer, 'mine');
+      await messages.flush();
+      expect(await seqs(), [1, 2, 6]);
+
+      await messages.refresh();
+
+      expect(await seqs(), range(1, 6));
+    });
+
+    test('carries on where an interrupted one stopped', () async {
+      server.receive(1);
+      await messages.refresh();
+      server
+        ..receive(pageSize * 2)
+        // The conversations and one page.
+        ..readsLeft = 2;
+
+      await expectLater(messages.refresh(), throwsA(isA<NetworkException>()));
+      expect(await seqs(), range(1, pageSize + 1));
+      expect(connectivity.status, ConnectivityStatus.offline);
+
+      server
+        ..readsLeft = null
+        ..reads.clear();
+      await messages.refresh();
+
+      expect(await seqs(), range(1, pageSize * 2 + 1));
+      expect(server.reads.last.$2['seq'], 'gt.${pageSize + 1}');
+    });
+
+    test('drops the outbox entry of a message the server has', () async {
+      server.offline = true;
+      await messages.send(_peer, 'arrived, but the answer was lost');
+      await messages.flush();
+      final queued = (await chat()).single;
+      server
+        ..offline = false
+        .._add(_peer, sender: _me, id: queued.id, body: queued.body);
+
+      await messages.refresh();
+
+      expect((await chat()).single.status, MessageStatus.sent);
+      expect(await messages.unsentCount(), 0);
+    });
+
+    test('keeps nothing for an account that has signed out', () async {
+      server
+        ..receive(2)
+        ..beforeRead = () async {
+          if (server.reads.isNotEmpty) await client.auth.signOut();
+        };
+
+      await messages.refresh();
+
+      expect(await database.select(database.messages).get(), isEmpty);
+    });
+
+    test('does nothing when signed out', () async {
+      await client.auth.signOut();
+
+      await messages.refresh();
+
+      expect(server.reads, isEmpty);
+    });
+
+    test('updates a chat that is being watched', () async {
+      server.receive(1);
+      final lengths = messages.watchMessages(_peer).map((list) => list.length);
+      final done = expectLater(lengths, emitsThrough(1));
+
+      await messages.refresh();
+
+      await done;
+    });
+  });
+
+  group('watchRemoteChanges', () {
+    test('reports the join and each change on the messages topic', () {
+      final realtime = FakeRealtimeServer();
+
+      fakeAsync((async) {
+        final client = SupabaseClient(
+          'http://localhost:54321',
+          'key',
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+          realtimeClientOptions: RealtimeClientOptions(
+            transport: realtime.connect,
+          ),
+        );
+        unawaited(client.auth.setInitialSession(_session()));
+        async.flushMicrotasks();
+        var events = 0;
+        final subscription = MessagesRepository(
+          client,
+          connectivity,
+          database,
+        ).watchRemoteChanges().listen((_) => events++);
+        async.flushMicrotasks();
+
+        expect(events, 1);
+        expect(realtime.topic, 'realtime:messages:$_me');
+
+        realtime.broadcast('messages_changed');
+        async.flushMicrotasks();
+
+        expect(events, 2);
+
+        unawaited(subscription.cancel());
+        unawaited(client.dispose());
+        async.flushMicrotasks();
+      });
+    });
+
+    test('is empty when signed out', () async {
+      await client.auth.signOut();
+
+      expect(await messages.watchRemoteChanges().isEmpty, isTrue);
+    });
+  });
+}

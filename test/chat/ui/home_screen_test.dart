@@ -25,6 +25,7 @@ void main() {
     Stream<FriendLists?>? lists,
     Stream<bool> hasNetwork = const Stream.empty(),
     MockFriendsRepository? friendsRepository,
+    MockMessagesRepository? messagesRepository,
   }) async {
     final auth = MockAuthRepository();
     when(() => auth.signedInEmail).thenReturn('maya@example.com');
@@ -53,7 +54,7 @@ void main() {
     );
     when(friends.refresh).thenAnswer((_) async {});
     final connectivity = ConnectivityRepository(hasNetwork: hasNetwork);
-    final messages = MockMessagesRepository();
+    final messages = messagesRepository ?? MockMessagesRepository();
     when(() => messages.watchMessages('id-1'))
         .thenAnswer((_) => Stream.value(const []));
     addTearDown(connectivity.dispose);
@@ -118,6 +119,28 @@ void main() {
       ..add(true);
     await tester.pump();
     verify(friends.refresh).called(1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('sends the queue before fetching, on open and on a new message', (
+    tester,
+  ) async {
+    final friends = MockFriendsRepository();
+    final messages = MockMessagesRepository();
+    final changes = StreamController<void>.broadcast();
+    addTearDown(changes.close);
+    when(messages.watchRemoteChanges).thenAnswer((_) => changes.stream);
+    await pumpHome(
+      tester,
+      friendsRepository: friends,
+      messagesRepository: messages,
+    );
+    await tester.pump();
+    verifyInOrder([messages.flush, friends.refresh, messages.refresh]);
+
+    changes.add(null);
+    await tester.pump();
+    verifyInOrder([messages.flush, friends.refresh, messages.refresh]);
     await tester.pumpWidget(const SizedBox());
   });
 
