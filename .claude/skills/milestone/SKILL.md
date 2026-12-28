@@ -49,8 +49,11 @@ A story that ran out of context or failed gets a fresh agent, not a resumed one.
   whatever its base says now.
 - A child must get every commit its parent gains. Without them, its squash
   merge can bring back code the parent removed, with no conflict. To check:
-  `git fetch origin <child branch> pull/<parent PR>/head`, then
-  `git merge-base --is-ancestor FETCH_HEAD origin/<child branch>`.
+  `git fetch origin <child branch>`, then
+  `git fetch origin pull/<parent PR>/head`, then
+  `git merge-base --is-ancestor FETCH_HEAD origin/<child branch>`. Keep the
+  fetches separate and in this order: `FETCH_HEAD` must be the parent, and in
+  a combined fetch it is the child, so the check always passes.
 - Parent squash-merged into `main`: retarget the child yourself
   (`gh pr edit <n> --base main`). If the check fails, have `story-dev` merge the
   parent PR's head (`pull/<parent PR>/head`) into the child. Merging only
