@@ -58,18 +58,12 @@ class _Conversation extends StatefulWidget {
 }
 
 class _ConversationState extends State<_Conversation> {
-  final _scroll = ScrollController();
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
+  final _list = GlobalKey<MessageListState>();
 
   Future<bool> _send(String body) {
     final queued = context.read<ChatCubit>().send(body);
     // The new message then appears in view.
-    if (_scroll.hasClients) _scroll.jumpTo(0);
+    _list.currentState?.jumpToBottom();
     return queued;
   }
 
@@ -88,10 +82,10 @@ class _ConversationState extends State<_Conversation> {
               ),
               [] => _EmptyChat(name: name),
               _ => MessageList(
+                key: _list,
                 messages: messages!,
                 peerId: widget.peerId,
                 peerName: name,
-                controller: _scroll,
                 header: (widget.state.history?.hasOlder ?? false)
                     ? OlderMessagesHeader(
                         status: widget.state.older,

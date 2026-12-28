@@ -127,4 +127,9 @@ abstract final class AppShadows {
 
   /// Under a popup menu.
   static const List<BoxShadow> menu = toast;
+
+  /// Under the "new messages" pill of a chat.
+  static const List<BoxShadow> pill = [
+    BoxShadow(color: Color(0x88000000), offset: Offset(0, 6), blurRadius: 20),
+  ];
 }
