@@ -26,8 +26,18 @@ class ChatCubit extends Cubit<ChatState> {
   late final StreamSubscription<List<ChatMessage>> _messages;
   late final StreamSubscription<FriendLists?> _lists;
 
-  /// Queues [body], which shows as pending at once, offline too.
-  Future<void> send(String body) => _repository.send(_peerId, body);
+  /// Queues [body], which shows as pending at once, offline too. False if it
+  /// could not be queued, so that the draft can be kept.
+  Future<bool> send(String body) async {
+    try {
+      await _repository.send(_peerId, body);
+      return true;
+    } on Object catch (error, stackTrace) {
+      // A failed database write, or signed out.
+      addError(error, stackTrace);
+      return false;
+    }
+  }
 
   void _onMessages(List<ChatMessage> messages) =>
       emit(ChatState(peerName: state.peerName, messages: messages));

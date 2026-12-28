@@ -8,8 +8,9 @@ import 'package:material_ui/material_ui.dart';
 class Composer extends StatefulWidget {
   const new({required this.onSend, super.key});
 
-  /// Called with the trimmed text, which is never empty.
-  final ValueChanged<String> onSend;
+  /// Called with the trimmed text, which is never empty. False puts the draft
+  /// back in the field.
+  final Future<bool> Function(String text) onSend;
 
   @override
   State<Composer> createState() => _ComposerState();
@@ -25,6 +26,7 @@ class _ComposerState extends State<Composer> {
   static const double _inset = 12;
   static const double _countGap = 4;
   static const double _countSize = 11;
+  static const double _countLine = 24;
   static const double _buttonGap = 8;
 
   final _controller = TextEditingController();
@@ -35,11 +37,16 @@ class _ComposerState extends State<Composer> {
     super.dispose();
   }
 
-  void _send() {
-    final text = _controller.text.trim();
+  Future<void> _send() async {
+    final draft = _controller.value;
+    final text = draft.text.trim();
     if (text.isEmpty) return;
+    // At once, so that a second tap can't send it twice.
     _controller.clear();
-    widget.onSend(text);
+    final queued = await widget.onSend(text);
+    // Text written since then is kept instead.
+    if (queued || !mounted || _controller.text.isNotEmpty) return;
+    _controller.value = draft;
   }
 
   /// With a thousands separator, for [count] from 1,000 to 999,999.
@@ -109,13 +116,24 @@ class _ComposerState extends State<Composer> {
                             _side,
                             _inset,
                           ),
-                          child: Text(
-                            '${_grouped(length)} / '
-                            '${_grouped(MessagesRepository.maxBodyLength)}',
-                            textAlign: TextAlign.end,
-                            style: theme.textTheme.bodySmall!.copyWith(
-                              fontSize: _countSize,
-                              color: scheme.onSurfaceVariant,
+                          // A minimum, so that large text takes only the
+                          // height it needs.
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minHeight: _countLine,
+                            ),
+                            child: Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              heightFactor: 1,
+                              child: Text(
+                                '${_grouped(length)} / '
+                                '${_grouped(MessagesRepository.maxBodyLength)}',
+                                textAlign: TextAlign.end,
+                                style: theme.textTheme.bodySmall!.copyWith(
+                                  fontSize: _countSize,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
                             ),
                           ),
                         ),

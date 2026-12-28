@@ -65,10 +65,11 @@ class _ConversationState extends State<_Conversation> {
     super.dispose();
   }
 
-  void _send(String body) {
-    unawaited(context.read<ChatCubit>().send(body));
+  Future<bool> _send(String body) {
+    final queued = context.read<ChatCubit>().send(body);
     // The new message then appears in view.
     if (_scroll.hasClients) _scroll.jumpTo(0);
+    return queued;
   }
 
   @override

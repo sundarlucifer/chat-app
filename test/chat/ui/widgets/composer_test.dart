@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:chat_app/chat/ui/widgets/composer.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,9 +10,21 @@ import '../../../helpers/pump_themed.dart';
 void main() {
   late List<String> sent;
 
-  Future<void> pumpComposer(WidgetTester tester) {
+  Future<void> pumpComposer(
+    WidgetTester tester, {
+    Future<bool> Function(String)? onSend,
+  }) {
     sent = [];
-    return tester.pumpThemed(Composer(onSend: sent.add));
+    return tester.pumpThemed(
+      Composer(
+        onSend:
+            onSend ??
+            (text) async {
+              sent.add(text);
+              return true;
+            },
+      ),
+    );
   }
 
   Finder button() => find.widgetWithIcon(IconButton, Icons.arrow_upward);
@@ -46,6 +60,40 @@ void main() {
     expect(sent, ['hi 👋\n\nthere']);
     expect(text(tester), isEmpty);
     expect(enabled(tester), isFalse);
+  });
+
+  testWidgets('puts the draft back when it could not be queued', (
+    tester,
+  ) async {
+    final queued = Completer<bool>();
+    await pumpComposer(tester, onSend: (_) => queued.future);
+    await enter(tester, '  hi \n');
+
+    await tester.tap(button());
+    await tester.pump();
+    expect(text(tester), isEmpty);
+
+    queued.complete(false);
+    await tester.pump();
+
+    expect(text(tester), '  hi \n');
+    expect(enabled(tester), isTrue);
+  });
+
+  testWidgets('keeps newer text over a draft that was not queued', (
+    tester,
+  ) async {
+    final queued = Completer<bool>();
+    await pumpComposer(tester, onSend: (_) => queued.future);
+    await enter(tester, 'first');
+    await tester.tap(button());
+    await tester.pump();
+    await enter(tester, 'second');
+
+    queued.complete(false);
+    await tester.pump();
+
+    expect(text(tester), 'second');
   });
 
   testWidgets('makes Enter a newline and never a send', (tester) async {
@@ -113,5 +161,13 @@ void main() {
     expect(tester.getRect(button()).left - field.right, 8);
     expect(tester.getRect(button()).bottom, field.bottom);
     expect(tester.getTopLeft(find.byType(EditableText)).dx - field.left, 18);
+
+    await enter(tester, 'a' * 3800);
+    // The counter's 24 line and 12 under it; the gap is inside the field.
+    expect(
+      tester.getRect(button()).bottom -
+          tester.getRect(find.byType(TextField)).bottom,
+      24 + 12,
+    );
   });
 }
