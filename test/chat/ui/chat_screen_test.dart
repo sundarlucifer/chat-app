@@ -4,11 +4,14 @@ import 'package:chat_app/chat/data/chat_history.dart';
 import 'package:chat_app/chat/data/chat_message.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/chat/ui/chat_screen.dart';
+import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
+import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/sync/sync_cubit.dart';
 import 'package:chat_app/core/theme/app_theme.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
+import 'package:chat_app/friends/ui/unfriend_dialog.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -23,6 +26,13 @@ import '../../helpers/mock_messages_repository.dart';
 class _MockSyncCubit extends Mock implements SyncCubit;
 
 void main() {
+  const sam = FriendUser(
+    id: 'sam',
+    username: 'sam_r',
+    displayName: 'Sam Rivera',
+  );
+  const friendsWithSam = FriendLists(friends: [sam]);
+
   // A Friday.
   final now = DateTime(2026, 5, 15, 12);
 
@@ -50,6 +60,8 @@ void main() {
     Stream<List<ChatMessage>>? stream,
     MockMessagesRepository? mock,
     Stream<SyncStatus>? syncChanges,
+    Stream<FriendLists?>? lists,
+    MockFriendsRepository? friendsMock,
   }) async {
     final repository = mock ?? MockMessagesRepository();
     when(() => repository.watchMessages('sam')).thenAnswer(
@@ -57,16 +69,13 @@ void main() {
           stream ??
           (messages == null ? const Stream.empty() : Stream.value(messages)),
     );
-    final friends = MockFriendsRepository();
-    when(friends.watchLists).thenAnswer(
-      (_) => Stream.value(
-        const FriendLists(
-          friends: [
-            FriendUser(id: 'sam', username: 'sam_r', displayName: 'Sam Rivera'),
-          ],
-        ),
-      ),
+    final friends = friendsMock ?? MockFriendsRepository();
+    when(friends.watchLists)
+        .thenAnswer((_) => lists ?? Stream.value(friendsWithSam));
+    final connectivity = ConnectivityCubit(
+      ConnectivityRepository(hasNetwork: const Stream.empty()),
     );
+    addTearDown(connectivity.close);
     final sync = _MockSyncCubit();
     when(() => sync.state).thenReturn(status);
     when(() => sync.stream)
@@ -79,8 +88,11 @@ void main() {
             RepositoryProvider<MessagesRepository>.value(value: repository),
             RepositoryProvider<FriendsRepository>.value(value: friends),
           ],
-          child: BlocProvider<SyncCubit>.value(
-            value: sync,
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider<SyncCubit>.value(value: sync),
+              BlocProvider<ConnectivityCubit>.value(value: connectivity),
+            ],
             child: MaterialApp(
               theme: AppTheme.dark(),
               builder: (context, child) => MediaQuery(
@@ -90,7 +102,10 @@ void main() {
                 ),
                 child: child!,
               ),
-              home: const ChatScreen(peerId: 'sam'),
+              home: const ChatScreen(
+                peerId: 'sam',
+                onUnfriend: showUnfriendDialog,
+              ),
             ),
           ),
         ),
@@ -963,7 +978,11 @@ void main() {
     late List<String> opened;
     late bool canOpen;
 
-    Future<void> show(WidgetTester tester, String text) async {
+    Future<void> show(
+      WidgetTester tester,
+      String text, {
+      Stream<FriendLists?>? lists,
+    }) async {
       opened = [];
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
         call,
@@ -977,7 +996,7 @@ void main() {
           null,
         ),
       );
-      await pumpChat(tester, messages: [message(text, now)]);
+      await pumpChat(tester, messages: [message(text, now)], lists: lists);
     }
 
     setUp(() => canOpen = true);
@@ -1024,6 +1043,25 @@ void main() {
         tester.getBottomLeft(find.text('Something went wrong')).dy,
         lessThan(top(tester, find.byType(TextField))),
       );
+    });
+
+    testWidgets('say so above the read-only notice', (tester) async {
+      canOpen = false;
+      await show(
+        tester,
+        'https://example.com',
+        lists: Stream.value(const FriendLists()),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tapOnText(find.textRange.ofSubstring('example.com'));
+      await tester.pumpAndSettle();
+
+      final below = top(tester, find.text("You can't message this person"));
+      final gap =
+          below - tester.getBottomLeft(find.text('Something went wrong')).dy;
+      expect(gap, greaterThan(0));
+      expect(gap, lessThan(64));
     });
 
     for (final height in [600.0, 800.0]) {
@@ -1281,6 +1319,174 @@ void main() {
         expect(screen.contains(tester.getTopLeft(item)), isTrue);
         expect(screen.contains(tester.getBottomRight(item)), isTrue);
       }
+    });
+  });
+
+  group('read-only', () {
+    final notice = find.text("You can't message this person");
+    final menu = find.byTooltip('More options');
+
+    Future<StreamController<FriendLists?>> open(
+      WidgetTester tester, {
+      List<ChatMessage>? messages,
+      MockFriendsRepository? friends,
+      FriendLists? initial = friendsWithSam,
+      double textScale = 1,
+    }) async {
+      final lists = StreamController<FriendLists?>();
+      addTearDown(lists.close);
+      lists.add(initial);
+      await pumpChat(
+        tester,
+        messages: messages ?? [message('see you', now)],
+        lists: lists.stream,
+        friendsMock: friends,
+        textScale: textScale,
+      );
+      await tester.pumpAndSettle();
+      return lists;
+    }
+
+    testWidgets('is not the case for a friend', (tester) async {
+      await open(tester);
+
+      expect(find.byType(TextField), findsOneWidget);
+      expect(menu, findsOneWidget);
+      expect(notice, findsNothing);
+    });
+
+    testWidgets('is not assumed before the lists are cached', (tester) async {
+      await open(tester, initial: null);
+
+      expect(find.byType(TextField), findsOneWidget);
+      expect(menu, findsNothing);
+      expect(notice, findsNothing);
+    });
+
+    testWidgets('replaces the composer live, keeping the history', (
+      tester,
+    ) async {
+      final lists = await open(tester);
+
+      lists.add(const FriendLists());
+      await tester.pumpAndSettle();
+
+      expect(notice, findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      expect(menu, findsNothing);
+      expect(body('see you'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Sam Rivera'), findsOneWidget);
+      expect(find.textContaining('unfriended'), findsNothing);
+    });
+
+    testWidgets('ends on re-friending', (tester) async {
+      final lists = await open(tester, initial: const FriendLists());
+      expect(notice, findsOneWidget);
+
+      lists.add(friendsWithSam);
+      await tester.pumpAndSettle();
+
+      expect(notice, findsNothing);
+      expect(find.byType(TextField), findsOneWidget);
+      expect(menu, findsOneWidget);
+    });
+
+    testWidgets('leaves a failed message failed', (tester) async {
+      await open(
+        tester,
+        initial: const FriendLists(),
+        messages: [
+          message('lost', now, mine: true, status: MessageStatus.failed),
+        ],
+      );
+
+      expect(body('lost'), findsOneWidget);
+      expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    });
+
+    testWidgets('does not invite to say hi', (tester) async {
+      await open(tester, initial: const FriendLists(), messages: const []);
+
+      expect(notice, findsOneWidget);
+      expect(find.text('Say hi'), findsNothing);
+    });
+
+    testWidgets('looks as designed', (tester) async {
+      await open(tester, initial: const FriendLists());
+
+      final theme = AppTheme.dark().colorScheme;
+      final text = tester.widget<Text>(notice);
+      expect(text.style!.color, theme.onSurfaceVariant);
+      expect(text.style!.fontSize, 14);
+      expect(text.textAlign, TextAlign.center);
+      final bar = tester.widget<DecoratedBox>(
+        find.ancestor(of: notice, matching: find.byType(DecoratedBox)).first,
+      );
+      expect(
+        (bar.decoration as BoxDecoration).border,
+        Border(top: BorderSide(color: theme.surfaceContainer)),
+      );
+    });
+
+    testWidgets('does not overflow with large text', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 568);
+      addTearDown(tester.view.reset);
+
+      await open(tester, initial: const FriendLists(), textScale: 3);
+
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('follows Unfriend in the app bar, once confirmed', (
+      tester,
+    ) async {
+      final friends = MockFriendsRepository();
+      late final StreamController<FriendLists?> lists;
+      when(() => friends.unfriend(sam))
+          .thenAnswer((_) async => lists.add(const FriendLists()));
+      lists = await open(tester, friends: friends);
+
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Unfriend'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Unfriend Sam Rivera?'), findsOneWidget);
+      verifyNever(() => friends.unfriend(sam));
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Unfriend'));
+      await tester.pumpAndSettle();
+
+      verify(() => friends.unfriend(sam)).called(1);
+      expect(find.byType(Dialog), findsNothing);
+      expect(notice, findsOneWidget);
+      expect(body('see you'), findsOneWidget);
+    });
+
+    testWidgets('draws the app bar menu as designed', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+      addTearDown(tester.view.reset);
+      // The test font is wider than the bundled one: shrunk, the label leaves
+      // the menu at its minimum width.
+      await open(tester, textScale: 0.5);
+
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+
+      final rect = tester.getRect(
+        find
+            .ancestor(
+              of: find.text('Unfriend'),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(rect.width, 176);
+      expect(rect.height, 64);
+      expect(rect.right, 348);
+      expect(find.byIcon(Icons.person_remove_outlined), findsOneWidget);
     });
   });
 }

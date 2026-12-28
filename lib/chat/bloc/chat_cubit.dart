@@ -100,11 +100,19 @@ class ChatCubit extends Cubit<ChatState> {
       emit(state.copyWith(peerName: _friendName ?? _cachedName));
 
   void _onLists(FriendLists? lists, String peerId) {
-    for (final friend in lists?.friends ?? const <FriendUser>[]) {
-      if (friend.id != peerId) continue;
-      _friendName = friend.displayName;
-      _emitName();
-    }
+    // Nothing cached says nothing about the friendship.
+    if (lists == null) return;
+    final friend = lists.friends
+        .where((friend) => friend.id == peerId)
+        .firstOrNull;
+    _friendName = friend?.displayName ?? _friendName;
+    emit(
+      state.copyWith(
+        peerName: _friendName ?? _cachedName,
+        friend: friend,
+        isFriend: friend != null,
+      ),
+    );
   }
 
   @override

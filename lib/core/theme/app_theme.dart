@@ -75,6 +75,17 @@ abstract final class AppTheme {
         iconTheme: const IconThemeData(color: _text),
         actionsIconTheme: const IconThemeData(color: _muted),
       ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: _surface2,
+        surfaceTintColor: Colors.transparent,
+        elevation: 8,
+        shape: const RoundedRectangleBorder(borderRadius: AppRadii.menu),
+        menuPadding: const EdgeInsets.symmetric(vertical: 8),
+        labelTextStyle: WidgetStatePropertyAll(
+          text.titleSmall!.copyWith(fontWeight: FontWeight.w600),
+        ),
+        iconColor: _muted,
+      ),
       badgeTheme: BadgeThemeData(
         backgroundColor: _peer,
         textColor: _background,

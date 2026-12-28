@@ -64,8 +64,48 @@ void main() {
     chat.add([message]);
     await pumpEventQueue();
 
-    expect(cubit.state, ChatState(peerName: 'Sam Rio', messages: [message]));
+    expect(
+      cubit.state,
+      ChatState(
+        peerName: 'Sam Rio',
+        friend: sam,
+        isFriend: true,
+        messages: [message],
+      ),
+    );
     expect(cubit.state.isLoading, isFalse);
+  });
+
+  test('is not read-only before the cached lists are known', () async {
+    final cubit = create();
+
+    lists.add(null);
+    await pumpEventQueue();
+
+    expect(cubit.state.isReadOnly, isFalse);
+    expect(cubit.state.isFriend, isNull);
+  });
+
+  test('turns read-only and back as the friendship goes and comes', () async {
+    final cubit = create();
+    Future<void> add(FriendLists? value) {
+      lists.add(value);
+      return pumpEventQueue();
+    }
+
+    await add(const FriendLists(friends: [sam]));
+    expect(cubit.state.isReadOnly, isFalse);
+    expect(cubit.state.friend, sam);
+
+    await add(const FriendLists());
+    expect(cubit.state.isReadOnly, isTrue);
+
+    // Signed out, which says nothing about the friendship.
+    await add(null);
+    expect(cubit.state.isReadOnly, isTrue);
+
+    await add(const FriendLists(friends: [sam]));
+    expect(cubit.state.isReadOnly, isFalse);
   });
 
   test('keeps the name when the peer is no longer listed', () async {

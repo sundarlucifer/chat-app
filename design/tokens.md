@@ -65,6 +65,8 @@ Bricolage Grotesque styles set the optical size (`opsz`) to their font size.
 - Errors inside a thread are never bubble-shaped (they would read as the peer): load-older error is a centered outlined chip: 34 high, radius 16, 1 line outline, 14 x 6 inside it, muted 12 / 20 with a 700 accent "Try again" 8 after (wrapping when narrow), 8 above and below; all of it retries.
 - Load-older spinner: 22, 2.5 stroke, peer on a line track, centered at the top of the thread with 8 above and below.
 - Chat app bar: 64 high, 1 surface bottom border; 36x36 avatar with radii 18 except bottom-left 6, initials 13, 12 before the name.
+- Read-only chat (no longer friends): in place of the composer, a 1 surface top border, then "You can't message this person" in body 14 muted, centered, 20 above and below, 24 at the sides.
+- Chat app bar menu (friends only): a muted three-dot button, 4 from the edge. Its menu is the message menu's surface and item, 12 from the screen edge, with a person-remove icon on "Unfriend".
 - Links: underlined, in the color of the text around them.
 - "New messages" pill: shown when messages arrived below a scrolled-up thread; centered, 12 above the composer block; peer fill, 36 high, radius 18, padding 16 horizontal, 18 down arrow, 6, "2 new messages" 13/700, both in the background color; shadow offset 0 6, blur 20, #0008. Its tap target extends 6 above and below.
 - Failed: error-colored icon 8 beside the bubble. Pending: clock icon in place of the time.

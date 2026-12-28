@@ -19,6 +19,7 @@ import 'package:chat_app/friends/ui/add_friend_screen.dart';
 import 'package:chat_app/friends/ui/friend_actions_scope.dart';
 import 'package:chat_app/friends/ui/friends_tab.dart';
 import 'package:chat_app/friends/ui/friends_tab_icon.dart';
+import 'package:chat_app/friends/ui/unfriend_dialog.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -121,6 +122,7 @@ GoRouter createRouter({
           path: AppRoutes.chat,
           builder: (context, state) => ChatScreen(
             peerId: state.pathParameters[AppRoutes.peerParameter]!,
+            onUnfriend: showUnfriendDialog,
           ),
         ),
       ],

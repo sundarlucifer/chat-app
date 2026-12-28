@@ -11,7 +11,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Asks before unfriending [user], and stays open until the server has
-/// answered. Used by the friend row and, later, the chat's app bar.
+/// answered. Used by the friend row and the chat's app bar.
 Future<void> showUnfriendDialog(BuildContext context, FriendUser user) {
   final friends = context.read<FriendsRepository>();
   final connectivity = context.read<ConnectivityCubit>();

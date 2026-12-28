@@ -10,15 +10,20 @@ import 'package:chat_app/core/theme/app_metrics.dart';
 import 'package:chat_app/core/widgets/connection_banner.dart';
 import 'package:chat_app/core/widgets/initials_avatar.dart';
 import 'package:chat_app/core/widgets/loading_view.dart';
+import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The chat with one friend.
 class ChatScreen extends StatelessWidget {
-  const new({required this.peerId, super.key});
+  const new({required this.peerId, required this.onUnfriend, super.key});
 
   final String peerId;
+
+  /// Asks before unfriending, from the app bar's menu. Comes from the router,
+  /// as it belongs to the friends feature.
+  final void Function(BuildContext context, FriendUser friend) onUnfriend;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
@@ -29,7 +34,13 @@ class ChatScreen extends StatelessWidget {
     ),
     child: BlocBuilder<ChatCubit, ChatState>(
       builder: (context, state) => Scaffold(
-        appBar: _ChatAppBar(name: state.peerName),
+        appBar: _ChatAppBar(
+          name: state.peerName,
+          onUnfriend: switch ((state.isFriend, state.friend)) {
+            (true, final friend?) => () => onUnfriend(context, friend),
+            _ => null,
+          },
+        ),
         body: SafeArea(
           top: false,
           child: Column(
@@ -46,7 +57,8 @@ class ChatScreen extends StatelessWidget {
   );
 }
 
-/// The messages with the composer under them.
+/// The messages with the composer under them, or the notice that stands in for
+/// it once they are no longer a friend.
 class _Conversation extends StatefulWidget {
   const new({required this.state, required this.peerId});
 
@@ -80,6 +92,8 @@ class _ConversationState extends State<_Conversation> {
                 alignment: Alignment.bottomCenter,
                 child: SizedBox(height: 80, child: LoadingView()),
               ),
+              // No invitation to write where nothing can be sent.
+              [] when widget.state.isReadOnly => const SizedBox.shrink(),
               [] => _EmptyChat(name: name),
               _ => MessageList(
                 key: _list,
@@ -105,7 +119,9 @@ class _ConversationState extends State<_Conversation> {
           // overflowing above the keyboard.
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: constraints.maxHeight),
-            child: Composer(onSend: _send),
+            child: widget.state.isReadOnly
+                ? const _ReadOnlyNotice()
+                : Composer(onSend: _send),
           ),
         ],
       ),
@@ -113,11 +129,47 @@ class _ConversationState extends State<_Conversation> {
   }
 }
 
+/// Where the composer was, without saying why it is gone.
+class _ReadOnlyNotice extends StatelessWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: theme.colorScheme.surfaceContainer),
+        ),
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.screen,
+            vertical: 20,
+          ),
+          child: Text(
+            "You can't message this person",
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium!.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The friend's avatar and display name, once known.
 class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const new({required this.name});
+  const new({required this.name, required this.onUnfriend});
 
   final String? name;
+
+  /// Null hides the menu, which only friends get.
+  final VoidCallback? onUnfriend;
 
   static const double _nameSize = 17;
 
@@ -153,6 +205,31 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                 ),
               ],
             ),
+      actionsPadding: const EdgeInsets.only(right: 4),
+      actions: [
+        if (onUnfriend case final onUnfriend?)
+          PopupMenuButton<VoidCallback>(
+            tooltip: 'More options',
+            position: PopupMenuPosition.under,
+            constraints: const BoxConstraints(minWidth: 176),
+            // 12 from the screen edge, just over the app bar's border.
+            offset: const Offset(-8, -4),
+            onSelected: (action) => action(),
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                value: onUnfriend,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: const Row(
+                  children: [
+                    Icon(Icons.person_remove_outlined, size: 18),
+                    SizedBox(width: AppSpacing.fieldGap),
+                    Text('Unfriend'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+      ],
     );
   }
 }
