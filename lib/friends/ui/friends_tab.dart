@@ -137,6 +137,7 @@ class _Lists extends StatelessWidget {
           _Row(
             user,
             key: ValueKey(('friend', user.id)),
+            onTap: () => unawaited(context.push(AppRoutes.chatFor(user.id))),
             onLongPress: () => unawaited(showUnfriendDialog(context, user)),
             longPressHint: 'Unfriend',
           ),
@@ -203,6 +204,7 @@ class _Row extends StatelessWidget {
     this.user, {
     this.trailing,
     this.below,
+    this.onTap,
     this.onLongPress,
     this.longPressHint,
     super.key,
@@ -213,6 +215,9 @@ class _Row extends StatelessWidget {
 
   /// Actions under the name.
   final Widget? below;
+
+  /// Makes the whole row respond to a tap. Not for rows with actions.
+  final VoidCallback? onTap;
 
   /// Makes the whole row respond to a long press, described by
   /// [longPressHint]. Not for rows with actions.
@@ -283,11 +288,11 @@ class _Row extends StatelessWidget {
         ],
       ),
     );
-    if (onLongPress == null) return row;
+    if (onTap == null && onLongPress == null) return row;
     return MergeSemantics(
       child: Semantics(
         onLongPressHint: longPressHint,
-        child: InkWell(onLongPress: onLongPress, child: row),
+        child: InkWell(onTap: onTap, onLongPress: onLongPress, child: row),
       ),
     );
   }

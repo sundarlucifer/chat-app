@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/auth/data/profile.dart';
+import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/router/app_router.dart';
@@ -16,6 +17,7 @@ import 'package:mocktail/mocktail.dart';
 
 import '../../helpers/mock_auth_repository.dart';
 import '../../helpers/mock_friends_repository.dart';
+import '../../helpers/mock_messages_repository.dart';
 
 void main() {
   Future<void> pumpHome(
@@ -51,6 +53,9 @@ void main() {
     );
     when(friends.refresh).thenAnswer((_) async {});
     final connectivity = ConnectivityRepository(hasNetwork: hasNetwork);
+    final messages = MockMessagesRepository();
+    when(() => messages.watchMessages('id-1'))
+        .thenAnswer((_) => Stream.value(const []));
     addTearDown(connectivity.dispose);
     final router = createRouter(auth: auth, initialLocation: AppRoutes.home);
     addTearDown(router.dispose);
@@ -60,6 +65,7 @@ void main() {
           RepositoryProvider<AuthRepository>.value(value: auth),
           RepositoryProvider.value(value: connectivity),
           RepositoryProvider<FriendsRepository>.value(value: friends),
+          RepositoryProvider<MessagesRepository>.value(value: messages),
         ],
         child: BlocProvider(
           create: (_) => ConnectivityCubit(connectivity),
@@ -125,6 +131,39 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(title('Chats'), findsOneWidget);
+  });
+
+  testWidgets('opens a chat from a friend row and comes back', (tester) async {
+    await pumpHome(tester);
+    await tester.tap(find.text('Friends'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Dana Kim'));
+    await tester.pumpAndSettle();
+    expect(title('Dana Kim'), findsOneWidget);
+    expect(find.text('Say hi'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(title('Friends'), findsOneWidget);
+  });
+
+  testWidgets('shows the banner in a chat while offline', (tester) async {
+    final network = StreamController<bool>();
+    addTearDown(network.close);
+    await pumpHome(tester, hasNetwork: network.stream);
+    await tester.tap(find.text('Friends'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dana Kim'));
+    await tester.pumpAndSettle();
+
+    network.add(false);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('No connection'), findsOneWidget);
+
+    // Ends the retry timer.
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('opens Add friend from Friends and comes back', (tester) async {

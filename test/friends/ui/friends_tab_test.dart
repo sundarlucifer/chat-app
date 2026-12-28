@@ -580,7 +580,9 @@ void main() {
       expect(onPressed(tester, dialogButton('Try again')), isNotNull);
     });
 
-    testWidgets('a friend row announces the long press', (tester) async {
+    testWidgets('a friend row announces the tap and the long press', (
+      tester,
+    ) async {
       final semantics = tester.ensureSemantics();
       await pumpTab(tester, Stream.value(lists));
 
@@ -588,6 +590,7 @@ void main() {
         tester.getSemantics(find.text('Dana Kim')),
         matchesSemantics(
           label: 'Dana Kim\n@dana_k',
+          hasTapAction: true,
           hasLongPressAction: true,
           onLongPressHint: 'Unfriend',
           isFocusable: true,
