@@ -110,5 +110,26 @@ void main() {
     }
     await maya.messages.flush();
     expect(await received(), bodies);
+
+    // A fresh device gets the newest page, and the older one on request.
+    final database = AppDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    final connectivity = ConnectivityRepository(
+      hasNetwork: const Stream.empty(),
+    );
+    addTearDown(connectivity.dispose);
+    final device = MessagesRepository(dana.client, connectivity, database);
+    Future<List<String>> shown() async {
+      final messages = await device.watchMessages(maya.id).first;
+      return [for (final message in messages) message.body];
+    }
+
+    await device.refresh();
+    expect(await shown(), bodies.sublist(2));
+    expect((await device.watchHistory(maya.id).first).hasOlder, isTrue);
+
+    await device.loadOlder(maya.id);
+    expect(await shown(), bodies);
+    expect((await device.watchHistory(maya.id).first).hasOlder, isFalse);
   });
 }
