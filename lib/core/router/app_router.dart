@@ -7,6 +7,7 @@ import 'package:chat_app/auth/ui/settings_screen.dart';
 import 'package:chat_app/auth/ui/sign_up_screen.dart';
 import 'package:chat_app/auth/ui/splash_screen.dart';
 import 'package:chat_app/auth/ui/verify_email_screen.dart';
+import 'package:chat_app/chat/ui/chat_screen.dart';
 import 'package:chat_app/chat/ui/home_screen.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/router/app_routes.dart';
@@ -95,17 +96,27 @@ GoRouter createRouter({
       ),
     ),
     // Signed in.
-    GoRoute(
-      path: AppRoutes.home,
-      builder: (context, state) => const SyncScope(
-        create: _createSync,
-        child: FriendActionsScope(
-          child: HomeScreen(
-            friendsTab: FriendsTab(),
-            friendsIcon: FriendsTabIcon(),
+    // Share one catch-up, so that the banner also shows in a chat.
+    ShellRoute(
+      builder: (context, state, child) =>
+          SyncScope(create: _createSync, child: child),
+      routes: [
+        GoRoute(
+          path: AppRoutes.home,
+          builder: (context, state) => const FriendActionsScope(
+            child: HomeScreen(
+              friendsTab: FriendsTab(),
+              friendsIcon: FriendsTabIcon(),
+            ),
           ),
         ),
-      ),
+        GoRoute(
+          path: AppRoutes.chat,
+          builder: (context, state) => ChatScreen(
+            peerId: state.pathParameters[AppRoutes.peerParameter]!,
+          ),
+        ),
+      ],
     ),
     GoRoute(
       path: AppRoutes.settings,

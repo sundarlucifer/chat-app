@@ -10,9 +10,16 @@ abstract final class AppRoutes {
   static const login = '/login';
   static const home = '/home';
   static const addFriend = '/friends/add';
+  static const chat = '/chat/:$peerParameter';
+
+  /// The path parameter naming the friend a chat is with.
+  static const peerParameter = 'peerId';
 
   /// The query parameter naming the address a code was sent to.
   static const emailParameter = 'email';
+
+  static String chatFor(String peerId) =>
+      chat.replaceFirst(':$peerParameter', Uri.encodeComponent(peerId));
 
   static String verifyEmailFor(String email) => Uri(
     path: verifyEmail,

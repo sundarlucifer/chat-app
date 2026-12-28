@@ -88,7 +88,12 @@ class FoundUserCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(child: InitialsAvatar(name: user.displayName, large: true)),
+            Center(
+              child: InitialsAvatar(
+                name: user.displayName,
+                size: AvatarSize.large,
+              ),
+            ),
             const SizedBox(height: 12),
             Text(
               user.displayName,

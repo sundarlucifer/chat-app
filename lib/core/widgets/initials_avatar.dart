@@ -2,18 +2,32 @@ import 'package:chat_app/core/theme/app_colors.dart';
 import 'package:chat_app/core/theme/app_metrics.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Where an avatar appears.
+enum AvatarSize {
+  /// A chat's app bar.
+  small(36, 13, AppRadii.avatarSmall),
+
+  /// A list row.
+  medium(48, null, AppRadii.avatar),
+
+  /// A search result.
+  large(72, 24, AppRadii.avatarLarge);
+
+  new(this.side, this.fontSize, this.radius);
+
+  final double side;
+
+  /// Of the initials; null keeps the text style's own.
+  final double? fontSize;
+  final BorderRadius radius;
+}
+
 /// The initials of a display name; the app has no profile photos.
 class InitialsAvatar extends StatelessWidget {
-  const new({required this.name, this.large = false, super.key});
-
-  static const double _size = 48;
-  static const double _largeSize = 72;
-  static const double _largeFontSize = 24;
+  const new({required this.name, this.size = AvatarSize.medium, super.key});
 
   final String name;
-
-  /// The size on a search result.
-  final bool large;
+  final AvatarSize size;
 
   /// First letter of the first and last words, uppercased.
   static String initialsOf(String name) {
@@ -28,16 +42,17 @@ class InitialsAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final fontSize = size.fontSize;
     return Semantics(
       label: name,
       excludeSemantics: true,
       child: Container(
-        width: large ? _largeSize : _size,
-        height: large ? _largeSize : _size,
+        width: size.side,
+        height: size.side,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: theme.extension<AppColors>()!.avatar,
-          borderRadius: large ? AppRadii.avatarLarge : AppRadii.avatar,
+          borderRadius: size.radius,
         ),
         // The box has a fixed size, so large system text must not clip.
         child: Text(
@@ -45,10 +60,10 @@ class InitialsAvatar extends StatelessWidget {
           textScaler: TextScaler.noScaling,
           style: theme.textTheme.titleMedium!.copyWith(
             color: theme.colorScheme.secondary,
-            fontSize: large ? _largeFontSize : null,
-            fontVariations: large
-                ? const [FontVariation('opsz', _largeFontSize)]
-                : null,
+            fontSize: fontSize,
+            fontVariations: fontSize == null
+                ? null
+                : [FontVariation('opsz', fontSize)],
           ),
         ),
       ),

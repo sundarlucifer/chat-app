@@ -12,6 +12,12 @@ abstract final class AppSpacing {
   static const double buttonTop = 24;
 }
 
+/// Shared sizes from `design/tokens.md`, in dp.
+abstract final class AppSizes {
+  /// Height of an app bar.
+  static const double toolbar = 64;
+}
+
 /// Shared shapes from `design/tokens.md`.
 abstract final class AppRadii {
   static const double input = 16;
@@ -22,6 +28,22 @@ abstract final class AppRadii {
     topRight: Radius.circular(24),
     bottomLeft: Radius.circular(24),
     bottomRight: Radius.circular(6),
+  );
+
+  /// A message the user sent: the tail is bottom right.
+  static const BorderRadius ownBubble = BorderRadius.only(
+    topLeft: Radius.circular(20),
+    topRight: Radius.circular(20),
+    bottomLeft: Radius.circular(20),
+    bottomRight: Radius.circular(6),
+  );
+
+  /// A received message: the tail is bottom left.
+  static const BorderRadius peerBubble = BorderRadius.only(
+    topLeft: Radius.circular(20),
+    topRight: Radius.circular(20),
+    bottomLeft: Radius.circular(6),
+    bottomRight: Radius.circular(20),
   );
 
   /// The selected tab's indicator.
@@ -60,6 +82,14 @@ abstract final class AppRadii {
     topRight: Radius.circular(24),
     bottomLeft: Radius.circular(8),
     bottomRight: Radius.circular(24),
+  );
+
+  /// The small avatar in a chat's app bar.
+  static const BorderRadius avatarSmall = BorderRadius.only(
+    topLeft: Radius.circular(18),
+    topRight: Radius.circular(18),
+    bottomLeft: Radius.circular(6),
+    bottomRight: Radius.circular(18),
   );
 
   /// The large avatar on a search result.
