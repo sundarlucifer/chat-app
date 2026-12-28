@@ -43,10 +43,15 @@ void main() {
     SyncStatus status = SyncStatus.online,
     bool use24Hours = true,
     double textScale = 1,
+    Stream<List<ChatMessage>>? stream,
+    MockMessagesRepository? mock,
+    Stream<SyncStatus>? syncChanges,
   }) async {
-    final repository = MockMessagesRepository();
+    final repository = mock ?? MockMessagesRepository();
     when(() => repository.watchMessages('sam')).thenAnswer(
-      (_) => messages == null ? const Stream.empty() : Stream.value(messages),
+      (_) =>
+          stream ??
+          (messages == null ? const Stream.empty() : Stream.value(messages)),
     );
     final friends = MockFriendsRepository();
     when(friends.watchLists).thenAnswer(
@@ -60,7 +65,8 @@ void main() {
     );
     final sync = _MockSyncCubit();
     when(() => sync.state).thenReturn(status);
-    when(() => sync.stream).thenAnswer((_) => const Stream.empty());
+    when(() => sync.stream)
+        .thenAnswer((_) => syncChanges ?? const Stream.empty());
     await withClock(Clock.fixed(now), () async {
       await tester.pumpWidget(
         MultiRepositoryProvider(
@@ -339,6 +345,81 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('sends, then shows the message pending and sent', (tester) async {
+    final repository = MockMessagesRepository();
+    final stream = StreamController<List<ChatMessage>>();
+    addTearDown(stream.close);
+    when(() => repository.send('sam', 'hi')).thenAnswer((_) async {
+      stream.add([
+        message(
+          'hi',
+          DateTime(2026, 5, 15, 10),
+          mine: true,
+          status: MessageStatus.pending,
+        ),
+      ]);
+    });
+    await pumpChat(tester, mock: repository, stream: stream.stream);
+    stream.add(const []);
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), ' hi ');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Send'));
+    await tester.pump();
+    await tester.pump();
+
+    verify(() => repository.send('sam', 'hi')).called(1);
+    expect(find.byIcon(Icons.schedule), findsOneWidget);
+
+    stream.add([message('hi', DateTime(2026, 5, 15, 10, 1), mine: true)]);
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byIcon(Icons.schedule), findsNothing);
+    expect(find.text('10:01'), findsOneWidget);
+  });
+
+  testWidgets('scrolls to the bottom on send', (tester) async {
+    final repository = MockMessagesRepository();
+    when(() => repository.send('sam', 'hi')).thenAnswer((_) async {});
+    await pumpChat(
+      tester,
+      mock: repository,
+      messages: [for (var i = 0; i < 40; i++) message('message $i', now)],
+    );
+    await tester.drag(find.byType(ListView), const Offset(0, 600));
+    await tester.pumpAndSettle();
+    ScrollPosition position() => tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position;
+    expect(position().pixels, greaterThan(0));
+
+    await tester.enterText(find.byType(TextField), 'hi');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Send'));
+    await tester.pump();
+
+    expect(position().pixels, 0);
+  });
+
+  testWidgets('keeps the draft when the connection changes', (tester) async {
+    final sync = StreamController<SyncStatus>();
+    addTearDown(sync.close);
+    await pumpChat(tester, messages: const [], syncChanges: sync.stream);
+    await tester.enterText(find.byType(TextField), 'draft');
+
+    sync.add(SyncStatus.offline);
+    await tester.pump();
+
+    expect(find.text('draft'), findsOneWidget);
+  });
+
   testWidgets('does not overflow with large text', (tester) async {
     tester.view
       ..physicalSize = const Size(320, 480)
@@ -362,6 +443,12 @@ void main() {
     expect(tester.takeException(), isNull);
 
     await pumpChat(tester, messages: const [], textScale: 3);
+    expect(tester.takeException(), isNull);
+
+    // With the keyboard up and a long draft.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+    await tester.enterText(find.byType(TextField), 'a\n' * 2000);
+    await tester.pump();
     expect(tester.takeException(), isNull);
   });
 }

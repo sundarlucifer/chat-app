@@ -80,6 +80,20 @@ void main() {
     verifyNoMoreInteractions(messages);
   });
 
+  test('sends to the peer of the chat', () async {
+    when(() => messages.send('sam', 'hi')).thenAnswer((_) async {});
+
+    expect(await create().send('hi'), isTrue);
+
+    verify(() => messages.send('sam', 'hi')).called(1);
+  });
+
+  test('reports a message that could not be queued', () async {
+    when(() => messages.send('sam', 'hi')).thenThrow(StateError('disk'));
+
+    expect(await create().send('hi'), isFalse);
+  });
+
   test('stops listening when closed', () async {
     final cubit = ChatCubit(
       messages: messages,

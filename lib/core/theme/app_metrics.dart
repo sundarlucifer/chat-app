@@ -22,6 +22,9 @@ abstract final class AppSizes {
 abstract final class AppRadii {
   static const double input = 16;
 
+  /// The message field.
+  static const BorderRadius composer = BorderRadius.all(Radius.circular(24));
+
   /// Like a sent message: the tail is bottom right.
   static const BorderRadius sent = BorderRadius.only(
     topLeft: Radius.circular(24),
