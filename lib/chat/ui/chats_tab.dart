@@ -9,6 +9,7 @@ import 'package:chat_app/core/widgets/app_logo.dart';
 import 'package:chat_app/core/widgets/empty_view.dart';
 import 'package:chat_app/core/widgets/error_view.dart';
 import 'package:chat_app/core/widgets/loading_view.dart';
+import 'package:chat_app/friends/data/friends_repository.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,7 +24,10 @@ class ChatsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (context) => ChatsCubit(context.read<MessagesRepository>()),
+      create: (context) => ChatsCubit(
+        messages: context.read<MessagesRepository>(),
+        friends: context.read<FriendsRepository>(),
+      ),
       child: BlocBuilder<ChatsCubit, ChatsState>(
         builder: (context, state) => switch (state) {
           ChatsInitial() => const SizedBox.shrink(),

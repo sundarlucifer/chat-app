@@ -5,9 +5,11 @@ import 'package:chat_app/chat/bloc/chats_state.dart';
 import 'package:chat_app/chat/data/chat_message.dart';
 import 'package:chat_app/chat/data/chat_summary.dart';
 import 'package:chat_app/core/errors/app_error_kind.dart';
+import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../helpers/mock_friends_repository.dart';
 import '../../helpers/mock_messages_repository.dart';
 
 void main() {
@@ -28,16 +30,18 @@ void main() {
   final failure = Exception('down');
 
   late MockMessagesRepository messages;
+  late MockFriendsRepository friends;
   late StreamController<List<ChatSummary>?> cache;
 
   setUp(() {
     messages = MockMessagesRepository();
+    friends = MockFriendsRepository();
     cache = StreamController();
     when(messages.watchChats).thenAnswer((_) => cache.stream);
   });
 
   ChatsCubit create() {
-    final cubit = ChatsCubit(messages);
+    final cubit = ChatsCubit(messages: messages, friends: friends);
     addTearDown(cubit.close);
     return cubit;
   }
@@ -51,6 +55,38 @@ void main() {
 
     expect(cubit.state, ChatsLoaded(chats));
     verify(messages.refresh).called(1);
+  });
+
+  test('names a friend from the friend list, which wins', () async {
+    final lists = StreamController<FriendLists?>();
+    when(friends.watchLists).thenAnswer((_) => lists.stream);
+    final cubit = create();
+    final unnamed = ChatSummary(
+      peerId: 'dana',
+      peerName: null,
+      lastMessage: chats.single.lastMessage,
+    );
+    cache.add([...chats, unnamed]);
+    await pumpEventQueue();
+    List<String?> names() => [
+      for (final chat in (cubit.state as ChatsLoaded).chats) chat.peerName,
+    ];
+    expect(names(), ['Sam Rio', null]);
+
+    lists.add(
+      const FriendLists(
+        friends: [
+          FriendUser(id: 'sam', username: 'sam', displayName: 'Sam R.'),
+          FriendUser(id: 'dana', username: 'dana', displayName: 'Dana Kim'),
+        ],
+      ),
+    );
+    await pumpEventQueue();
+    expect(names(), ['Sam R.', 'Dana Kim']);
+
+    lists.add(const FriendLists());
+    await pumpEventQueue();
+    expect(names(), ['Sam Rio', null]);
   });
 
   test('is loading with nothing cached', () async {

@@ -260,12 +260,13 @@ class MessagesRepository {
 
   Future<void> _markSynced(String userId) => _database.transaction(() async {
     if (_client.auth.currentUser?.id != userId) return;
+    final query = _database.select(_database.chatsSyncs)
+      ..where((row) => row.ownerId.equals(userId));
+    // Writing only what changes, as every write has watchChats read again.
+    if (await query.getSingleOrNull() != null) return;
     await _database
         .into(_database.chatsSyncs)
-        .insert(
-          ChatsSyncsCompanion.insert(ownerId: userId),
-          mode: InsertMode.insertOrIgnore,
-        );
+        .insert(ChatsSyncsCompanion.insert(ownerId: userId));
   });
 
   /// Fetches what is new in [chat], a row of `conversations`.
@@ -278,30 +279,8 @@ class MessagesRepository {
     final peerName = profile?['display_name'] as String?;
     var synced = await _database.transaction(() async {
       if (_client.auth.currentUser?.id != userId) return null;
-      final chats = _database.conversations;
-      await _database
-          .into(chats)
-          .insert(
-            ConversationsCompanion.insert(
-              ownerId: userId,
-              id: chatId,
-              peerId: peerId,
-              peerName: Value(peerName),
-            ),
-            onConflict: DoUpdate(
-              (_) => ConversationsCompanion(
-                peerName: Value.absentIfNull(peerName),
-                // Keeps the statement valid without a name.
-                peerId: Value(peerId),
-              ),
-            ),
-          );
-      final row =
-          await (_database.select(chats)..where(
-                (row) => row.ownerId.equals(userId) & row.id.equals(chatId),
-              ))
-              .getSingle();
-      if (row.syncedSeq > 0) return row.syncedSeq;
+      final syncedSeq = await _saveChat(userId, chatId, peerId, peerName);
+      if (syncedSeq > 0) return syncedSeq;
       // Nothing fetched yet: the newest page, older ones being history. A
       // message sent from here may be cached below that page, and everything
       // above it is new too.
@@ -345,6 +324,41 @@ class MessagesRepository {
             .write(ConversationsCompanion(syncedSeq: Value(upTo)));
       });
     }
+  }
+
+  /// Caches the chat, writing only if it is new or has a new name, and returns
+  /// how far it has been fetched.
+  Future<int> _saveChat(
+    String userId,
+    String chatId,
+    String peerId,
+    String? peerName,
+  ) async {
+    final chats = _database.conversations;
+    Expression<bool> isChat($ConversationsTable row) =>
+        row.ownerId.equals(userId) & row.id.equals(chatId);
+    final cached = await (_database.select(
+      chats,
+    )..where(isChat)).getSingleOrNull();
+    if (cached == null) {
+      await _database
+          .into(chats)
+          .insert(
+            ConversationsCompanion.insert(
+              ownerId: userId,
+              id: chatId,
+              peerId: peerId,
+              peerName: Value(peerName),
+            ),
+          );
+      return 0;
+    }
+    if (peerName != null && peerName != cached.peerName) {
+      await (_database.update(chats)..where(isChat)).write(
+        ConversationsCompanion(peerName: Value(peerName)),
+      );
+    }
+    return cached.syncedSeq;
   }
 
   Future<T> _run<T>(Future<T> Function() request) =>

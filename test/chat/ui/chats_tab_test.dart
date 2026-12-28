@@ -4,13 +4,17 @@ import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/chat/ui/chats_tab.dart';
 import 'package:chat_app/chat/ui/message_times.dart';
 import 'package:chat_app/chat/ui/widgets/chat_row.dart';
+import 'package:chat_app/core/theme/app_theme.dart';
 import 'package:chat_app/core/widgets/loading_view.dart';
+import 'package:chat_app/friends/data/friends_repository.dart';
 import 'package:clock/clock.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../helpers/mock_friends_repository.dart';
 import '../../helpers/mock_messages_repository.dart';
 import '../../helpers/pump_themed.dart';
 
@@ -39,8 +43,13 @@ void main() {
 
   Future<void> pumpTab(WidgetTester tester) async {
     await tester.pumpThemed(
-      RepositoryProvider<MessagesRepository>.value(
-        value: messages,
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<MessagesRepository>.value(value: messages),
+          RepositoryProvider<FriendsRepository>.value(
+            value: MockFriendsRepository(),
+          ),
+        ],
         child: ChatsTab(onFindFriends: () {}),
       ),
     );
@@ -77,6 +86,57 @@ void main() {
     expect(find.byIcon(Icons.schedule), findsOneWidget);
     expect(find.text('!'), findsOneWidget);
     expect(find.text('Unknown user'), findsNWidgets(2));
+  });
+
+  Future<void> pumpRow(
+    WidgetTester tester,
+    ChatSummary summary, {
+    required double width,
+    double textScale = 1,
+  }) async {
+    tester.view.physicalSize = Size(width, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Scaffold(
+          body: ListView(
+            children: [ChatRow(chat: summary, onTap: () {})],
+          ),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('stops the preview before the time', (tester) async {
+    final summary = chat('sam', name: 'Sam', body: 'a long message ' * 10);
+    await pumpRow(tester, summary, width: 360);
+
+    final time = find.textContaining(RegExp(r'\d:\d\d'));
+    expect(
+      tester.getTopRight(find.textContaining('a long message')).dx,
+      lessThanOrEqualTo(tester.getTopLeft(time).dx - 14),
+    );
+  });
+
+  testWidgets('moves the time under the preview at large text', (tester) async {
+    final summary = chat('sam', name: 'Sam', body: 'hello');
+    await pumpRow(tester, summary, width: 320, textScale: 2);
+
+    final time = find.textContaining(RegExp(r'\d:\d\d'));
+    expect(
+      tester.getTopLeft(time).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(find.text('hello')).dy),
+    );
+    expect(tester.getTopRight(find.text('Sam')).dx, lessThanOrEqualTo(296));
+    expect(
+      tester.renderObject<RenderParagraph>(find.text('Sam')).didExceedMaxLines,
+      isFalse,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('shows a spinner with nothing cached', (tester) async {

@@ -461,6 +461,35 @@ void main() {
       expect((await chats())!.single.peerName, 'Maya');
     });
 
+    test('takes a name that changed on the server', () async {
+      server.receive(1);
+      await messages.refresh();
+      final ids = [_me, _peer]..sort();
+      final side = ids.first == _peer ? 'lower' : 'higher';
+      server.conversations.single[side] = {'display_name': 'Maya L'};
+
+      await messages.refresh();
+
+      expect((await chats())!.single.peerName, 'Maya L');
+    });
+
+    test('emits nothing for a refresh that brings nothing new', () async {
+      server
+        ..receive(1)
+        ..receive(1, peerId: _otherPeer, sender: _otherPeer);
+      await messages.refresh();
+      var emissions = 0;
+      final subscription = messages.watchChats().listen((_) => emissions++);
+      addTearDown(subscription.cancel);
+      await pumpEventQueue();
+      expect(emissions, 1);
+
+      await messages.refresh();
+      await pumpEventQueue();
+
+      expect(emissions, 1);
+    });
+
     test('takes the name given with the first message', () async {
       server.offline = true;
 
