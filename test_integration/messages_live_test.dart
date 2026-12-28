@@ -89,6 +89,16 @@ void main() {
     await maya.messages.flush();
     await next();
     expect(await received(), ['first']);
+    final chat = (await dana.messages.watchChats().first)!.single;
+    expect(
+      chat.peerName,
+      await maya.client
+          .from('profiles')
+          .select('display_name')
+          .eq('id', maya.id)
+          .single()
+          .then((row) => row['display_name']),
+    );
 
     // More than a page, as after time offline.
     final bodies = [

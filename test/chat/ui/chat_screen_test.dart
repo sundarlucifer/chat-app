@@ -350,16 +350,17 @@ void main() {
     final repository = MockMessagesRepository();
     final stream = StreamController<List<ChatMessage>>();
     addTearDown(stream.close);
-    when(() => repository.send('sam', 'hi')).thenAnswer((_) async {
-      stream.add([
-        message(
-          'hi',
-          DateTime(2026, 5, 15, 10),
-          mine: true,
-          status: MessageStatus.pending,
-        ),
-      ]);
-    });
+    when(() => repository.send('sam', 'hi', peerName: any(named: 'peerName')))
+        .thenAnswer((_) async {
+          stream.add([
+            message(
+              'hi',
+              DateTime(2026, 5, 15, 10),
+              mine: true,
+              status: MessageStatus.pending,
+            ),
+          ]);
+        });
     await pumpChat(tester, mock: repository, stream: stream.stream);
     stream.add(const []);
     await tester.pump();
@@ -370,7 +371,8 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    verify(() => repository.send('sam', 'hi')).called(1);
+    verify(() => repository.send('sam', 'hi', peerName: any(named: 'peerName')))
+        .called(1);
     expect(find.byIcon(Icons.schedule), findsOneWidget);
 
     stream.add([message('hi', DateTime(2026, 5, 15, 10, 1), mine: true)]);
@@ -383,7 +385,8 @@ void main() {
 
   testWidgets('scrolls to the bottom on send', (tester) async {
     final repository = MockMessagesRepository();
-    when(() => repository.send('sam', 'hi')).thenAnswer((_) async {});
+    when(() => repository.send('sam', 'hi', peerName: any(named: 'peerName')))
+        .thenAnswer((_) async {});
     await pumpChat(
       tester,
       mock: repository,

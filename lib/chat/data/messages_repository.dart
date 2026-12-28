@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:chat_app/chat/data/chat_message.dart';
+import 'package:chat_app/chat/data/chat_summary.dart';
 import 'package:chat_app/chat/data/conversation_id.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/data/private_broadcast.dart';
@@ -47,6 +48,43 @@ class MessagesRepository {
   /// Chats whose running loop must go round once more.
   final _again = <(String, String)>{};
 
+  /// The running [refresh] of each account.
+  final _refreshes = <String, Future<void>>{};
+
+  /// Accounts whose running refresh must go round once more.
+  final _outdated = <String>{};
+
+  /// The signed-in account's chats that have a message, the newest first, and
+  /// every later change to them. Null while none is cached and no [refresh]
+  /// has ever finished, so the account may have chats not fetched yet.
+  Stream<List<ChatSummary>?> watchChats() {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return Stream.value(const []);
+    // Only a trigger, as in watchMessages.
+    return _database
+        .customSelect(
+          'SELECT 1 AS chats',
+          readsFrom: {
+            _database.conversations,
+            _database.messages,
+            _database.outboxMessages,
+            _database.chatsSyncs,
+          },
+        )
+        .watch()
+        .asyncMap((_) => _database.transaction(() => _readChats(userId)));
+  }
+
+  /// The cached display name of [peerId], a friend or not, or null.
+  Stream<String?> watchPeerName(String peerId) {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return Stream.value(null);
+    final chatId = conversationId(userId, peerId);
+    final query = _database.select(_database.conversations)
+      ..where((row) => row.ownerId.equals(userId) & row.id.equals(chatId));
+    return query.watchSingleOrNull().map((row) => row?.peerName);
+  }
+
   /// The signed-in account's chat with [peerId], and every later change to it:
   /// the sent messages in the server's order, then the unsent ones in the
   /// order they were written.
@@ -66,10 +104,11 @@ class MessagesRepository {
   }
 
   /// Queues [body] for [peerId] and starts sending, without waiting for it.
+  /// [peerName] names a chat that this is the first message of.
   ///
   /// The body is trimmed, and an empty one is ignored. Throws [ArgumentError]
   /// over [maxBodyLength] and [StateError] when signed out.
-  Future<void> send(String peerId, String body) async {
+  Future<void> send(String peerId, String body, {String? peerName}) async {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) throw StateError('Signed out');
     final text = _clean(body);
@@ -87,6 +126,7 @@ class MessagesRepository {
               ownerId: userId,
               id: chatId,
               peerId: peerId,
+              peerName: Value(peerName),
             ),
             mode: InsertMode.insertOrIgnore,
           );
@@ -131,27 +171,17 @@ class MessagesRepository {
   ///
   /// Throws `NetworkException` or `ServerException`. What was fetched before
   /// that is kept, and the next call carries on from there.
-  Future<void> refresh() async {
+  /// A call while one is running for the same account waits for it, and has
+  /// everything checked once more.
+  Future<void> refresh() {
     final userId = _client.auth.currentUser?.id;
-    if (userId == null) return;
-    String? after;
-    while (_client.auth.currentUser?.id == userId) {
-      var query = _client
-          .from('conversations')
-          .select('id, lower_user_id, higher_user_id, last_seq');
-      if (after != null) query = query.gt('id', after);
-      final page = await _run(
-        () => query
-            .order('id', ascending: true)
-            .limit(pageSize)
-            .retry(enabled: false),
-      );
-      for (final chat in page) {
-        await _catchUp(userId, chat);
-      }
-      if (page.length < pageSize) return;
-      after = page.last['id'] as String;
+    if (userId == null) return Future.value();
+    final running = _refreshes[userId];
+    if (running != null) {
+      _outdated.add(userId);
+      return running;
     }
+    return _refreshes[userId] = _fetchUntilCurrent(userId);
   }
 
   /// Emits when the realtime channel is joined, and then on each new message
@@ -191,32 +221,66 @@ class MessagesRepository {
     await _delete(userId, messageId);
   }
 
+  Future<void> _fetchUntilCurrent(String userId) async {
+    try {
+      do {
+        _outdated.remove(userId);
+        await _fetch(userId);
+      } while (_outdated.contains(userId));
+    } finally {
+      // The removed future is this one.
+      unawaited(_refreshes.remove(userId));
+    }
+  }
+
+  Future<void> _fetch(String userId) async {
+    String? after;
+    while (_client.auth.currentUser?.id == userId) {
+      var query = _client
+          .from('conversations')
+          .select(
+            'id, lower_user_id, higher_user_id, last_seq, '
+            'lower:profiles!conversations_lower_user_id_fkey(display_name), '
+            'higher:profiles!conversations_higher_user_id_fkey(display_name)',
+          );
+      if (after != null) query = query.gt('id', after);
+      final page = await _run(
+        () => query
+            .order('id', ascending: true)
+            .limit(pageSize)
+            .retry(enabled: false),
+      );
+      for (final chat in page) {
+        await _catchUp(userId, chat);
+      }
+      if (page.length < pageSize) return await _markSynced(userId);
+      after = page.last['id'] as String;
+    }
+  }
+
+  Future<void> _markSynced(String userId) => _database.transaction(() async {
+    if (_client.auth.currentUser?.id != userId) return;
+    final query = _database.select(_database.chatsSyncs)
+      ..where((row) => row.ownerId.equals(userId));
+    // Writing only what changes, as every write has watchChats read again.
+    if (await query.getSingleOrNull() != null) return;
+    await _database
+        .into(_database.chatsSyncs)
+        .insert(ChatsSyncsCompanion.insert(ownerId: userId));
+  });
+
   /// Fetches what is new in [chat], a row of `conversations`.
   Future<void> _catchUp(String userId, Map<String, dynamic> chat) async {
     final chatId = chat['id'] as String;
     final lastSeq = chat['last_seq'] as int;
-    final lower = chat['lower_user_id'] as String;
+    final isLower = chat['lower_user_id'] == userId;
+    final peerId = chat[isLower ? 'higher_user_id' : 'lower_user_id'] as String;
+    final profile = chat[isLower ? 'higher' : 'lower'] as Map<String, dynamic>?;
+    final peerName = profile?['display_name'] as String?;
     var synced = await _database.transaction(() async {
       if (_client.auth.currentUser?.id != userId) return null;
-      final chats = _database.conversations;
-      await _database
-          .into(chats)
-          .insert(
-            ConversationsCompanion.insert(
-              ownerId: userId,
-              id: chatId,
-              peerId: lower == userId
-                  ? chat['higher_user_id'] as String
-                  : lower,
-            ),
-            mode: InsertMode.insertOrIgnore,
-          );
-      final row =
-          await (_database.select(chats)..where(
-                (row) => row.ownerId.equals(userId) & row.id.equals(chatId),
-              ))
-              .getSingle();
-      if (row.syncedSeq > 0) return row.syncedSeq;
+      final syncedSeq = await _saveChat(userId, chatId, peerId, peerName);
+      if (syncedSeq > 0) return syncedSeq;
       // Nothing fetched yet: the newest page, older ones being history. A
       // message sent from here may be cached below that page, and everything
       // above it is new too.
@@ -260,6 +324,41 @@ class MessagesRepository {
             .write(ConversationsCompanion(syncedSeq: Value(upTo)));
       });
     }
+  }
+
+  /// Caches the chat, writing only if it is new or has a new name, and returns
+  /// how far it has been fetched.
+  Future<int> _saveChat(
+    String userId,
+    String chatId,
+    String peerId,
+    String? peerName,
+  ) async {
+    final chats = _database.conversations;
+    Expression<bool> isChat($ConversationsTable row) =>
+        row.ownerId.equals(userId) & row.id.equals(chatId);
+    final cached = await (_database.select(
+      chats,
+    )..where(isChat)).getSingleOrNull();
+    if (cached == null) {
+      await _database
+          .into(chats)
+          .insert(
+            ConversationsCompanion.insert(
+              ownerId: userId,
+              id: chatId,
+              peerId: peerId,
+              peerName: Value(peerName),
+            ),
+          );
+      return 0;
+    }
+    if (peerName != null && peerName != cached.peerName) {
+      await (_database.update(chats)..where(isChat)).write(
+        ConversationsCompanion(peerName: Value(peerName)),
+      );
+    }
+    return cached.syncedSeq;
   }
 
   Future<T> _run<T>(Future<T> Function() request) =>
@@ -396,6 +495,90 @@ class MessagesRepository {
           ))
           .go();
 
+  Future<List<ChatSummary>?> _readChats(String userId) async {
+    final chats = await (_database.select(
+      _database.conversations,
+    )..where((row) => row.ownerId.equals(userId))).get();
+    final summaries = <ChatSummary>[];
+    for (final chat in chats) {
+      final last = await _newest(userId, chat.id);
+      if (last == null) continue;
+      summaries.add(
+        ChatSummary(
+          peerId: chat.peerId,
+          peerName: chat.peerName,
+          lastMessage: last,
+        ),
+      );
+    }
+    if (summaries.isEmpty) {
+      final synced = await (_database.select(
+        _database.chatsSyncs,
+      )..where((row) => row.ownerId.equals(userId))).getSingleOrNull();
+      if (synced == null) return null;
+    }
+    return summaries..sort(
+      (a, b) => b.lastMessage.createdAt.compareTo(a.lastMessage.createdAt),
+    );
+  }
+
+  /// The message a chat is listed by. A queued one will follow every stored
+  /// one, whatever this device's clock says. A failed one never will, so it
+  /// counts only if it was written after the newest stored one.
+  Future<ChatMessage?> _newest(String userId, String chatId) async {
+    final sent =
+        await (_database.select(_database.messages)
+              ..where(
+                (row) =>
+                    row.ownerId.equals(userId) &
+                    row.conversationId.equals(chatId),
+              )
+              ..orderBy([(row) => OrderingTerm.desc(row.seq)])
+              ..limit(1))
+            .getSingleOrNull();
+    final queued =
+        await (_database.select(_database.outboxMessages)
+              ..where(
+                (row) =>
+                    row.ownerId.equals(userId) &
+                    row.conversationId.equals(chatId),
+              )
+              ..orderBy([(row) => OrderingTerm.desc(row.position)])
+              ..limit(1))
+            .getSingleOrNull();
+    final stale =
+        queued != null &&
+        sent != null &&
+        queued.failed &&
+        queued.createdAtMicros < sent.createdAtMicros;
+    if (queued != null && !stale) return _queuedMessage(userId, queued);
+    return sent == null ? null : _sentMessage(sent);
+  }
+
+  static DateTime _time(int micros) =>
+      DateTime.fromMicrosecondsSinceEpoch(micros);
+
+  static ChatMessage _sentMessage(MessageRow row) => ChatMessage(
+    id: row.id,
+    conversationId: row.conversationId,
+    senderId: row.senderId,
+    body: row.body,
+    status: MessageStatus.sent,
+    createdAt: _time(row.createdAtMicros),
+    seq: row.seq,
+    sentAt: _time(row.createdAtMicros),
+  );
+
+  static ChatMessage _queuedMessage(String userId, OutboxRow row) =>
+      ChatMessage(
+        id: row.id,
+        conversationId: row.conversationId,
+        senderId: userId,
+        body: row.body,
+        status: row.failed ? MessageStatus.failed : MessageStatus.pending,
+        createdAt: _time(row.createdAtMicros),
+      );
+
   Future<List<ChatMessage>> _read(String userId, String chatId) async {
     final sent =
         await (_database.select(_database.messages)
@@ -417,30 +600,10 @@ class MessagesRepository {
             .get();
     final stored = {for (final row in sent) row.id};
 
-    DateTime time(int micros) => DateTime.fromMicrosecondsSinceEpoch(micros);
-
     return [
-      for (final row in sent)
-        ChatMessage(
-          id: row.id,
-          conversationId: row.conversationId,
-          senderId: row.senderId,
-          body: row.body,
-          status: MessageStatus.sent,
-          createdAt: time(row.createdAtMicros),
-          seq: row.seq,
-          sentAt: time(row.createdAtMicros),
-        ),
+      for (final row in sent) _sentMessage(row),
       for (final row in queued)
-        if (!stored.contains(row.id))
-          ChatMessage(
-            id: row.id,
-            conversationId: row.conversationId,
-            senderId: userId,
-            body: row.body,
-            status: row.failed ? MessageStatus.failed : MessageStatus.pending,
-            createdAt: time(row.createdAtMicros),
-          ),
+        if (!stored.contains(row.id)) _queuedMessage(userId, row),
     ];
   }
 

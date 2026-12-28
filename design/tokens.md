@@ -70,6 +70,7 @@ Bricolage Grotesque styles set the optical size (`opsz`) to their font size.
 - Menu item: height 48 min, padding 16 horizontal, icon 18, gap 12, 15/w600; "Discard" in error color
 - Avatar: 48x48, initials (first and last word) in Bricolage Grotesque 700 16, avatar fill with peer text, radii 24 except bottom-left 8. Unread badge: peer fill.
 - Banner: 28 high, surface, under the app bar. Tabs: Chats and Friends; Settings icon in the Chats app bar.
+- Chat row: padding 14 x 24 (76 high), 4 above the first and below the last; avatar, 14, then name (16/700, 20 high) over a one-line preview (14/20 muted) 1 below. Time: 12 muted at the end, on the name's baseline, 14 after the text, which both lines stop before; above 1.3x text scale it goes under the preview instead. Its wording: today the time, then "Yesterday", the weekday within a week, else "12 Dec" (with the year if not this one). Before a pending preview: clock 13 muted, 7 gap; before a failed one: "!" 14/700 error, 6 gap. Empty: logo 72.
 
 ## Friends, Add friend, Settings
 

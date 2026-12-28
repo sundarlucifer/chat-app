@@ -1,0 +1,20 @@
+import 'package:chat_app/chat/data/chat_message.dart';
+import 'package:equatable/equatable.dart';
+
+/// One chat in the Chats list, with its newest message.
+class ChatSummary extends Equatable {
+  const new({
+    required this.peerId,
+    required this.peerName,
+    required this.lastMessage,
+  });
+
+  final String peerId;
+
+  /// Null until the partner's profile has been fetched.
+  final String? peerName;
+  final ChatMessage lastMessage;
+
+  @override
+  List<Object?> get props => [peerId, peerName, lastMessage];
+}
