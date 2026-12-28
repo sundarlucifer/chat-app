@@ -126,6 +126,7 @@ class MessagesRepository {
           readsFrom: {
             _database.conversations,
             _database.messages,
+            _database.outboxMessages,
             _database.chatsSyncs,
           },
         )
@@ -322,12 +323,10 @@ class MessagesRepository {
   }
 
   Future<ChatHistory> _readHistory(String userId, String chatId) async {
-    final chat = await _cachedChat(userId, chatId);
-    final bool fetched;
-    if (chat != null) {
-      fetched = chat.syncedSeq > 0;
-    } else {
-      // No conversation at the last refresh: there is nothing to fetch.
+    var fetched = ((await _cachedChat(userId, chatId))?.syncedSeq ?? 0) > 0;
+    // With nothing cached, a finished refresh is enough: it found no messages
+    // to fetch. The chat may still have a row, left by a discarded first one.
+    if (!fetched && await _newest(userId, chatId) == null) {
       final query = _database.select(_database.chatsSyncs)
         ..where((row) => row.ownerId.equals(userId));
       fetched = await query.getSingleOrNull() != null;

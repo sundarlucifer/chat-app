@@ -508,6 +508,22 @@ void main() {
       expect(await history(), unfetched);
     });
 
+    test('is fetched again once a first message is discarded', () async {
+      await messages.refresh();
+      server.offline = true;
+      await messages.send(_peer, 'mine');
+      await messages.flush();
+      final done = expectLater(
+        messages.watchHistory(_peer),
+        emitsInOrder([unfetched, whole]),
+      );
+      await pumpEventQueue();
+
+      await messages.discard((await chat()).single.id);
+
+      await done;
+    });
+
     test('is fetched with its page, though the refresh goes on', () async {
       server
         ..receive(pageSize + 10)
