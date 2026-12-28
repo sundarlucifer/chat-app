@@ -534,6 +534,98 @@ void main() {
       });
     }
 
+    testWidgets('styles the menu as designed', (tester) async {
+      await hold(tester, status: MessageStatus.failed);
+
+      for (final item in [copy, discard]) {
+        expect(styleOf(tester, item).fontWeight, FontWeight.w600);
+      }
+      final row = find.ancestor(of: copy, matching: find.byType(InkWell));
+      final icon = find.byIcon(Icons.content_copy_outlined);
+      expect(tester.getSize(icon).width, 18);
+      expect(tester.getTopLeft(icon).dx - tester.getTopLeft(row).dx, 16);
+      expect(tester.getTopLeft(copy).dx - tester.getTopRight(icon).dx, 12);
+    });
+
+    testWidgets('vibrates and names the long press', (tester) async {
+      final calls = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          calls.add(call.method);
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      final semantics = tester.ensureSemantics();
+      await pumpChat(tester, messages: [message('hello', now)]);
+
+      expect(
+        tester.getSemantics(body('hello')),
+        isSemantics(onLongPressHint: 'Show options'),
+      );
+      await tester.longPress(body('hello'));
+      await tester.pumpAndSettle();
+
+      expect(calls, contains('HapticFeedback.vibrate'));
+      semantics.dispose();
+    });
+
+    /// The bubble in the list, and not its copy above the menu.
+    Finder bubbleOf(String text) => find
+        .ancestor(of: body(text).first, matching: find.byType(Container))
+        .first;
+
+    testWidgets('puts the menu above a message with room there', (
+      tester,
+    ) async {
+      await hold(tester);
+
+      final menu = find.ancestor(of: copy, matching: find.byType(InkWell));
+      expect(
+        tester.getBottomLeft(menu).dy,
+        lessThan(top(tester, bubbleOf('see you there'))),
+      );
+    });
+
+    testWidgets('puts the menu below a message with no room above, and hides '
+        'what is scrolled out of the list', (tester) async {
+      await pumpChat(
+        tester,
+        messages: [for (var i = 0; i < 30; i++) message('message $i', now)],
+      );
+      final list = tester.getRect(find.byType(ListView));
+      // Leaves the oldest partly under the app bar.
+      final position = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pump();
+      final oldest = tester.getRect(bubbleOf('message 0'));
+      position.jumpTo(
+        position.pixels - (oldest.top - list.top) - oldest.height / 2,
+      );
+      await tester.pump();
+      final held = tester.getRect(bubbleOf('message 0'));
+      expect(held.top, lessThan(list.top));
+
+      await tester.longPressAt(Offset(held.center.dx, held.bottom - 2));
+      await tester.pumpAndSettle();
+
+      final menu = find.ancestor(of: copy, matching: find.byType(InkWell));
+      expect(top(tester, menu), greaterThan(held.bottom));
+      // The nearest stack is the bubble's own, the next one clips the copy.
+      final clip = find
+          .ancestor(of: body('message 0').last, matching: find.byType(Stack))
+          .at(1);
+      expect(tester.getRect(clip), list);
+    });
+
     testWidgets('closes on a tap outside, changing nothing', (tester) async {
       final repository = await hold(tester, status: MessageStatus.failed);
 

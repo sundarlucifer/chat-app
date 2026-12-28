@@ -563,6 +563,24 @@ void main() {
       expect(await messages.unsentCount(), 2);
     });
 
+    test("leaves out another account's messages", () async {
+      await queue('mine');
+      final row = await database.select(database.outboxMessages).getSingle();
+      await database
+          .into(database.outboxMessages)
+          .insert(
+            OutboxMessagesCompanion.insert(
+              ownerId: 'someone else',
+              id: 'theirs',
+              conversationId: row.conversationId,
+              body: 'theirs',
+              createdAtMicros: 1,
+            ),
+          );
+
+      expect(await messages.unsentCount(), 1);
+    });
+
     test('is zero with nothing queued', () async {
       expect(await messages.unsentCount(), 0);
     });

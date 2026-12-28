@@ -67,7 +67,7 @@ Bricolage Grotesque styles set the optical size (`opsz`) to their font size.
 - Failed: error-colored icon 8 beside the bubble. Pending: clock icon in place of the time.
 - Held message (long press): the screen is dimmed by the scrim; the bubble stays bright, ringed 2 wide in text color, 2 away, following its corners
 - Message menu: surface-2, radius 16, the floating shadow (offset 0 12, blur 32), min width 176, padding 8 vertical; 8 above the ring (below it if no room), aligned to the message's side, 12 from the screen edges
-- Menu item: height 48 min, padding 18 horizontal, icon 20, gap 14, 15/w600; "Discard" in error color
+- Menu item: height 48 min, padding 16 horizontal, icon 18, gap 12, 15/w600; "Discard" in error color
 - Avatar: 48x48, initials (first and last word) in Bricolage Grotesque 700 16, avatar fill with peer text, radii 24 except bottom-left 8. Unread badge: peer fill.
 - Banner: 28 high, surface, under the app bar. Tabs: Chats and Friends; Settings icon in the Chats app bar.
 

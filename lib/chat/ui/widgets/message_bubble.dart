@@ -38,9 +38,17 @@ class MessageBubble extends StatelessWidget {
       Offset.zero,
       ancestor: overlay.findRenderObject(),
     );
+    final list =
+        Scrollable.of(context).context.findRenderObject()! as RenderBox;
+    final listOrigin = list.localToGlobal(
+      Offset.zero,
+      ancestor: overlay.findRenderObject(),
+    );
+    unawaited(Feedback.forLongPress(context));
     final action = await showMessageMenu(
       context,
       rect: origin & box.size,
+      visible: listOrigin & list.size,
       bubble: _Bubble(message: message, mine: mine),
       radius: mine ? AppRadii.ownBubble : AppRadii.peerBubble,
       alignEnd: mine,
@@ -60,6 +68,7 @@ class MessageBubble extends StatelessWidget {
     return MergeSemantics(
       child: Semantics(
         label: sender,
+        onLongPressHint: 'Show options',
         child: Row(
           mainAxisAlignment: mine
               ? MainAxisAlignment.end

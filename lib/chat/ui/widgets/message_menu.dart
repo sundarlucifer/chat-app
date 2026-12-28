@@ -7,12 +7,14 @@ import 'package:material_ui/material_ui.dart';
 enum MessageAction { copy, discard }
 
 /// Dims the screen around the held [bubble], which covers [rect] of it, and
-/// offers what can be done with it. Null if dismissed.
+/// offers what can be done with it. Only what is inside [visible], the area of
+/// the list, is kept bright. Null if dismissed.
 ///
 /// The keyboard stays as it is, so that the bubble does not move away.
 Future<MessageAction?> showMessageMenu(
   BuildContext context, {
   required Rect rect,
+  required Rect visible,
   required Widget bubble,
   required BorderRadius radius,
   required bool alignEnd,
@@ -24,6 +26,7 @@ Future<MessageAction?> showMessageMenu(
     barrierLabel: 'Dismiss',
     pageBuilder: (context, _, _) => _MessageMenu(
       rect: rect,
+      visible: visible,
       bubble: bubble,
       radius: radius,
       alignEnd: alignEnd,
@@ -35,6 +38,7 @@ Future<MessageAction?> showMessageMenu(
 class _MessageMenu extends StatelessWidget {
   const new({
     required this.rect,
+    required this.visible,
     required this.bubble,
     required this.radius,
     required this.alignEnd,
@@ -42,6 +46,7 @@ class _MessageMenu extends StatelessWidget {
   });
 
   final Rect rect;
+  final Rect visible;
   final Widget bubble;
   final BorderRadius radius;
   final bool alignEnd;
@@ -56,36 +61,44 @@ class _MessageMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     const ring = _ringWidth + _ringGap;
+    final ringed = rect.inflate(ring);
     return Stack(
       children: [
-        // The copy takes no taps, so that one on it dismisses, and is not read
-        // out a second time.
+        // A part scrolled out of the list stays hidden. The copy takes no
+        // taps, so that one on it dismisses, and is not read out a second time.
         Positioned.fromRect(
-          rect: rect.inflate(ring),
+          rect: visible,
           child: IgnorePointer(
             child: ExcludeSemantics(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: scheme.onSurface,
-                    width: _ringWidth,
+              child: Stack(
+                children: [
+                  Positioned.fromRect(
+                    rect: ringed.shift(-visible.topLeft),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: scheme.onSurface,
+                          width: _ringWidth,
+                        ),
+                        borderRadius: radius + BorderRadius.circular(ring),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(ring),
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: bubble,
+                        ),
+                      ),
+                    ),
                   ),
-                  borderRadius: radius + BorderRadius.circular(ring),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(ring),
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: bubble,
-                  ),
-                ),
+                ],
               ),
             ),
           ),
         ),
         CustomSingleChildLayout(
           delegate: _MenuLayout(
-            anchor: rect.inflate(ring),
+            anchor: ringed.intersect(visible),
             alignEnd: alignEnd,
             insets:
                 MediaQuery.paddingOf(context) +
@@ -148,9 +161,9 @@ class _MenuItem extends StatelessWidget {
   final MessageAction action;
 
   static const double _minHeight = 48;
-  static const double _iconSize = 20;
-  static const double _side = 18;
-  static const double _gap = 14;
+  static const double _iconSize = 18;
+  static const double _side = 16;
+  static const double _gap = 12;
 
   @override
   Widget build(BuildContext context) => InkWell(
@@ -167,7 +180,7 @@ class _MenuItem extends StatelessWidget {
               child: Text(
                 label,
                 style: Theme.of(context).textTheme.titleSmall!
-                    .copyWith(color: color),
+                    .copyWith(fontWeight: FontWeight.w600, color: color),
               ),
             ),
           ],
