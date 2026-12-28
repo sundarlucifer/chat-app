@@ -7,6 +7,7 @@ import 'package:chat_app/auth/ui/settings_screen.dart';
 import 'package:chat_app/auth/ui/sign_up_screen.dart';
 import 'package:chat_app/auth/ui/splash_screen.dart';
 import 'package:chat_app/auth/ui/verify_email_screen.dart';
+import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/chat/ui/chat_screen.dart';
 import 'package:chat_app/chat/ui/home_screen.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
@@ -35,11 +36,17 @@ const _signedOutRoutes = <String>{
 /// The catch-up, in order (PRD 3.4), and what sets it off.
 SyncCubit _createSync(BuildContext context) {
   final friends = context.read<FriendsRepository>();
+  final messages = context.read<MessagesRepository>();
   final connectivity = context.read<ConnectivityRepository>();
   return SyncCubit(
     connectivity: connectivity,
-    steps: [friends.refresh],
-    triggers: [friends.watchRemoteChanges, () => connectivity.networkRestored],
+    // In the order of PRD 3.4: the queue goes out before anything comes in.
+    steps: [messages.flush, friends.refresh, messages.refresh],
+    triggers: [
+      friends.watchRemoteChanges,
+      messages.watchRemoteChanges,
+      () => connectivity.networkRestored,
+    ],
   );
 }
 

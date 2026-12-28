@@ -115,7 +115,7 @@ class SyncCubit extends Cubit<SyncStatus> {
     _behind = false;
     try {
       for (final step in _steps) {
-        if (isClosed) return;
+        if (_paused || isClosed) return;
         await step();
       }
       if (!_offline) _recovering = false;

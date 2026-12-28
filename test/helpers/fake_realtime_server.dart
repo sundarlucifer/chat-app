@@ -20,6 +20,9 @@ class FakeRealtimeServer {
   String? _joinRef;
   String? _topic;
 
+  /// The topic of the last join.
+  String? get topic => _topic;
+
   WebSocketChannel connect(String url, Map<String, String> headers) =>
       _socket = _FakeSocket(_receive);
 

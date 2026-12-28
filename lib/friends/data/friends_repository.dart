@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
+import 'package:chat_app/core/data/private_broadcast.dart';
 import 'package:chat_app/core/data/supabase_request.dart';
 import 'package:chat_app/core/db/app_database.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
@@ -134,67 +135,13 @@ class FriendsRepository {
   Stream<void> watchRemoteChanges() {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) return const Stream.empty();
-    // The current channel; what an earlier one reports is ignored.
-    RealtimeChannel? channel;
-    Timer? rejoin;
-    late final StreamController<void> events;
-
-    void join() {
-      final joining = _client.channel(
-        'friends:$userId',
-        opts: const RealtimeChannelConfig(private: true),
-      );
-      channel = joining;
-
-      void rejoinLater() {
-        rejoin ??= Timer(rejoinDelay, () async {
-          rejoin = null;
-          channel = null;
-          // Leave first: the next channel has the same topic.
-          await _client.removeChannel(joining);
-          if (!events.isClosed) join();
-        });
-      }
-
-      joining
-          .onBroadcast(
-            event: 'friends_changed',
-            callback: (_) {
-              if (!events.isClosed) events.add(null);
-            },
-          )
-          .subscribe((status, _) {
-            if (events.isClosed || !identical(channel, joining)) return;
-            switch (status) {
-              case RealtimeSubscribeStatus.subscribed:
-                rejoin?.cancel();
-                rejoin = null;
-                events.add(null);
-              case RealtimeSubscribeStatus.channelError:
-                if (_client.realtime.isConnected) {
-                  rejoinLater();
-                } else {
-                  _connectivity.reportFailure(const NetworkException());
-                }
-              case RealtimeSubscribeStatus.timedOut:
-                _connectivity.reportFailure(const NetworkException());
-              case RealtimeSubscribeStatus.closed:
-                rejoinLater();
-            }
-          });
-    }
-
-    events = StreamController<void>(
-      onListen: join,
-      onCancel: () async {
-        rejoin?.cancel();
-        final current = channel;
-        channel = null;
-        unawaited(events.close());
-        if (current != null) await _client.removeChannel(current);
-      },
+    return watchPrivateBroadcast(
+      _client,
+      _connectivity,
+      topic: 'friends:$userId',
+      event: 'friends_changed',
+      rejoinDelay: rejoinDelay,
     );
-    return events.stream;
   }
 
   /// Sends, cancels, accepts or declines a friend request, and caches the

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/auth/ui/widgets/code_input.dart';
+import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
@@ -16,6 +17,7 @@ import 'package:mocktail/mocktail.dart';
 
 import '../../helpers/mock_auth_repository.dart';
 import '../../helpers/mock_friends_repository.dart';
+import '../../helpers/mock_messages_repository.dart';
 
 void main() {
   const email = 'maya@example.com';
@@ -46,6 +48,9 @@ void main() {
           ),
           RepositoryProvider<FriendsRepository>.value(
             value: MockFriendsRepository(),
+          ),
+          RepositoryProvider<MessagesRepository>.value(
+            value: MockMessagesRepository(),
           ),
         ],
         child: MaterialApp.router(theme: AppTheme.dark(), routerConfig: router),

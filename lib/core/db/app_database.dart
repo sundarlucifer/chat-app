@@ -69,6 +69,10 @@ class Conversations extends Table {
   TextColumn get id => text()();
   TextColumn get peerId => text()();
 
+  /// The newest sequence number with everything before it fetched. A message
+  /// sent from here may be cached above it, over messages not yet fetched.
+  IntColumn get syncedSeq => integer().withDefault(const Constant(0))();
+
   @override
   Set<Column<Object>> get primaryKey => {ownerId, id};
 }
@@ -152,7 +156,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -168,6 +172,10 @@ class AppDatabase extends _$AppDatabase {
         await migrator.createTable(conversations);
         await migrator.createTable(messages);
         await migrator.createTable(outboxMessages);
+      }
+      // An older database has just had the table created, column and all.
+      if (from == 5) {
+        await migrator.addColumn(conversations, conversations.syncedSeq);
       }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),

@@ -220,6 +220,21 @@ void main() {
     });
   });
 
+  test('starts no further step once paused', () {
+    run((async, cubit) {
+      ran.clear();
+      gate = Completer();
+      trigger.add(null);
+      async.flushMicrotasks();
+
+      cubit.pause();
+      gate!.complete();
+      async.flushMicrotasks();
+
+      expect(ran, ['first']);
+    });
+  });
+
   test('listens to its triggers only while not paused', () {
     fakeAsync((async) {
       reset();

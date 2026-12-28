@@ -57,8 +57,12 @@ select results_eq(
 );
 
 select policies_are(
-  'realtime', 'messages', array['Users receive their own friend updates'],
-  'the only topic rule is the one for reading your own'
+  'realtime', 'messages',
+  array[
+    'Users receive their own friend updates',
+    'Users receive their own message updates'
+  ],
+  'the only topic rules are the ones for reading your own'
 );
 
 select ok(
