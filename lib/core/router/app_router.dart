@@ -12,6 +12,7 @@ import 'package:chat_app/chat/ui/chat_screen.dart';
 import 'package:chat_app/chat/ui/home_screen.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/router/app_routes.dart';
+import 'package:chat_app/core/router/enclosing_route.dart';
 import 'package:chat_app/core/sync/sync_cubit.dart';
 import 'package:chat_app/core/sync/sync_scope.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
@@ -106,8 +107,9 @@ GoRouter createRouter({
     // Signed in.
     // Share one catch-up, so that the banner also shows in a chat.
     ShellRoute(
-      builder: (context, state, child) =>
-          SyncScope(create: _createSync, child: child),
+      builder: (context, state, child) => EnclosingRoute(
+        child: SyncScope(create: _createSync, child: child),
+      ),
       routes: [
         GoRoute(
           path: AppRoutes.home,

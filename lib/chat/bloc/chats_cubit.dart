@@ -59,6 +59,7 @@ class ChatsCubit extends Cubit<ChatsState> {
           peerId: chat.peerId,
           peerName: _friendNames[chat.peerId] ?? chat.peerName,
           lastMessage: chat.lastMessage,
+          unreadCount: chat.unreadCount,
         ),
     ]),
   );

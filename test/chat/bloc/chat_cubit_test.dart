@@ -217,6 +217,54 @@ void main() {
     });
   });
 
+  group('marking as read', () {
+    test('marks nothing at the bottom while not in view', () {
+      create().atBottom(3);
+      verifyNever(() => messages.markRead(any(), any()));
+    });
+
+    test('marks once both in view and at the bottom', () {
+      create()
+        ..atBottom(3)
+        ..setInView(value: true);
+
+      verify(() => messages.markRead('sam', 3)).called(1);
+    });
+
+    test('marks a new message at the bottom, once', () {
+      create()
+        ..setInView(value: true)
+        ..atBottom(3)
+        ..atBottom(3)
+        ..atBottom(4);
+
+      verify(() => messages.markRead('sam', 3)).called(1);
+      verify(() => messages.markRead('sam', 4)).called(1);
+    });
+
+    test('marks nothing while scrolled up or out of view', () {
+      create()
+        ..setInView(value: true)
+        ..atBottom(null)
+        ..setInView(value: false)
+        ..atBottom(3);
+
+      verifyNever(() => messages.markRead(any(), any()));
+    });
+
+    test('tries again on coming back into view or to the bottom', () {
+      create()
+        ..setInView(value: true)
+        ..atBottom(3)
+        ..setInView(value: false)
+        ..setInView(value: true)
+        ..atBottom(null)
+        ..atBottom(3);
+
+      verify(() => messages.markRead('sam', 3)).called(3);
+    });
+  });
+
   test('sends nothing by being opened', () async {
     create();
     chat.add(const []);

@@ -7,6 +7,7 @@ import 'package:mocktail/mocktail.dart';
 class MockMessagesRepository extends Mock implements MessagesRepository {
   new() {
     when(flush).thenAnswer((_) async {});
+    when(() => markRead(any(), any())).thenAnswer((_) async {});
     when(refresh).thenAnswer((_) async {});
     when(watchRemoteChanges).thenAnswer((_) => const Stream.empty());
     when(watchChats).thenAnswer((_) => Stream.value(const []));

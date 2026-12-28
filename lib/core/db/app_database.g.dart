@@ -1422,6 +1422,30 @@ class $ConversationsTable extends Conversations
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _readSeqMeta = const VerificationMeta(
+    'readSeq',
+  );
+  @override
+  late final GeneratedColumn<int> readSeq = GeneratedColumn<int>(
+    'read_seq',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _unreadCountMeta = const VerificationMeta(
+    'unreadCount',
+  );
+  @override
+  late final GeneratedColumn<int> unreadCount = GeneratedColumn<int>(
+    'unread_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     ownerId,
@@ -1429,6 +1453,8 @@ class $ConversationsTable extends Conversations
     peerId,
     syncedSeq,
     peerName,
+    readSeq,
+    unreadCount,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1475,6 +1501,21 @@ class $ConversationsTable extends Conversations
         peerName.isAcceptableOrUnknown(data['peer_name']!, _peerNameMeta),
       );
     }
+    if (data.containsKey('read_seq')) {
+      context.handle(
+        _readSeqMeta,
+        readSeq.isAcceptableOrUnknown(data['read_seq']!, _readSeqMeta),
+      );
+    }
+    if (data.containsKey('unread_count')) {
+      context.handle(
+        _unreadCountMeta,
+        unreadCount.isAcceptableOrUnknown(
+          data['unread_count']!,
+          _unreadCountMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1504,6 +1545,14 @@ class $ConversationsTable extends Conversations
         DriftSqlType.string,
         data['${effectivePrefix}peer_name'],
       ),
+      readSeq: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}read_seq'],
+      )!,
+      unreadCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}unread_count'],
+      )!,
     );
   }
 
@@ -1526,12 +1575,22 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
 
   /// The partner's display name, kept for someone who is not a friend (Q79).
   final String? peerName;
+
+  /// The highest the server has confirmed as this account's read pointer from
+  /// this device, so that only what raises it is sent (Q66).
+  final int readSeq;
+
+  /// How many of the partner's messages are above the account's read pointer,
+  /// as the server counts them.
+  final int unreadCount;
   const ConversationRow({
     required this.ownerId,
     required this.id,
     required this.peerId,
     required this.syncedSeq,
     this.peerName,
+    required this.readSeq,
+    required this.unreadCount,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1543,6 +1602,8 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     if (!nullToAbsent || peerName != null) {
       map['peer_name'] = Variable<String>(peerName);
     }
+    map['read_seq'] = Variable<int>(readSeq);
+    map['unread_count'] = Variable<int>(unreadCount);
     return map;
   }
 
@@ -1555,6 +1616,8 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       peerName: peerName == null && nullToAbsent
           ? const Value.absent()
           : Value(peerName),
+      readSeq: Value(readSeq),
+      unreadCount: Value(unreadCount),
     );
   }
 
@@ -1569,6 +1632,8 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       peerId: serializer.fromJson<String>(json['peerId']),
       syncedSeq: serializer.fromJson<int>(json['syncedSeq']),
       peerName: serializer.fromJson<String?>(json['peerName']),
+      readSeq: serializer.fromJson<int>(json['readSeq']),
+      unreadCount: serializer.fromJson<int>(json['unreadCount']),
     );
   }
   @override
@@ -1580,6 +1645,8 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       'peerId': serializer.toJson<String>(peerId),
       'syncedSeq': serializer.toJson<int>(syncedSeq),
       'peerName': serializer.toJson<String?>(peerName),
+      'readSeq': serializer.toJson<int>(readSeq),
+      'unreadCount': serializer.toJson<int>(unreadCount),
     };
   }
 
@@ -1589,12 +1656,16 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     String? peerId,
     int? syncedSeq,
     Value<String?> peerName = const Value.absent(),
+    int? readSeq,
+    int? unreadCount,
   }) => ConversationRow(
     ownerId: ownerId ?? this.ownerId,
     id: id ?? this.id,
     peerId: peerId ?? this.peerId,
     syncedSeq: syncedSeq ?? this.syncedSeq,
     peerName: peerName.present ? peerName.value : this.peerName,
+    readSeq: readSeq ?? this.readSeq,
+    unreadCount: unreadCount ?? this.unreadCount,
   );
   ConversationRow copyWithCompanion(ConversationsCompanion data) {
     return ConversationRow(
@@ -1603,6 +1674,10 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       peerId: data.peerId.present ? data.peerId.value : this.peerId,
       syncedSeq: data.syncedSeq.present ? data.syncedSeq.value : this.syncedSeq,
       peerName: data.peerName.present ? data.peerName.value : this.peerName,
+      readSeq: data.readSeq.present ? data.readSeq.value : this.readSeq,
+      unreadCount: data.unreadCount.present
+          ? data.unreadCount.value
+          : this.unreadCount,
     );
   }
 
@@ -1613,13 +1688,23 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
           ..write('id: $id, ')
           ..write('peerId: $peerId, ')
           ..write('syncedSeq: $syncedSeq, ')
-          ..write('peerName: $peerName')
+          ..write('peerName: $peerName, ')
+          ..write('readSeq: $readSeq, ')
+          ..write('unreadCount: $unreadCount')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(ownerId, id, peerId, syncedSeq, peerName);
+  int get hashCode => Object.hash(
+    ownerId,
+    id,
+    peerId,
+    syncedSeq,
+    peerName,
+    readSeq,
+    unreadCount,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1628,7 +1713,9 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
           other.id == this.id &&
           other.peerId == this.peerId &&
           other.syncedSeq == this.syncedSeq &&
-          other.peerName == this.peerName);
+          other.peerName == this.peerName &&
+          other.readSeq == this.readSeq &&
+          other.unreadCount == this.unreadCount);
 }
 
 class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
@@ -1637,6 +1724,8 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
   final Value<String> peerId;
   final Value<int> syncedSeq;
   final Value<String?> peerName;
+  final Value<int> readSeq;
+  final Value<int> unreadCount;
   final Value<int> rowid;
   const ConversationsCompanion({
     this.ownerId = const Value.absent(),
@@ -1644,6 +1733,8 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
     this.peerId = const Value.absent(),
     this.syncedSeq = const Value.absent(),
     this.peerName = const Value.absent(),
+    this.readSeq = const Value.absent(),
+    this.unreadCount = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ConversationsCompanion.insert({
@@ -1652,6 +1743,8 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
     required String peerId,
     this.syncedSeq = const Value.absent(),
     this.peerName = const Value.absent(),
+    this.readSeq = const Value.absent(),
+    this.unreadCount = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : ownerId = Value(ownerId),
        id = Value(id),
@@ -1662,6 +1755,8 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
     Expression<String>? peerId,
     Expression<int>? syncedSeq,
     Expression<String>? peerName,
+    Expression<int>? readSeq,
+    Expression<int>? unreadCount,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1670,6 +1765,8 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
       if (peerId != null) 'peer_id': peerId,
       if (syncedSeq != null) 'synced_seq': syncedSeq,
       if (peerName != null) 'peer_name': peerName,
+      if (readSeq != null) 'read_seq': readSeq,
+      if (unreadCount != null) 'unread_count': unreadCount,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1680,6 +1777,8 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
     Value<String>? peerId,
     Value<int>? syncedSeq,
     Value<String?>? peerName,
+    Value<int>? readSeq,
+    Value<int>? unreadCount,
     Value<int>? rowid,
   }) {
     return ConversationsCompanion(
@@ -1688,6 +1787,8 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
       peerId: peerId ?? this.peerId,
       syncedSeq: syncedSeq ?? this.syncedSeq,
       peerName: peerName ?? this.peerName,
+      readSeq: readSeq ?? this.readSeq,
+      unreadCount: unreadCount ?? this.unreadCount,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1710,6 +1811,12 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
     if (peerName.present) {
       map['peer_name'] = Variable<String>(peerName.value);
     }
+    if (readSeq.present) {
+      map['read_seq'] = Variable<int>(readSeq.value);
+    }
+    if (unreadCount.present) {
+      map['unread_count'] = Variable<int>(unreadCount.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1724,6 +1831,8 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
           ..write('peerId: $peerId, ')
           ..write('syncedSeq: $syncedSeq, ')
           ..write('peerName: $peerName, ')
+          ..write('readSeq: $readSeq, ')
+          ..write('unreadCount: $unreadCount, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3751,6 +3860,8 @@ typedef $$ConversationsTableCreateCompanionBuilder =
       required String peerId,
       Value<int> syncedSeq,
       Value<String?> peerName,
+      Value<int> readSeq,
+      Value<int> unreadCount,
       Value<int> rowid,
     });
 typedef $$ConversationsTableUpdateCompanionBuilder =
@@ -3760,6 +3871,8 @@ typedef $$ConversationsTableUpdateCompanionBuilder =
       Value<String> peerId,
       Value<int> syncedSeq,
       Value<String?> peerName,
+      Value<int> readSeq,
+      Value<int> unreadCount,
       Value<int> rowid,
     });
 
@@ -3794,6 +3907,16 @@ class $$ConversationsTableFilterComposer
 
   ColumnFilters<String> get peerName => $composableBuilder(
     column: $table.peerName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get readSeq => $composableBuilder(
+    column: $table.readSeq,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get unreadCount => $composableBuilder(
+    column: $table.unreadCount,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -3831,6 +3954,16 @@ class $$ConversationsTableOrderingComposer
     column: $table.peerName,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get readSeq => $composableBuilder(
+    column: $table.readSeq,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get unreadCount => $composableBuilder(
+    column: $table.unreadCount,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ConversationsTableAnnotationComposer
@@ -3856,6 +3989,14 @@ class $$ConversationsTableAnnotationComposer
 
   GeneratedColumn<String> get peerName =>
       $composableBuilder(column: $table.peerName, builder: (column) => column);
+
+  GeneratedColumn<int> get readSeq =>
+      $composableBuilder(column: $table.readSeq, builder: (column) => column);
+
+  GeneratedColumn<int> get unreadCount => $composableBuilder(
+    column: $table.unreadCount,
+    builder: (column) => column,
+  );
 }
 
 class $$ConversationsTableTableManager
@@ -3894,6 +4035,8 @@ class $$ConversationsTableTableManager
                 Value<String> peerId = const Value.absent(),
                 Value<int> syncedSeq = const Value.absent(),
                 Value<String?> peerName = const Value.absent(),
+                Value<int> readSeq = const Value.absent(),
+                Value<int> unreadCount = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ConversationsCompanion(
                 ownerId: ownerId,
@@ -3901,6 +4044,8 @@ class $$ConversationsTableTableManager
                 peerId: peerId,
                 syncedSeq: syncedSeq,
                 peerName: peerName,
+                readSeq: readSeq,
+                unreadCount: unreadCount,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3910,6 +4055,8 @@ class $$ConversationsTableTableManager
                 required String peerId,
                 Value<int> syncedSeq = const Value.absent(),
                 Value<String?> peerName = const Value.absent(),
+                Value<int> readSeq = const Value.absent(),
+                Value<int> unreadCount = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ConversationsCompanion.insert(
                 ownerId: ownerId,
@@ -3917,6 +4064,8 @@ class $$ConversationsTableTableManager
                 peerId: peerId,
                 syncedSeq: syncedSeq,
                 peerName: peerName,
+                readSeq: readSeq,
+                unreadCount: unreadCount,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

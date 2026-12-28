@@ -5,7 +5,8 @@ import 'package:chat_app/core/theme/app_metrics.dart';
 import 'package:chat_app/core/widgets/initials_avatar.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// One chat in the list: the partner, their newest message and its time.
+/// One chat in the list: the partner, their newest message, its time and how
+/// many of their messages are unread.
 class ChatRow extends StatelessWidget {
   const new({required this.chat, required this.onTap, super.key});
 
@@ -27,9 +28,13 @@ class ChatRow extends StatelessWidget {
     final largeText =
         MediaQuery.textScalerOf(context).scale(_bodySize) >
         _bodySize * _largeTextScale;
+    final unread = chat.unreadCount;
     final time = Text(
       chatTime(context, last.createdAt),
-      style: theme.textTheme.bodySmall!.copyWith(color: muted),
+      style: theme.textTheme.bodySmall!.copyWith(
+        color: unread > 0 ? theme.colorScheme.secondary : muted,
+        fontWeight: unread > 0 ? FontWeight.w600 : null,
+      ),
     );
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -69,13 +74,24 @@ class ChatRow extends StatelessWidget {
                 last.body.replaceAll(RegExp(r'\s*\n\s*'), ' '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium!.copyWith(color: muted),
+                style: theme.textTheme.bodyMedium!.copyWith(
+                  color: unread > 0 ? theme.colorScheme.onSurface : muted,
+                  fontWeight: unread > 0 ? FontWeight.w500 : null,
+                ),
               ),
             ),
           ],
         ),
-        // Beside large text it would leave the name too little room.
-        if (largeText) time,
+        // Beside large text they would leave the name too little room.
+        if (largeText)
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              time,
+              if (unread > 0) _UnreadBadge(count: unread),
+            ],
+          ),
       ],
     );
     return InkWell(
@@ -99,13 +115,49 @@ class ChatRow extends StatelessWidget {
                         children: [
                           Expanded(child: text),
                           const SizedBox(width: 14),
-                          time,
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              time,
+                              // Takes its width but no height, so that the
+                              // text doesn't move as a chat is read.
+                              if (unread > 0)
+                                Align(
+                                  alignment: Alignment.topRight,
+                                  heightFactor: 0,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: _UnreadBadge(count: unread),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ],
                       ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The number of unread messages, shown as "99+" above 99.
+class _UnreadBadge extends StatelessWidget {
+  const new({required this.count});
+
+  static const _cap = 99;
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = count > _cap ? '$_cap+' : '$count';
+    return Badge(
+      label: Text(
+        shown,
+        semanticsLabel: '$shown unread message${count == 1 ? '' : 's'}',
       ),
     );
   }

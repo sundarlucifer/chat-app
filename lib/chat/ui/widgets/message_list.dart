@@ -10,12 +10,15 @@ import 'package:material_ui/material_ui.dart';
 /// It follows new messages only while at the bottom. Scrolled up, the ones that
 /// arrive go below without moving what is on screen, and a pill counts them.
 /// Unsent messages stay under them.
+///
+/// It reports through [onRead] what has been seen at the bottom.
 class MessageList extends StatefulWidget {
   const new({
     required this.messages,
     required this.peerId,
     required this.peerName,
     required this.onDiscard,
+    required this.onRead,
     this.header,
     super.key,
   });
@@ -27,6 +30,10 @@ class MessageList extends StatefulWidget {
 
   /// Called with the ID of an unsent message to drop.
   final ValueChanged<String> onDiscard;
+
+  /// Called with the highest sequence number shown while at the bottom, and
+  /// with null while scrolled up. The same value may come again.
+  final ValueChanged<int?> onRead;
 
   /// Scrolls above the oldest message.
   final Widget? header;
@@ -78,6 +85,8 @@ class MessageListState extends State<MessageList> {
   void initState() {
     super.initState();
     _anchor();
+    _scroll.addListener(_report);
+    _reportAfterLayout();
   }
 
   @override
@@ -86,12 +95,13 @@ class MessageListState extends State<MessageList> {
     // The position is still that of the messages from before the update.
     if (!_atBottom) {
       _keepStill(oldWidget.messages);
-      return;
+    } else {
+      _anchor();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
+      });
     }
-    _anchor();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
-    });
+    _reportAfterLayout();
   }
 
   @override
@@ -108,6 +118,21 @@ class MessageListState extends State<MessageList> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _jumped = false);
     if (_scroll.hasClients) _scroll.jumpTo(0);
+    _reportAfterLayout();
+  }
+
+  void _reportAfterLayout() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _report());
+
+  void _report() {
+    if (!mounted) return;
+    int? highest;
+    if (_atBottom) {
+      for (final seq in widget.messages.map((m) => m.seq).nonNulls) {
+        if (highest == null || seq > highest) highest = seq;
+      }
+    }
+    widget.onRead(highest);
   }
 
   void _anchor() {

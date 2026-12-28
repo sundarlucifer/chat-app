@@ -76,6 +76,14 @@ class Conversations extends Table {
   /// The partner's display name, kept for someone who is not a friend (Q79).
   TextColumn get peerName => text().nullable()();
 
+  /// The highest the server has confirmed as this account's read pointer from
+  /// this device, so that only what raises it is sent (Q66).
+  IntColumn get readSeq => integer().withDefault(const Constant(0))();
+
+  /// How many of the partner's messages are above the account's read pointer,
+  /// as the server counts them.
+  IntColumn get unreadCount => integer().withDefault(const Constant(0))();
+
   @override
   Set<Column<Object>> get primaryKey => {ownerId, id};
 }
@@ -169,7 +177,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -194,6 +202,10 @@ class AppDatabase extends _$AppDatabase {
         await migrator.addColumn(conversations, conversations.peerName);
       }
       if (from < 7) await migrator.createTable(chatsSyncs);
+      if (from >= 5 && from < 8) {
+        await migrator.addColumn(conversations, conversations.readSeq);
+        await migrator.addColumn(conversations, conversations.unreadCount);
+      }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
