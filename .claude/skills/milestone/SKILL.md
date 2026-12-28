@@ -44,9 +44,29 @@ A story that ran out of context or failed gets a fresh agent, not a resumed one.
 ## Stacked branches
 - Branch each story from the previous story's branch while that is unmerged,
   and from `main` otherwise. The PR base is the branch it was cut from.
-- A parent gained commits, or was squash-merged into `main`: have `story-dev`
-  merge the parent (or `main`) into the child and set the PR base to match.
-  Never rebase or force push. Check for merges before starting each story.
+- Check the stack before starting each story and again before the report, from
+  the bottom up. A child is a PR whose branch was cut from another story's,
+  whatever its base says now.
+- A child must get every commit its parent gains. Without them, its squash
+  merge can bring back code the parent removed, with no conflict. To check:
+  `git fetch origin <child branch>`, then
+  `git fetch origin pull/<parent PR>/head`, then
+  `git merge-base --is-ancestor FETCH_HEAD origin/<child branch>`. Keep the
+  fetches separate and in this order: `FETCH_HEAD` must be the parent, and in
+  a combined fetch it is the child, so the check always passes.
+- Parent squash-merged into `main`: retarget the child yourself
+  (`gh pr edit <n> --base main`). If the check fails, have `story-dev` merge the
+  parent PR's head (`pull/<parent PR>/head`) into the child. Merging only
+  `main` does not remove that code.
+- Parent still open and the check fails: have `story-dev` merge it into the
+  child, at the latest before the report.
+- Also have `story-dev` merge the parent (or `main`, once the parent's head is
+  in the child) when GitHub reports the PR as `CONFLICTING`, or the child needs
+  a change from it. Where the child also has findings to fix, use one agent for
+  both. Never rebase or force push.
+- A merge into a child is a new commit, so re-review it.
+- After a retarget without a merge, the PR diff still shows the parent's
+  changes. That is expected.
 
 ## Stops
 - Never merge a PR. The user merges.

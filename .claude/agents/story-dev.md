@@ -21,11 +21,18 @@ Follow `CLAUDE.md`, `CODE_GUIDELINES.md` and `GIT_GUIDELINES.md`.
 - Commit and push to the PR branch. Keep the PR description accurate.
 
 ## Both
-- Keep context small: hand code searches, full test runs and screenshot
-  comparisons to sub-agents, and ask for short results.
+- Test locally only what you changed: run `dart format`, `flutter analyze` and
+  `flutter test <paths>` for the tests of the code you touched. For database
+  changes, run `supabase test db <pgTAP files>` and
+  `./tool/integration_test.sh <test files>` for the files concerned. Don't run
+  the whole Flutter suite, coverage or `tool/check.sh`: CI does.
+- Keep context small: hand code searches and screenshot comparisons to
+  sub-agents, and ask for short results. Run tests yourself.
 - The machine has 7.6 GB of RAM. Run one heavy task at a time, don't run the
   emulator and Supabase together unless the task needs both, stop what you
   started, and pass these rules to your sub-agents.
 - Never merge a PR or force push.
-- Finish by confirming CI passes on your last commit. Report the PR number,
-  branch, assumptions, and anything left open or unverified, briefly.
+- Don't wait for CI: once you have pushed, finish. The reviewer checks it, and
+  a failure comes back to you as a review finding.
+- Report the PR number, branch, assumptions, and anything left open or
+  unverified, briefly.

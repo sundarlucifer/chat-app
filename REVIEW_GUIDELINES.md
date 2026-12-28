@@ -21,7 +21,14 @@ sub-agents. If no PR number was given, ask.
 - Local branch behind: `git merge --ff-only`. Diverged: compare with
   `git cherry` and `git diff`. Move the local branch only if it holds no
   unique work; otherwise ask.
-- Review `origin/<base>...HEAD`.
+- Review `origin/<base>...HEAD`. If the parent branch of a stacked PR was
+  squash-merged, the diff can repeat the parent's changes: review only what
+  this PR's own commits change, and don't report the repeats. To list those,
+  `git fetch origin pull/<parent PR>/head`, then
+  `git log -p --remerge-diff origin/main..HEAD ^FETCH_HEAD`. If
+  `git merge-base --is-ancestor FETCH_HEAD HEAD` fails, the PR lacks the
+  parent's last commits: report that under **Should fix**, to be fixed by
+  merging that head.
 
 ## 3. Review
 - Correctness, story acceptance criteria, scope, guidelines, and whether the
@@ -39,8 +46,15 @@ sub-agents. If no PR number was given, ask.
   coverage gate) and the pgTAP tests on every PR. Confirm its checks are green
   for the exact head commit with `gh pr checks <n>`; if they are pending, wait
   before giving a verdict.
-- If a check failed, read its log (`gh run view <id> --log-failed`). Run a
-  check locally only when CI is missing or its result needs investigating.
+- The author doesn't wait for CI or run the full suite, so this is the first
+  look at the result. If a check failed, read its log
+  (`gh run view <id> --log-failed`) and report it under **Should fix** with the
+  failing lines. If the failure is clearly unrelated to the diff, rerun it once
+  (`gh run rerun <id> --failed`) instead.
+- A PR that conflicts with its base gets no CI run: report the conflict under
+  **Should fix**.
+- Run a check locally only when CI is missing or its result needs
+  investigating.
 - Spend the effort on what CI can't tell: whether the tests assert the right
   thing, and states no test covers.
 - Confirm suspected bugs with a throwaway probe test before reporting them.

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs test_integration/ against the running local Supabase stack.
+# Runs test_integration/, or only the files given as arguments, against the
+# running local Supabase stack.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -11,4 +12,4 @@ while IFS='=' read -r name value; do
   export "$name=${value%\"}"
 done <<<"$keys"
 
-flutter test test_integration --reporter=failures-only
+flutter test "${@:-test_integration}" --reporter=failures-only
