@@ -94,6 +94,20 @@ void main() {
     expect(await create().send('hi'), isFalse);
   });
 
+  test('discards an unsent message', () async {
+    when(() => messages.discard('m1')).thenAnswer((_) async {});
+
+    await create().discard('m1');
+
+    verify(() => messages.discard('m1')).called(1);
+  });
+
+  test('survives a discard that fails', () async {
+    when(() => messages.discard('m1')).thenThrow(StateError('disk'));
+
+    await expectLater(create().discard('m1'), completes);
+  });
+
   test('stops listening when closed', () async {
     final cubit = ChatCubit(
       messages: messages,

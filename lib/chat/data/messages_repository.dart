@@ -114,6 +114,19 @@ class MessagesRepository {
     await Future.wait([for (final chat in chats) _flushChat((userId, chat))]);
   }
 
+  /// How many of the signed-in account's messages have not been sent, failed
+  /// ones included.
+  Future<int> unsentCount() async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return 0;
+    final outbox = _database.outboxMessages;
+    final count = outbox.id.count();
+    final query = _database.selectOnly(outbox)
+      ..addColumns([count])
+      ..where(outbox.ownerId.equals(userId));
+    return await query.map((row) => row.read(count)!).getSingle();
+  }
+
   /// Drops an unsent message. One already on its way may still arrive.
   Future<void> discard(String messageId) async {
     final userId = _client.auth.currentUser?.id;

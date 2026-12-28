@@ -9,6 +9,7 @@ import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/db/app_database.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -546,6 +547,42 @@ void main() {
       await pumpEventQueue();
 
       expect(lists.last, isNotNull);
+    });
+  });
+
+  group('unsentCount', () {
+    test('counts pending and failed messages, not sent ones', () async {
+      await queue('one');
+      await messages.flush();
+      await queue('two');
+      await queue('three');
+      await (database.update(database.outboxMessages)
+            ..where((row) => row.body.equals('three')))
+          .write(const OutboxMessagesCompanion(failed: Value(true)));
+
+      expect(await messages.unsentCount(), 2);
+    });
+
+    test("leaves out another account's messages", () async {
+      await queue('mine');
+      final row = await database.select(database.outboxMessages).getSingle();
+      await database
+          .into(database.outboxMessages)
+          .insert(
+            OutboxMessagesCompanion.insert(
+              ownerId: 'someone else',
+              id: 'theirs',
+              conversationId: row.conversationId,
+              body: 'theirs',
+              createdAtMicros: 1,
+            ),
+          );
+
+      expect(await messages.unsentCount(), 1);
+    });
+
+    test('is zero with nothing queued', () async {
+      expect(await messages.unsentCount(), 0);
     });
   });
 

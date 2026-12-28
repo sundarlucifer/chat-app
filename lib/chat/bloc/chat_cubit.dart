@@ -39,6 +39,15 @@ class ChatCubit extends Cubit<ChatState> {
     }
   }
 
+  /// Drops an unsent message, on this device only.
+  Future<void> discard(String messageId) async {
+    try {
+      await _repository.discard(messageId);
+    } on Object catch (error, stackTrace) {
+      addError(error, stackTrace);
+    }
+  }
+
   void _onMessages(List<ChatMessage> messages) =>
       emit(ChatState(peerName: state.peerName, messages: messages));
 

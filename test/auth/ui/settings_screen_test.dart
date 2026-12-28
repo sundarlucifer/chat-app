@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/auth/data/profile.dart';
 import 'package:chat_app/auth/ui/settings_screen.dart';
+import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
@@ -14,17 +15,21 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../helpers/mock_auth_repository.dart';
+import '../../helpers/mock_messages_repository.dart';
 
 void main() {
   const maya = Profile(username: 'maya_p', displayName: 'Maya Patel');
   const offlineHelper = 'Connect to the internet to change your name.';
 
   late MockAuthRepository auth;
+  late MockMessagesRepository messages;
   late ConnectivityRepository connectivity;
   late StreamController<Profile?> cache;
 
   setUp(() {
     auth = MockAuthRepository();
+    messages = MockMessagesRepository();
+    when(messages.unsentCount).thenAnswer((_) async => 0);
     connectivity = ConnectivityRepository(hasNetwork: const Stream.empty());
     cache = StreamController<Profile?>();
     when(() => auth.signedInEmail).thenReturn('maya@example.com');
@@ -41,6 +46,7 @@ void main() {
       MultiRepositoryProvider(
         providers: [
           RepositoryProvider<AuthRepository>.value(value: auth),
+          RepositoryProvider<MessagesRepository>.value(value: messages),
           RepositoryProvider.value(value: connectivity),
         ],
         child: BlocProvider(
