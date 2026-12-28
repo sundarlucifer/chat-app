@@ -202,8 +202,16 @@ class MessageListState extends State<MessageList> {
               : anchored)
           .add(index);
     }
-    final unseen = arrived
-        .where((index) => messages[index].senderId == widget.peerId)
+    // With no sent message anchored, the ones that arrive come before every
+    // anchored one, like an older page, and are not in [arrived]. There is no
+    // older page of such a chat, so they are new all the same.
+    final noneSent = _anchored.every(_unsent.contains);
+    final unseen = messages
+        .where(
+          (m) =>
+              m.senderId == widget.peerId &&
+              (noneSent ? !_anchored.contains(m.id) : below.contains(m.id)),
+        )
         .length;
     const sides = EdgeInsets.symmetric(horizontal: _side);
     return Stack(

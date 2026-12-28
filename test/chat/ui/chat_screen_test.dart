@@ -906,6 +906,36 @@ void main() {
       });
     });
 
+    testWidgets('counts them in a chat that holds only unsent messages', (
+      tester,
+    ) async {
+      chat = StreamController();
+      addTearDown(chat.close);
+      shown = [
+        for (var i = 0; i < 40; i++)
+          message('unsent $i', now, mine: true, status: MessageStatus.pending),
+      ];
+      await pumpChat(tester, stream: chat.stream);
+      chat.add(shown);
+      await tester.pumpAndSettle();
+      await scrollUp(tester);
+      final before = top(tester, body('unsent 30'));
+
+      // Unsent messages stay last, so it arrives before all of them.
+      shown = [message('first', now), ...shown];
+      chat.add(shown);
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 new message'), findsOneWidget);
+      expect(top(tester, body('unsent 30')), before);
+
+      await tester.tap(pill);
+      await tester.pumpAndSettle();
+
+      expect(position(tester).pixels, 0);
+      expect(pill, findsNothing);
+    });
+
     testWidgets('keeps the pill within a small screen with large text', (
       tester,
     ) async {
@@ -995,6 +1025,34 @@ void main() {
         lessThan(top(tester, find.byType(TextField))),
       );
     });
+
+    for (final height in [600.0, 800.0]) {
+      testWidgets('say so above the keyboard, on a $height high screen', (
+        tester,
+      ) async {
+        tester.view
+          ..physicalSize = Size(400, height)
+          ..devicePixelRatio = 1
+          ..viewInsets = const FakeViewPadding(bottom: 300);
+        addTearDown(tester.view.reset);
+        canOpen = false;
+        await show(tester, 'https://example.com');
+
+        await tester.tapOnText(find.textRange.ofSubstring('example.com'));
+        await tester.pumpAndSettle();
+
+        final notice = find.text('Something went wrong');
+        final field = top(tester, find.byType(TextField));
+        expect(tester.takeException(), isNull);
+        expect(
+          top(tester, notice),
+          greaterThan(tester.getBottomLeft(find.byType(AppBar)).dy),
+        );
+        expect(tester.getBottomLeft(notice).dy, lessThan(field));
+        // Just above the composer, not merely somewhere over it.
+        expect(field - tester.getBottomLeft(notice).dy, lessThan(48));
+      });
+    }
 
     testWidgets('are offered to screen readers', (tester) async {
       final handle = tester.ensureSemantics();

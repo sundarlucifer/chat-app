@@ -34,8 +34,9 @@ double _heightUnderList(BuildContext context) {
   final listBottom = list
       .localToGlobal(Offset(0, list.size.height), ancestor: screen)
       .dy;
-  // The notice keeps clear of the system inset by itself.
+  // The notice keeps clear of the system inset and the keyboard by itself.
   return screen.size.height -
       listBottom -
-      MediaQuery.paddingOf(scaffold).bottom;
+      MediaQuery.paddingOf(scaffold).bottom -
+      MediaQuery.viewInsetsOf(scaffold).bottom;
 }
