@@ -7,6 +7,8 @@ import 'package:chat_app/chat/data/conversation_id.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/db/app_database.dart';
+import 'package:chat_app/friends/data/friend_lists.dart';
+import 'package:chat_app/friends/data/friends_repository.dart';
 import 'package:drift/native.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -474,6 +476,76 @@ void main() {
       await pumpEventQueue();
 
       expect(await database.select(database.messages).get(), isEmpty);
+    });
+  });
+
+  group('watchMessages beside an open friends stream', () {
+    final lists = <FriendLists?>[];
+    final updates = <List<MessageStatus>>[];
+    final subscriptions = <StreamSubscription<void>>[];
+
+    Future<void> openFriends() async {
+      subscriptions.add(
+        FriendsRepository(
+          client,
+          connectivity,
+          database,
+        ).watchLists().listen(lists.add),
+      );
+      await pumpEventQueue();
+    }
+
+    Future<void> openChat() async {
+      subscriptions.add(
+        messages
+            .watchMessages(_peer)
+            .listen((all) => updates.add([for (final m in all) m.status])),
+      );
+      await pumpEventQueue();
+    }
+
+    setUp(() {
+      lists.clear();
+      updates.clear();
+    });
+
+    tearDown(() async {
+      for (final subscription in subscriptions) {
+        await subscription.cancel();
+      }
+      subscriptions.clear();
+    });
+
+    test('still emits each change to the chat', () async {
+      await openFriends();
+      await openChat();
+      final response = Completer<void>();
+      server.script.add((request, send) async {
+        await response.future;
+        return server.accept(request, send);
+      });
+
+      await messages.send(_peer, 'hi');
+      await pumpEventQueue();
+
+      expect(updates.last, [MessageStatus.pending]);
+      response.complete();
+      await messages.flush();
+      await pumpEventQueue();
+      expect(updates.last, [MessageStatus.sent]);
+    });
+
+    test('leaves the friends stream its own changes', () async {
+      await openChat();
+      await openFriends();
+      expect(lists, [isNull]);
+
+      await database
+          .into(database.friendsSyncs)
+          .insert(FriendsSyncsCompanion.insert(ownerId: _me));
+      await pumpEventQueue();
+
+      expect(lists.last, isNotNull);
     });
   });
 

@@ -45,9 +45,11 @@ class MessagesRepository {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) return Stream.value(const []);
     final chatId = conversationId(userId, peerId);
+    // Only a trigger for the read below. Drift shares a watched query by its
+    // SQL and variables, not by readsFrom, so each one needs its own text.
     return _database
         .customSelect(
-          'SELECT 1',
+          'SELECT 1 AS messages',
           readsFrom: {_database.messages, _database.outboxMessages},
         )
         .watch()
