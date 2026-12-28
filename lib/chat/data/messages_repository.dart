@@ -125,7 +125,9 @@ class MessagesRepository {
 
   /// Downloads the signed-in account's messages that are new on the server: the
   /// latest [pageSize] of a chat not fetched before, and everything since the
-  /// last fetch of any other, leaving no gap.
+  /// last fetch of any other, leaving no gap. A chat not fetched before that
+  /// has messages sent from here is fetched from the oldest of them, if that is
+  /// further back.
   ///
   /// Throws `NetworkException` or `ServerException`. What was fetched before
   /// that is kept, and the next call carries on from there.
@@ -214,27 +216,34 @@ class MessagesRepository {
                 (row) => row.ownerId.equals(userId) & row.id.equals(chatId),
               ))
               .getSingle();
-      return row.syncedSeq;
+      if (row.syncedSeq > 0) return row.syncedSeq;
+      // Nothing fetched yet: the newest page, older ones being history. A
+      // message sent from here may be cached below that page, and everything
+      // above it is new too.
+      final messages = _database.messages;
+      final lowest = messages.seq.min();
+      final query = _database.selectOnly(messages)
+        ..addColumns([lowest])
+        ..where(
+          messages.ownerId.equals(userId) &
+              messages.conversationId.equals(chatId),
+        );
+      final sent = await query.map((row) => row.read(lowest)).getSingle();
+      final beforeNewestPage = max(0, lastSeq - pageSize);
+      return min(sent ?? beforeNewestPage, beforeNewestPage);
     });
 
     while (synced != null && synced < lastSeq) {
       final since = synced;
-      final query = _client
-          .from('messages')
-          .select('id, conversation_id, sender_id, seq, body, created_at')
-          .eq('conversation_id', chatId);
       final rows = await _run(
-        // A chat never fetched takes the newest; older ones are history.
-        () => since == 0
-            ? query
-                  .order('seq', ascending: false)
-                  .limit(pageSize)
-                  .retry(enabled: false)
-            : query
-                  .gt('seq', since)
-                  .order('seq', ascending: true)
-                  .limit(pageSize)
-                  .retry(enabled: false),
+        () => _client
+            .from('messages')
+            .select('id, conversation_id, sender_id, seq, body, created_at')
+            .eq('conversation_id', chatId)
+            .gt('seq', since)
+            .order('seq', ascending: true)
+            .limit(pageSize)
+            .retry(enabled: false),
       );
       if (rows.isEmpty) return;
       synced = rows.map((row) => row['seq'] as int).reduce(max);

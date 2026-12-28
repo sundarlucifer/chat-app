@@ -251,6 +251,41 @@ void main() {
       expect(await seqs(), range(1, 6));
     });
 
+    test('leaves no gap above a message sent before the first', () async {
+      await messages.send(_peer, 'mine');
+      await messages.flush();
+      server.receive(pageSize + 10);
+
+      await messages.refresh();
+
+      expect(await seqs(), range(1, pageSize + 11));
+    });
+
+    test('fetches nothing below a sent message older than the newest '
+        'page', () async {
+      server.receive(pageSize + 10);
+      await messages.send(_peer, 'mine');
+      await messages.flush();
+      server.receive(pageSize + 10);
+
+      await messages.refresh();
+
+      expect(await seqs(), range(pageSize + 11, pageSize * 2 + 21));
+    });
+
+    test(
+      'takes the newest page around a message sent before the first',
+      () async {
+        server.receive(10);
+        await messages.send(_peer, 'mine');
+        await messages.flush();
+
+        await messages.refresh();
+
+        expect(await seqs(), range(1, 11));
+      },
+    );
+
     test('carries on where an interrupted one stopped', () async {
       server.receive(1);
       await messages.refresh();
