@@ -4,6 +4,7 @@ import 'package:chat_app/chat/data/chat_history.dart';
 import 'package:chat_app/chat/data/chat_message.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/chat/ui/chat_screen.dart';
+import 'package:chat_app/chat/ui/widgets/message_bubble.dart';
 import 'package:chat_app/chat/ui/widgets/new_messages_pill.dart';
 import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
@@ -1586,10 +1587,22 @@ void main() {
 
       final text = tester.widget<Text>(seen);
       expect(text.style!.color, AppTheme.dark().colorScheme.onSurfaceVariant);
-      expect(text.style!.fontSize, 12);
+      expect(text.style!.fontSize, 11);
       expect(text.style!.fontWeight, FontWeight.w600);
+      expect(tester.getSize(seen).height, closeTo(20, 0.001));
       final width = tester.getSize(find.byType(CustomScrollView)).width;
       expect(tester.getTopRight(seen).dx, width - 20);
+    });
+
+    testWidgets('is 4 under my bubble, in the gap to the next', (tester) async {
+      await open(tester, conversation(), readSeq: 2);
+      Rect bubble(String text) => tester.getRect(
+        find.ancestor(of: body(text), matching: find.byType(MessageBubble)),
+      );
+
+      final mine = bubble('second').bottom;
+      expect(top(tester, seen) - mine, closeTo(4, 0.001));
+      expect(bubble('reply').top - mine, closeTo(36, 0.001));
     });
 
     testWidgets('is never under a pending or failed message', (tester) async {

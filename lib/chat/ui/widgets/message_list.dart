@@ -56,7 +56,7 @@ class MessageListState extends State<MessageList> {
   static const double _aboveDay = 16;
   static const double _belowDay = 12;
   static const double _pillBottom = 6;
-  static const double _seenTop = 6;
+  static const double _seenTop = 4;
   static const double _seenRight = 4;
   static const String _seen = 'Seen';
 
@@ -80,7 +80,7 @@ class MessageListState extends State<MessageList> {
   /// The heights of the [_unsent] messages as last laid out.
   final _heights = <String, double>{};
 
-  /// The render boxes of the messages laid out so far, some since detached.
+  /// The render boxes of the messages that are laid out.
   final _boxes = <String, RenderBox>{};
 
   /// Set until the list is laid out again after a jump to the bottom: the
@@ -239,6 +239,8 @@ class MessageListState extends State<MessageList> {
   TextStyle _seenStyle(BuildContext context) {
     final theme = Theme.of(context);
     return theme.textTheme.labelSmall!.copyWith(
+      fontSize: 11,
+      height: 20 / 11,
       fontWeight: FontWeight.w600,
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -405,6 +407,9 @@ class MessageListState extends State<MessageList> {
     return _HeightReporter(
       key: ValueKey(message.id),
       onLayout: (box) => _boxes[message.id] = box,
+      onDetach: (box) {
+        if (_boxes[message.id] == box) _boxes.remove(message.id);
+      },
       onHeight: (height) {
         if (_unsent.contains(message.id)) _heights[message.id] = height;
       },
@@ -449,17 +454,19 @@ class MessageListState extends State<MessageList> {
 class _HeightReporter extends SingleChildRenderObjectWidget {
   const new({
     required this.onLayout,
+    required this.onDetach,
     required this.onHeight,
     required super.child,
     super.key,
   });
 
   final ValueChanged<RenderBox> onLayout;
+  final ValueChanged<RenderBox> onDetach;
   final ValueChanged<double> onHeight;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderHeightReporter(onLayout, onHeight);
+      _RenderHeightReporter(onLayout, onDetach, onHeight);
 
   @override
   void updateRenderObject(
@@ -467,14 +474,29 @@ class _HeightReporter extends SingleChildRenderObjectWidget {
     _RenderHeightReporter renderObject,
   ) => renderObject
     ..onLayout = onLayout
+    ..onDetach = onDetach
     ..onHeight = onHeight;
 }
 
 class _RenderHeightReporter extends RenderProxyBox {
-  new(this.onLayout, this.onHeight);
+  new(this.onLayout, this.onDetach, this.onHeight);
 
   ValueChanged<RenderBox> onLayout;
+  ValueChanged<RenderBox> onDetach;
   ValueChanged<double> onHeight;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    // It may come back without being laid out again.
+    if (hasSize) onLayout(this);
+  }
+
+  @override
+  void detach() {
+    onDetach(this);
+    super.detach();
+  }
 
   @override
   void performLayout() {
