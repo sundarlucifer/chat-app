@@ -1,0 +1,306 @@
+import 'dart:async';
+
+import 'package:chat_app/chat/data/chat_message.dart';
+import 'package:chat_app/chat/data/conversation_id.dart';
+import 'package:chat_app/core/connectivity/connectivity_repository.dart';
+import 'package:chat_app/core/data/supabase_request.dart';
+import 'package:chat_app/core/db/app_database.dart';
+import 'package:clock/clock.dart';
+import 'package:drift/drift.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
+
+/// The only reader and writer of message bodies, so that how they are stored
+/// can change in one place (Q61).
+class MessagesRepository {
+  new(this._client, this._connectivity, this._database);
+
+  /// How long a request may go unanswered before it counts as offline.
+  static const requestTimeout = Duration(seconds: 30);
+
+  /// The most code points a body may have, as on the server.
+  static const maxBodyLength = 4000;
+
+  /// The only rejections that no retry can change (Q31): not friends, and an
+  /// invalid body.
+  static const _permanentCodes = {'CH001', 'CH002'};
+
+  /// PostgREST's codes for an access token it no longer accepts.
+  static const _expiredTokenCodes = {'PGRST301', 'PGRST303'};
+
+  final SupabaseClient _client;
+  final ConnectivityRepository _connectivity;
+  final AppDatabase _database;
+
+  /// The running send loop of each chat, by account and conversation ID.
+  final _sending = <(String, String), Future<void>>{};
+
+  /// Chats whose running loop must go round once more.
+  final _again = <(String, String)>{};
+
+  /// The signed-in account's chat with [peerId], and every later change to it:
+  /// the sent messages in the server's order, then the unsent ones in the
+  /// order they were written.
+  Stream<List<ChatMessage>> watchMessages(String peerId) {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return Stream.value(const []);
+    final chatId = conversationId(userId, peerId);
+    return _database
+        .customSelect(
+          'SELECT 1',
+          readsFrom: {_database.messages, _database.outboxMessages},
+        )
+        .watch()
+        .asyncMap((_) => _database.transaction(() => _read(userId, chatId)));
+  }
+
+  /// Queues [body] for [peerId] and starts sending, without waiting for it.
+  ///
+  /// The body is trimmed, and an empty one is ignored. Throws [ArgumentError]
+  /// over [maxBodyLength] and [StateError] when signed out.
+  Future<void> send(String peerId, String body) async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) throw StateError('Signed out');
+    final text = _clean(body);
+    if (text.isEmpty) return;
+    if (text.runes.length > maxBodyLength) {
+      // Without the value, which would put the message in a log.
+      throw ArgumentError('Body over $maxBodyLength code points');
+    }
+    final chatId = conversationId(userId, peerId);
+    await _database.transaction(() async {
+      await _database
+          .into(_database.conversations)
+          .insert(
+            ConversationsCompanion.insert(
+              ownerId: userId,
+              id: chatId,
+              peerId: peerId,
+            ),
+            mode: InsertMode.insertOrIgnore,
+          );
+      await _database
+          .into(_database.outboxMessages)
+          .insert(
+            OutboxMessagesCompanion.insert(
+              ownerId: userId,
+              id: const Uuid().v4(),
+              conversationId: chatId,
+              body: text,
+              createdAtMicros: clock.now().microsecondsSinceEpoch,
+            ),
+          );
+    });
+    unawaited(flush());
+  }
+
+  /// Sends the signed-in account's queued messages: one at a time in each chat,
+  /// oldest first, until the chat is empty or an attempt may succeed later.
+  ///
+  /// A call during a send waits for it, and has the chat tried once more, so
+  /// that nothing queued or reconnected before the call is left waiting.
+  Future<void> flush() async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return;
+    final outbox = _database.outboxMessages;
+    final query = _database.selectOnly(outbox, distinct: true)
+      ..addColumns([outbox.conversationId])
+      ..where(outbox.ownerId.equals(userId) & outbox.failed.not());
+    final chats = await query
+        .map((row) => row.read(outbox.conversationId)!)
+        .get();
+    await Future.wait([for (final chat in chats) _flushChat((userId, chat))]);
+  }
+
+  /// Drops an unsent message. One already on its way may still arrive.
+  Future<void> discard(String messageId) async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return;
+    await _delete(userId, messageId);
+  }
+
+  Future<void> _flushChat((String, String) chat) {
+    final running = _sending[chat];
+    if (running != null) {
+      _again.add(chat);
+      return running;
+    }
+    return _sending[chat] = _sendUntilDone(chat);
+  }
+
+  Future<void> _sendUntilDone((String, String) chat) async {
+    try {
+      do {
+        _again.remove(chat);
+        await _sendQueued(chat.$1, chat.$2);
+      } while (_again.contains(chat));
+    } finally {
+      // The removed future is this one.
+      unawaited(_sending.remove(chat));
+    }
+  }
+
+  Future<void> _sendQueued(String userId, String chatId) async {
+    while (_client.auth.currentUser?.id == userId) {
+      final next = await _oldestPending(userId, chatId);
+      if (next == null) return;
+      final (entry, peerId) = next;
+      final Map<String, dynamic>? row;
+      try {
+        row = await _post(entry, peerId);
+      } on Exception {
+        // No network, a timeout, a server error or an answer that cannot be
+        // read: it stays queued, and so does everything written after it.
+        return;
+      }
+      if (row == null) {
+        await _markFailed(userId, entry.id);
+      } else {
+        await _store(userId, row);
+      }
+    }
+  }
+
+  Future<(OutboxRow, String)?> _oldestPending(
+    String userId,
+    String chatId,
+  ) async {
+    final outbox = _database.outboxMessages;
+    final chats = _database.conversations;
+    final query =
+        _database.select(outbox).join([
+            innerJoin(
+              chats,
+              chats.ownerId.equalsExp(outbox.ownerId) &
+                  chats.id.equalsExp(outbox.conversationId),
+            ),
+          ])
+          ..where(
+            outbox.ownerId.equals(userId) &
+                outbox.conversationId.equals(chatId) &
+                outbox.failed.not(),
+          )
+          ..orderBy([OrderingTerm.asc(outbox.position)])
+          ..limit(1);
+    final row = await query.getSingleOrNull();
+    if (row == null) return null;
+    return (row.readTable(outbox), row.readTable(chats).peerId);
+  }
+
+  /// The stored message, or null if the server rejected it for good.
+  Future<Map<String, dynamic>?> _post(OutboxRow entry, String peerId) {
+    Future<Map<String, dynamic>> call() => _client.rpc<Map<String, dynamic>>(
+      'send_message',
+      params: {
+        'p_id': entry.id,
+        'p_conversation_id': entry.conversationId,
+        'p_recipient_id': peerId,
+        'p_body': entry.body,
+      },
+    );
+
+    return runSupabaseRequest(_connectivity, () async {
+      try {
+        try {
+          return await call();
+        } on PostgrestException catch (error) {
+          if (!_expiredTokenCodes.contains(error.code)) rethrow;
+          // A rejected refresh ends the session, and keeps the outbox.
+          await _client.auth.refreshSession();
+          return await call();
+        }
+      } on PostgrestException catch (error) {
+        if (_permanentCodes.contains(error.code)) return null;
+        rethrow;
+      }
+    }, timeout: requestTimeout);
+  }
+
+  Future<void> _store(String userId, Map<String, dynamic> row) =>
+      _database.transaction(() async {
+        // A response that arrives after logout must not refill a wiped cache.
+        if (_client.auth.currentUser?.id != userId) return;
+        final id = row['id'] as String;
+        await _database
+            .into(_database.messages)
+            .insertOnConflictUpdate(
+              MessagesCompanion.insert(
+                ownerId: userId,
+                id: id,
+                conversationId: row['conversation_id'] as String,
+                senderId: row['sender_id'] as String,
+                seq: row['seq'] as int,
+                body: row['body'] as String,
+                createdAtMicros: DateTime.parse(row['created_at'] as String)
+                    .microsecondsSinceEpoch,
+              ),
+            );
+        await _delete(userId, id);
+      });
+
+  Future<void> _markFailed(String userId, String messageId) =>
+      (_database.update(_database.outboxMessages)..where(
+            (row) => row.ownerId.equals(userId) & row.id.equals(messageId),
+          ))
+          .write(const OutboxMessagesCompanion(failed: Value(true)));
+
+  Future<void> _delete(String userId, String messageId) =>
+      (_database.delete(_database.outboxMessages)..where(
+            (row) => row.ownerId.equals(userId) & row.id.equals(messageId),
+          ))
+          .go();
+
+  Future<List<ChatMessage>> _read(String userId, String chatId) async {
+    final sent =
+        await (_database.select(_database.messages)
+              ..where(
+                (row) =>
+                    row.ownerId.equals(userId) &
+                    row.conversationId.equals(chatId),
+              )
+              ..orderBy([(row) => OrderingTerm.asc(row.seq)]))
+            .get();
+    final queued =
+        await (_database.select(_database.outboxMessages)
+              ..where(
+                (row) =>
+                    row.ownerId.equals(userId) &
+                    row.conversationId.equals(chatId),
+              )
+              ..orderBy([(row) => OrderingTerm.asc(row.position)]))
+            .get();
+    final stored = {for (final row in sent) row.id};
+
+    DateTime time(int micros) => DateTime.fromMicrosecondsSinceEpoch(micros);
+
+    return [
+      for (final row in sent)
+        ChatMessage(
+          id: row.id,
+          conversationId: row.conversationId,
+          senderId: row.senderId,
+          body: row.body,
+          status: MessageStatus.sent,
+          createdAt: time(row.createdAtMicros),
+          seq: row.seq,
+          sentAt: time(row.createdAtMicros),
+        ),
+      for (final row in queued)
+        if (!stored.contains(row.id))
+          ChatMessage(
+            id: row.id,
+            conversationId: row.conversationId,
+            senderId: userId,
+            body: row.body,
+            status: row.failed ? MessageStatus.failed : MessageStatus.pending,
+            createdAt: time(row.createdAtMicros),
+          ),
+    ];
+  }
+
+  /// Trimmed as the server does it, and without what it cannot store: NUL and
+  /// unpaired surrogates, which it would reject on every retry.
+  static String _clean(String body) => String.fromCharCodes(
+    body.runes.where((rune) => rune != 0 && (rune < 0xD800 || rune > 0xDFFF)),
+  ).trim();
+}

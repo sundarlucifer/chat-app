@@ -60,6 +60,63 @@ class FriendsSyncs extends Table {
   Set<Column<Object>> get primaryKey => {ownerId};
 }
 
+/// The chats of the account [ownerId].
+@DataClassName('ConversationRow')
+class Conversations extends Table {
+  TextColumn get ownerId => text()();
+
+  /// Derived from the two user IDs (Q69).
+  TextColumn get id => text()();
+  TextColumn get peerId => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {ownerId, id};
+}
+
+/// The messages the server has stored, as seen by the account [ownerId].
+@DataClassName('MessageRow')
+class Messages extends Table {
+  TextColumn get ownerId => text()();
+  TextColumn get id => text()();
+  TextColumn get conversationId => text()();
+  TextColumn get senderId => text()();
+
+  /// The server's order within the conversation (Q20).
+  IntColumn get seq => integer()();
+  TextColumn get body => text()();
+
+  /// When the server received it, as an integer to keep the fraction of a
+  /// second.
+  IntColumn get createdAtMicros => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {ownerId, id};
+}
+
+/// The messages of the account [ownerId] that the server has not yet stored.
+@DataClassName('OutboxRow')
+class OutboxMessages extends Table {
+  /// The order of writing, which the clock cannot give if it is set back.
+  IntColumn get position => integer().autoIncrement()();
+  TextColumn get ownerId => text()();
+
+  /// Generated here and sent unchanged on every attempt (Q18).
+  TextColumn get id => text()();
+  TextColumn get conversationId => text()();
+  TextColumn get body => text()();
+
+  /// When it was written, by this device's clock.
+  IntColumn get createdAtMicros => integer()();
+
+  /// Rejected by the server for good, so never sent again (Q31).
+  BoolColumn get failed => boolean().withDefault(const Constant(false))();
+
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => [
+    {ownerId, id},
+  ];
+}
+
 /// The local database, the only source the UI reads from (Q36).
 ///
 /// Each story that adds a table lists it in `tables`, raises [schemaVersion]
@@ -72,6 +129,9 @@ class FriendsSyncs extends Table {
     CachedFriends,
     CachedFriendRequests,
     FriendsSyncs,
+    Conversations,
+    Messages,
+    OutboxMessages,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -92,7 +152,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -103,6 +163,11 @@ class AppDatabase extends _$AppDatabase {
         await migrator.createTable(cachedFriends);
         await migrator.createTable(cachedFriendRequests);
         await migrator.createTable(friendsSyncs);
+      }
+      if (from < 5) {
+        await migrator.createTable(conversations);
+        await migrator.createTable(messages);
+        await migrator.createTable(outboxMessages);
       }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:chat_app/app.dart';
 import 'package:chat_app/auth/data/auth_repository.dart';
+import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/core/config/app_config.dart';
 import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
@@ -16,6 +17,7 @@ import 'package:mocktail/mocktail.dart';
 
 import 'helpers/mock_auth_repository.dart';
 import 'helpers/mock_friends_repository.dart';
+import 'helpers/mock_messages_repository.dart';
 
 void main() {
   final config = AppConfig.fromValues(
@@ -37,6 +39,7 @@ void main() {
 
   late MockAuthRepository auth;
   final friends = MockFriendsRepository();
+  final messages = MockMessagesRepository();
   late StreamController<void> expired;
   String? email;
 
@@ -57,6 +60,7 @@ void main() {
     connectivity: connectivity,
     auth: auth,
     friends: friends,
+    messages: messages,
   );
 
   testWidgets('provides the app-wide objects to the tree', (tester) async {
@@ -66,6 +70,7 @@ void main() {
     expect(context.read<AppConfig>(), same(config));
     expect(context.read<AppDatabase>(), same(database));
     expect(context.read<FriendsRepository>(), same(friends));
+    expect(context.read<MessagesRepository>(), same(messages));
     expect(context.read<AuthRepository>(), same(auth));
     expect(context.read<ConnectivityRepository>(), same(connectivity));
     expect(context.read<ConnectivityCubit>().state, ConnectivityStatus.online);
