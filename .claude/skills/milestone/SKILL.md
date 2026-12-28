@@ -44,9 +44,14 @@ A story that ran out of context or failed gets a fresh agent, not a resumed one.
 ## Stacked branches
 - Branch each story from the previous story's branch while that is unmerged,
   and from `main` otherwise. The PR base is the branch it was cut from.
-- A parent gained commits, or was squash-merged into `main`: have `story-dev`
-  merge the parent (or `main`) into the child and set the PR base to match.
-  Never rebase or force push. Check for merges before starting each story.
+- Check for merges before starting each story. When a parent was squash-merged
+  into `main`, retarget the child yourself (`gh pr edit <n> --base main`).
+- Have `story-dev` merge the parent (or `main`) into a child only when GitHub
+  reports the PR as `CONFLICTING`, or the child needs a change from its parent.
+  Where the child also has findings to fix, use one agent for both.
+  Never rebase or force push.
+- After a retarget without a merge, the PR diff still shows the parent's
+  changes. That is expected.
 
 ## Stops
 - Never merge a PR. The user merges.

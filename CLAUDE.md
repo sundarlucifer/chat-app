@@ -44,9 +44,10 @@ Stories are GitHub Issues titled `S-n: <name>`. Work in ID order unless blocked.
 Applies to implementation sessions (Step 4).
 - Delegate to sub-agents (this is an explicit request to spawn them):
   - finding code and patterns: Explore sub-agent, returns file and line references
-  - full test, coverage and build runs: sub-agent, returns failures and the coverage figure only
+  - build runs: sub-agent, returns failures only
   - comparing emulator screenshots with design PNGs: sub-agent, returns a list of mismatches
 - Write code and its tests in the main session. Run short, quiet commands directly.
+- Run only the tests for the code you changed, in the main session. The full suite and the coverage gate run in CI; don't repeat them locally unless a CI failure needs investigating.
 - Read only what the story's Read list names, plus the code you change.
 - Don't read `design/mockups.html`; use the PNGs and `design/tokens.md`.
 - At about 100k tokens of context, commit, note the progress on the issue and stop.
