@@ -12,6 +12,7 @@ class MockMessagesRepository extends Mock implements MessagesRepository {
     when(watchRemoteChanges).thenAnswer((_) => const Stream.empty());
     when(watchChats).thenAnswer((_) => Stream.value(const []));
     when(() => watchPeerName(any())).thenAnswer((_) => Stream.value(null));
+    when(() => watchPeerReadSeq(any())).thenAnswer((_) => Stream.value(0));
     when(() => watchHistory(any())).thenAnswer(
       (_) => Stream.value(const ChatHistory(fetched: true, hasOlder: false)),
     );

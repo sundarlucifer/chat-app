@@ -60,7 +60,7 @@ Bricolage Grotesque styles set the optical size (`opsz`) to their font size.
 
 ## Chats and Chat
 
-- Own bubble: accent, radii 20 except bottom-right 6. Peer bubble: surface-2, radii 20 except bottom-left 6. Max width 280, 15/21, time 11 / 15 inside the bubble. Peer time is muted. Day label: 16 above, 12 to the first bubble below it.
+- Own bubble: accent, radii 20 except bottom-right 6. Peer bubble: surface-2, radii 20 except bottom-left 6. Max width 280, 15/21, time 11 / 15 inside the bubble. Peer time is muted. Day label: 16 above, 12 to the first bubble below it. "Seen": 4 below my bubble, end-aligned 4 inside its right edge, 11 / 20, weight 600, muted.
 - Composer: 8 above and below, 16 left, 12 right, above the system inset; 8 between the message list and it. Field: surface, radius 24, min height 48, padding 18 x 12, input value style, placeholder "Message", grows to 6 lines then scrolls. Counter: inside the field under the text, end-aligned, Figtree 400 11 / 24 muted, 4 below the text. Send: 48x48, shaped like a sent message (radii 24 except bottom-right 6), accent with an on-accent 22 arrow; disabled is surface-2 with a disabled-color arrow.
 - Errors inside a thread are never bubble-shaped (they would read as the peer): load-older error is a centered outlined chip: 34 high, radius 16, 1 line outline, 14 x 6 inside it, muted 12 / 20 with a 700 accent "Try again" 8 after (wrapping when narrow), 8 above and below; all of it retries.
 - Load-older spinner: 22, 2.5 stroke, peer on a line track, centered at the top of the thread with 8 above and below.

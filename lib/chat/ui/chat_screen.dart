@@ -153,6 +153,7 @@ class _ConversationState extends State<_Conversation> {
               _ => MessageList(
                 key: _list,
                 messages: messages!,
+                peerReadSeq: widget.state.peerReadSeq,
                 peerId: widget.peerId,
                 peerName: name,
                 header: (widget.state.history?.hasOlder ?? false)

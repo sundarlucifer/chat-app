@@ -4,6 +4,7 @@ import 'package:chat_app/chat/data/chat_history.dart';
 import 'package:chat_app/chat/data/chat_message.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/chat/ui/chat_screen.dart';
+import 'package:chat_app/chat/ui/widgets/message_bubble.dart';
 import 'package:chat_app/chat/ui/widgets/new_messages_pill.dart';
 import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
@@ -43,8 +44,10 @@ void main() {
     DateTime at, {
     bool mine = false,
     MessageStatus status = MessageStatus.sent,
+    int? seq,
   }) => ChatMessage(
     id: 'm${nextId++}',
+    seq: seq,
     conversationId: 'c',
     senderId: mine ? 'me' : 'sam',
     body: body,
@@ -1490,6 +1493,235 @@ void main() {
       expect(rect.height, 64);
       expect(rect.right, 348);
       expect(find.byIcon(Icons.person_remove_outlined), findsOneWidget);
+    });
+  });
+
+  group('seen label', () {
+    final seen = find.text('Seen');
+
+    late MockMessagesRepository repository;
+    late StreamController<List<ChatMessage>> chat;
+    late StreamController<int> pointer;
+    late List<ChatMessage> shown;
+
+    ScrollPosition position(WidgetTester tester) =>
+        tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+
+    Future<void> open(
+      WidgetTester tester,
+      List<ChatMessage> messages, {
+      int readSeq = 0,
+      Stream<FriendLists?>? lists,
+      double textScale = 1,
+    }) async {
+      repository = MockMessagesRepository();
+      chat = StreamController();
+      pointer = StreamController();
+      addTearDown(chat.close);
+      addTearDown(pointer.close);
+      when(() => repository.watchPeerReadSeq('sam'))
+          .thenAnswer((_) => pointer.stream);
+      pointer.add(readSeq);
+      shown = messages;
+      await pumpChat(
+        tester,
+        mock: repository,
+        stream: chat.stream,
+        lists: lists,
+        textScale: textScale,
+      );
+      chat.add(shown);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> read(WidgetTester tester, int seq) async {
+      pointer.add(seq);
+      await tester.pumpAndSettle();
+    }
+
+    /// Whether the label is between the messages [above] and [below].
+    void expectUnder(WidgetTester tester, String above, [String? below]) {
+      expect(seen, findsOneWidget);
+      expect(
+        top(tester, seen),
+        greaterThanOrEqualTo(tester.getBottomLeft(body(above)).dy),
+      );
+      if (below != null) {
+        expect(
+          tester.getBottomLeft(seen).dy,
+          lessThanOrEqualTo(top(tester, body(below))),
+        );
+      }
+    }
+
+    List<ChatMessage> conversation() => [
+      message('first', now, mine: true, seq: 1),
+      message('second', now, mine: true, seq: 2),
+      message('reply', now, seq: 3),
+      message('third', now, mine: true, seq: 4),
+    ];
+
+    testWidgets('is not there before anything is read', (tester) async {
+      await open(tester, conversation());
+
+      expect(seen, findsNothing);
+    });
+
+    testWidgets('moves down as the pointer advances', (tester) async {
+      await open(tester, conversation(), readSeq: 1);
+      expectUnder(tester, 'first', 'second');
+
+      await read(tester, 2);
+      expectUnder(tester, 'second', 'reply');
+
+      // Their own message is not one of mine.
+      await read(tester, 3);
+      expectUnder(tester, 'second', 'reply');
+
+      await read(tester, 4);
+      expectUnder(tester, 'third');
+    });
+
+    testWidgets('is on the right, muted and without a time', (tester) async {
+      await open(tester, conversation(), readSeq: 4);
+
+      final text = tester.widget<Text>(seen);
+      expect(text.style!.color, AppTheme.dark().colorScheme.onSurfaceVariant);
+      expect(text.style!.fontSize, 11);
+      expect(text.style!.fontWeight, FontWeight.w600);
+      expect(tester.getSize(seen).height, closeTo(20, 0.001));
+      final width = tester.getSize(find.byType(CustomScrollView)).width;
+      expect(tester.getTopRight(seen).dx, width - 20);
+    });
+
+    testWidgets('is 4 under my bubble, in the gap to the next', (tester) async {
+      await open(tester, conversation(), readSeq: 2);
+      Rect bubble(String text) => tester.getRect(
+        find.ancestor(of: body(text), matching: find.byType(MessageBubble)),
+      );
+
+      final mine = bubble('second').bottom;
+      expect(top(tester, seen) - mine, closeTo(4, 0.001));
+      expect(bubble('reply').top - mine, closeTo(36, 0.001));
+    });
+
+    testWidgets('is never under a pending or failed message', (tester) async {
+      await open(tester, [
+        message('delivered', now, mine: true, seq: 1),
+        message('lost', now, mine: true, status: MessageStatus.failed),
+        message('waiting', now, mine: true, status: MessageStatus.pending),
+      ], readSeq: 9);
+
+      expectUnder(tester, 'delivered', 'lost');
+    });
+
+    testWidgets('stays, and still moves, after an unfriend', (tester) async {
+      final lists = StreamController<FriendLists?>();
+      addTearDown(lists.close);
+      lists.add(friendsWithSam);
+      await open(tester, conversation(), readSeq: 1, lists: lists.stream);
+
+      lists.add(const FriendLists());
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      expectUnder(tester, 'first', 'second');
+
+      await read(tester, 4);
+      expectUnder(tester, 'third');
+    });
+
+    testWidgets('does not overflow with large text', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 568);
+      addTearDown(tester.view.reset);
+
+      await open(tester, conversation(), readSeq: 4, textScale: 3);
+
+      expect(tester.takeException(), isNull);
+      expect(seen, findsOneWidget);
+    });
+
+    group('scrolled up', () {
+      Finder numbered(int i) =>
+          find.textContaining(RegExp('^message $i(?!\\d)'));
+
+      /// The tops of the messages on screen.
+      Map<int, double> onScreen(WidgetTester tester) => {
+        for (var i = 0; i < 80; i++)
+          if (numbered(i).hitTestable().evaluate().isNotEmpty)
+            i: top(tester, numbered(i)),
+      };
+
+      void expectUnmoved(WidgetTester tester, Map<int, double> before) {
+        for (final MapEntry(key: i, value: y) in before.entries) {
+          expect(top(tester, numbered(i)), y, reason: 'message $i');
+        }
+      }
+
+      /// Message `i` has sequence number `i + 1`.
+      List<ChatMessage> sent(int from, int to) => [
+        for (var i = from; i < to; i++)
+          message('message $i', now, mine: true, seq: i + 1),
+      ];
+
+      for (final textScale in [1.0, 2.0]) {
+        testWidgets('does not move as the label changes below the screen, '
+            'text scale $textScale', (tester) async {
+          await open(tester, sent(0, 40), textScale: textScale);
+          position(tester).jumpTo(150);
+          await tester.pumpAndSettle();
+          final before = onScreen(tester);
+          expect(before, isNotEmpty);
+
+          // Appearing, moving, and then onto one further down.
+          for (final seq in [39, 40]) {
+            await read(tester, seq);
+            expectUnmoved(tester, before);
+          }
+        });
+      }
+
+      testWidgets('does not move as the label leaves from below the screen', (
+        tester,
+      ) async {
+        // The last one is not read yet, so the label moves down to it from a
+        // message that is also below the screen.
+        await open(tester, sent(0, 40), readSeq: 38);
+        position(tester).jumpTo(200);
+        await tester.pumpAndSettle();
+        final before = onScreen(tester);
+
+        await read(tester, 40);
+
+        expectUnmoved(tester, before);
+      });
+
+      testWidgets('does not move as the label changes above arrived messages', (
+        tester,
+      ) async {
+        await open(tester, sent(0, 40));
+        position(tester).jumpTo(100);
+        await tester.pumpAndSettle();
+        // Sent from another device.
+        shown = [...shown, ...sent(40, 70)];
+        chat.add(shown);
+        await tester.pumpAndSettle();
+        // The extent is an estimate until the far end has been laid out.
+        for (var i = 0; i < 3; i++) {
+          position(tester).jumpTo(position(tester).minScrollExtent + 150);
+          await tester.pumpAndSettle();
+        }
+        final before = onScreen(tester);
+        expect(before.keys, everyElement(greaterThan(45)));
+        // Just above the screen, where it is still laid out.
+        final above = before.keys.reduce((a, b) => a < b ? a : b) - 1;
+
+        await read(tester, above);
+        expectUnmoved(tester, before);
+        await read(tester, above - 1);
+        await read(tester, above);
+        expectUnmoved(tester, before);
+      });
     });
   });
 

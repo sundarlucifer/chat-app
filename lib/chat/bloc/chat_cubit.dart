@@ -22,6 +22,7 @@ class ChatCubit extends Cubit<ChatState> {
     _lists = friends.watchLists().listen((lists) => _onLists(lists, peerId));
     _name = messages.watchPeerName(peerId).listen(_onCachedName);
     _history = messages.watchHistory(peerId).listen(_onHistory);
+    _peerRead = messages.watchPeerReadSeq(peerId).listen(_onPeerRead);
   }
 
   final MessagesRepository _repository;
@@ -30,6 +31,7 @@ class ChatCubit extends Cubit<ChatState> {
   late final StreamSubscription<FriendLists?> _lists;
   late final StreamSubscription<String?> _name;
   late final StreamSubscription<ChatHistory> _history;
+  late final StreamSubscription<int> _peerRead;
 
   /// The partner's name from the friend list, which wins over the one kept
   /// with the chat, the only one there is for someone who is not a friend.
@@ -119,6 +121,8 @@ class ChatCubit extends Cubit<ChatState> {
   void _onHistory(ChatHistory history) =>
       emit(state.copyWith(history: history));
 
+  void _onPeerRead(int seq) => emit(state.copyWith(peerReadSeq: seq));
+
   void _onCachedName(String? name) {
     _cachedName = name;
     _emitName();
@@ -149,6 +153,7 @@ class ChatCubit extends Cubit<ChatState> {
     await _lists.cancel();
     await _name.cancel();
     await _history.cancel();
+    await _peerRead.cancel();
     await super.close();
   }
 }

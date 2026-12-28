@@ -11,12 +11,15 @@ import 'package:material_ui/material_ui.dart';
 /// arrive go below without moving what is on screen, and a pill counts them.
 /// Unsent messages stay under them.
 ///
+/// "Seen" is under the newest sent message of mine that the partner has read.
+///
 /// It reports through [onRead] what has been seen at the bottom.
 class MessageList extends StatefulWidget {
   const new({
     required this.messages,
     required this.peerId,
     required this.peerName,
+    required this.peerReadSeq,
     required this.onDiscard,
     required this.onRead,
     this.header,
@@ -27,6 +30,9 @@ class MessageList extends StatefulWidget {
   final List<ChatMessage> messages;
   final String peerId;
   final String? peerName;
+
+  /// How far the partner has read; 0 if nothing.
+  final int peerReadSeq;
 
   /// Called with the ID of an unsent message to drop.
   final ValueChanged<String> onDiscard;
@@ -50,6 +56,9 @@ class MessageListState extends State<MessageList> {
   static const double _aboveDay = 16;
   static const double _belowDay = 12;
   static const double _pillBottom = 6;
+  static const double _seenTop = 4;
+  static const double _seenRight = 4;
+  static const String _seen = 'Seen';
 
   /// How far from the newest message still counts as being at the bottom.
   static const double _atBottomSlack = 8;
@@ -70,6 +79,9 @@ class MessageListState extends State<MessageList> {
 
   /// The heights of the [_unsent] messages as last laid out.
   final _heights = <String, double>{};
+
+  /// The render boxes of the messages that are laid out.
+  final _boxes = <String, RenderBox>{};
 
   /// Set until the list is laid out again after a jump to the bottom: the
   /// extents it has until then are from before it.
@@ -94,7 +106,7 @@ class MessageListState extends State<MessageList> {
     super.didUpdateWidget(oldWidget);
     // The position is still that of the messages from before the update.
     if (!_atBottom) {
-      _keepStill(oldWidget.messages);
+      _keepStill(oldWidget);
     } else {
       _anchor();
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -163,11 +175,26 @@ class MessageListState extends State<MessageList> {
     return below;
   }
 
-  /// Unsent messages that cross offset 0 take their height with them, so the
-  /// position moves by as much to leave the others where they are.
-  void _keepStill(List<ChatMessage> before) {
+  /// The ID of the message that "Seen" goes under, or null if there is none.
+  static String? _seenId(MessageList list) {
+    for (final message in list.messages.reversed) {
+      final seq = message.seq;
+      if (message.senderId != list.peerId &&
+          message.status == MessageStatus.sent &&
+          seq != null &&
+          seq <= list.peerReadSeq) {
+        return message.id;
+      }
+    }
+    return null;
+  }
+
+  /// Unsent messages that cross offset 0 take their height with them, as does
+  /// "Seen" when it moves, so the position moves by as much to leave what is
+  /// being read where it is.
+  void _keepStill(MessageList before) {
     if (!_scroll.hasClients) return;
-    final was = _below(before);
+    final was = _below(before.messages);
     final now = _below(widget.messages);
     var moved = 0.0;
     for (final message in widget.messages) {
@@ -178,7 +205,60 @@ class MessageListState extends State<MessageList> {
       final height = _heights[id] ?? 0;
       moved += now.contains(id) ? height : -height;
     }
-    if (moved != 0) _scroll.position.correctBy(-moved);
+    var shift = -moved;
+    final from = _seenId(before);
+    final to = _seenId(widget);
+    if (from != to) {
+      final height = _seenHeight();
+      if (from != null) shift -= _seenShift(from, height, was);
+      if (to != null) shift += _seenShift(to, height, now);
+    }
+    if (shift != 0) _scroll.position.correctBy(shift);
+  }
+
+  /// How far the position has to move for "Seen", [height] tall, appearing
+  /// under the message [id] to leave the screen as it is.
+  ///
+  /// Only for a message that is laid out and has the label's place off screen:
+  /// one in [below] grows downwards, pushing on what is under it, and the
+  /// others grow upwards. With the place on screen, what is above an arrived
+  /// message and what is below any other stay.
+  double _seenShift(String id, double height, Set<String> below) {
+    final box = _boxes[id];
+    if (box == null || !box.attached) return 0;
+    // Where the bottom of the message is, in scroll offsets.
+    final bottom = RenderAbstractViewport.of(box).getOffsetToReveal(box, 0);
+    final position = _scroll.position;
+    if (below.contains(id)) {
+      final screenTop = position.pixels + position.viewportDimension;
+      return bottom.offset >= screenTop ? -height : 0;
+    }
+    return bottom.offset < position.pixels ? height : 0;
+  }
+
+  TextStyle _seenStyle(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.textTheme.labelSmall!.copyWith(
+      fontSize: 11,
+      height: 20 / 11,
+      fontWeight: FontWeight.w600,
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+  }
+
+  /// The height "Seen" adds to its message.
+  double _seenHeight() {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: _seen,
+        style: DefaultTextStyle.of(context).style.merge(_seenStyle(context)),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final height = painter.height;
+    painter.dispose();
+    return _seenTop + height;
   }
 
   /// Once a scroll ends at the bottom, the messages below are anchored too.
@@ -215,6 +295,7 @@ class MessageListState extends State<MessageList> {
     final messages = widget.messages;
     final header = widget.header;
     final dayStarts = _dayStarts();
+    final seenId = _seenId(widget);
     final below = _below(messages);
     final anchored = <int>[];
     final unsent = <int>[];
@@ -258,7 +339,7 @@ class MessageListState extends State<MessageList> {
                   sliver: SliverList.builder(
                     itemCount: arrived.length,
                     itemBuilder: (context, index) =>
-                        _item(context, arrived[index], dayStarts),
+                        _item(context, arrived[index], dayStarts, seenId),
                   ),
                 ),
                 const SliverToBoxAdapter(
@@ -271,7 +352,7 @@ class MessageListState extends State<MessageList> {
                     child: Column(
                       children: [
                         for (final index in unsent)
-                          _item(context, index, dayStarts),
+                          _item(context, index, dayStarts, seenId),
                       ],
                     ),
                   ),
@@ -286,6 +367,7 @@ class MessageListState extends State<MessageList> {
                             context,
                             anchored[anchored.length - 1 - index],
                             dayStarts,
+                            seenId,
                           ),
                   ),
                 ),
@@ -307,7 +389,12 @@ class MessageListState extends State<MessageList> {
   }
 
   /// The message at [at], with what separates it from the one above.
-  Widget _item(BuildContext context, int at, Set<int> dayStarts) {
+  Widget _item(
+    BuildContext context,
+    int at,
+    Set<int> dayStarts,
+    String? seenId,
+  ) {
     final theme = Theme.of(context);
     final message = widget.messages[at];
     final newDay = dayStarts.contains(at);
@@ -319,6 +406,10 @@ class MessageListState extends State<MessageList> {
         : _senderGap;
     return _HeightReporter(
       key: ValueKey(message.id),
+      onLayout: (box) => _boxes[message.id] = box,
+      onDetach: (box) {
+        if (_boxes[message.id] == box) _boxes.remove(message.id);
+      },
       onHeight: (height) {
         if (_unsent.contains(message.id)) _heights[message.id] = height;
       },
@@ -344,6 +435,15 @@ class MessageListState extends State<MessageList> {
             sender: mine ? 'You' : widget.peerName ?? 'Friend',
             onDiscard: () => widget.onDiscard(message.id),
           ),
+          if (message.id == seenId)
+            Padding(
+              padding: const EdgeInsets.only(top: _seenTop, right: _seenRight),
+              child: Text(
+                _seen,
+                textAlign: TextAlign.right,
+                style: _seenStyle(context),
+              ),
+            ),
         ],
       ),
     );
@@ -352,29 +452,56 @@ class MessageListState extends State<MessageList> {
 
 /// Reports the height of [child] each time it is laid out.
 class _HeightReporter extends SingleChildRenderObjectWidget {
-  const new({required this.onHeight, required super.child, super.key});
+  const new({
+    required this.onLayout,
+    required this.onDetach,
+    required this.onHeight,
+    required super.child,
+    super.key,
+  });
 
+  final ValueChanged<RenderBox> onLayout;
+  final ValueChanged<RenderBox> onDetach;
   final ValueChanged<double> onHeight;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderHeightReporter(onHeight);
+      _RenderHeightReporter(onLayout, onDetach, onHeight);
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderHeightReporter renderObject,
-  ) => renderObject.onHeight = onHeight;
+  ) => renderObject
+    ..onLayout = onLayout
+    ..onDetach = onDetach
+    ..onHeight = onHeight;
 }
 
 class _RenderHeightReporter extends RenderProxyBox {
-  new(this.onHeight);
+  new(this.onLayout, this.onDetach, this.onHeight);
 
+  ValueChanged<RenderBox> onLayout;
+  ValueChanged<RenderBox> onDetach;
   ValueChanged<double> onHeight;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    // It may come back without being laid out again.
+    if (hasSize) onLayout(this);
+  }
+
+  @override
+  void detach() {
+    onDetach(this);
+    super.detach();
+  }
 
   @override
   void performLayout() {
     super.performLayout();
+    onLayout(this);
     onHeight(size.height);
   }
 }

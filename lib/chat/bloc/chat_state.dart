@@ -15,6 +15,7 @@ class ChatState extends Equatable {
     this.messages,
     this.history,
     this.older = OlderMessages.idle,
+    this.peerReadSeq = 0,
   });
 
   /// The friend's display name; null until the cached lists name them.
@@ -34,6 +35,9 @@ class ChatState extends Equatable {
 
   final OlderMessages older;
 
+  /// How far the partner has read; 0 if nothing.
+  final int peerReadSeq;
+
   /// Whether there is nothing to show yet: an empty chat is only known to be
   /// one once it has been fetched.
   bool get isLoading =>
@@ -50,6 +54,7 @@ class ChatState extends Equatable {
     List<ChatMessage>? messages,
     ChatHistory? history,
     OlderMessages? older,
+    int? peerReadSeq,
   }) => ChatState(
     peerName: peerName ?? this.peerName,
     friend: friend ?? this.friend,
@@ -57,6 +62,7 @@ class ChatState extends Equatable {
     messages: messages ?? this.messages,
     history: history ?? this.history,
     older: older ?? this.older,
+    peerReadSeq: peerReadSeq ?? this.peerReadSeq,
   );
 
   @override
@@ -67,5 +73,6 @@ class ChatState extends Equatable {
     messages,
     history,
     older,
+    peerReadSeq,
   ];
 }

@@ -84,6 +84,10 @@ class Conversations extends Table {
   /// as the server counts them.
   IntColumn get unreadCount => integer().withDefault(const Constant(0))();
 
+  /// The partner's read pointer as last fetched: how far they have read
+  /// (Q23). 0 until they have read something.
+  IntColumn get peerReadSeq => integer().withDefault(const Constant(0))();
+
   @override
   Set<Column<Object>> get primaryKey => {ownerId, id};
 }
@@ -177,7 +181,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -205,6 +209,9 @@ class AppDatabase extends _$AppDatabase {
       if (from >= 5 && from < 8) {
         await migrator.addColumn(conversations, conversations.readSeq);
         await migrator.addColumn(conversations, conversations.unreadCount);
+      }
+      if (from >= 5 && from < 9) {
+        await migrator.addColumn(conversations, conversations.peerReadSeq);
       }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
