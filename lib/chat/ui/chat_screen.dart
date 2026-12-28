@@ -91,6 +91,8 @@ class _ConversationState extends State<_Conversation> {
                 peerId: widget.peerId,
                 peerName: name,
                 controller: _scroll,
+                onDiscard: (id) =>
+                    unawaited(context.read<ChatCubit>().discard(id)),
               ),
             },
           ),

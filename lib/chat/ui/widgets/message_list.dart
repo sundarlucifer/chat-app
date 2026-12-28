@@ -9,6 +9,7 @@ class MessageList extends StatelessWidget {
     required this.messages,
     required this.peerId,
     required this.peerName,
+    required this.onDiscard,
     this.controller,
     super.key,
   });
@@ -17,6 +18,9 @@ class MessageList extends StatelessWidget {
   final List<ChatMessage> messages;
   final String peerId;
   final String? peerName;
+
+  /// Called with the ID of an unsent message to drop.
+  final ValueChanged<String> onDiscard;
 
   /// Its offset 0 is the newest message.
   final ScrollController? controller;
@@ -85,6 +89,7 @@ class MessageList extends StatelessWidget {
               message: message,
               mine: mine,
               sender: mine ? 'You' : peerName ?? 'Friend',
+              onDiscard: () => onDiscard(message.id),
             ),
           ],
         );

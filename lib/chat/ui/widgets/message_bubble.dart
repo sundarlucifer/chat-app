@@ -1,15 +1,21 @@
+import 'dart:async';
+
 import 'package:chat_app/chat/data/chat_message.dart';
 import 'package:chat_app/chat/ui/message_times.dart';
+import 'package:chat_app/chat/ui/widgets/message_menu.dart';
 import 'package:chat_app/core/theme/app_colors.dart';
 import 'package:chat_app/core/theme/app_metrics.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A message with its time, or what stands for it while unsent.
+/// A message with its time, or what stands for it while unsent. A long press
+/// opens its menu.
 class MessageBubble extends StatelessWidget {
   const new({
     required this.message,
     required this.mine,
     required this.sender,
+    required this.onDiscard,
     super.key,
   });
 
@@ -19,6 +25,75 @@ class MessageBubble extends StatelessWidget {
   /// Who wrote it, for screen readers: the side shows it on screen.
   final String sender;
 
+  /// Drops the message, offered while it is unsent.
+  final VoidCallback onDiscard;
+
+  static const double _failedGap = 8;
+
+  /// [context] is the bubble's own.
+  Future<void> _openMenu(BuildContext context) async {
+    final box = context.findRenderObject()! as RenderBox;
+    final overlay = Navigator.of(context, rootNavigator: true).context;
+    final origin = box.localToGlobal(
+      Offset.zero,
+      ancestor: overlay.findRenderObject(),
+    );
+    final action = await showMessageMenu(
+      context,
+      rect: origin & box.size,
+      bubble: _Bubble(message: message, mine: mine),
+      radius: mine ? AppRadii.ownBubble : AppRadii.peerBubble,
+      alignEnd: mine,
+      canDiscard: message.status != MessageStatus.sent,
+    );
+    switch (action) {
+      case MessageAction.copy:
+        await Clipboard.setData(ClipboardData(text: message.body));
+      case MessageAction.discard:
+        onDiscard();
+      case null:
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MergeSemantics(
+      child: Semantics(
+        label: sender,
+        child: Row(
+          mainAxisAlignment: mine
+              ? MainAxisAlignment.end
+              : MainAxisAlignment.start,
+          children: [
+            Flexible(
+              child: Builder(
+                builder: (context) => GestureDetector(
+                  onLongPress: () => unawaited(_openMenu(context)),
+                  child: _Bubble(message: message, mine: mine),
+                ),
+              ),
+            ),
+            if (message.status == MessageStatus.failed) ...[
+              const SizedBox(width: _failedGap),
+              Icon(
+                Icons.error_outline,
+                color: Theme.of(context).colorScheme.error,
+                semanticLabel: 'Not sent',
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Bubble extends StatelessWidget {
+  const new({required this.message, required this.mine});
+
+  final ChatMessage message;
+  final bool mine;
+
   static const double _maxWidth = 280;
   static const double _metaGap = 10;
   static const double _metaSize = 11;
@@ -26,7 +101,6 @@ class MessageBubble extends StatelessWidget {
   static const double _textSize = 15;
   static const double _textLineHeight = 21;
   static const double _iconSize = 13;
-  static const double _failedGap = 8;
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +123,7 @@ class MessageBubble extends StatelessWidget {
     final time = message.status == MessageStatus.sent
         ? messageTime(context, message.createdAt)
         : null;
-    final bubble = Container(
+    return Container(
       constraints: const BoxConstraints(maxWidth: _maxWidth),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
@@ -95,27 +169,6 @@ class MessageBubble extends StatelessWidget {
                     ),
             ),
         ],
-      ),
-    );
-    return MergeSemantics(
-      child: Semantics(
-        label: sender,
-        child: Row(
-          mainAxisAlignment: mine
-              ? MainAxisAlignment.end
-              : MainAxisAlignment.start,
-          children: [
-            Flexible(child: bubble),
-            if (message.status == MessageStatus.failed) ...[
-              const SizedBox(width: _failedGap),
-              Icon(
-                Icons.error_outline,
-                color: scheme.error,
-                semanticLabel: 'Not sent',
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }

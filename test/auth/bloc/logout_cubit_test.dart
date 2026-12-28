@@ -9,12 +9,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../helpers/mock_auth_repository.dart';
+import '../../helpers/mock_messages_repository.dart';
 
 void main() {
   late MockAuthRepository auth;
+  late MockMessagesRepository messages;
 
   setUp(() {
     auth = MockAuthRepository();
+    messages = MockMessagesRepository();
+    when(messages.unsentCount).thenAnswer((_) async => 0);
     when(() => auth.signedInEmail).thenReturn('maya@example.com');
     when(auth.logOut).thenAnswer((_) async {});
     when(auth.logOutAnyway).thenAnswer((_) async {});
@@ -22,7 +26,7 @@ void main() {
 
   blocTest<LogoutCubit, LogoutState>(
     'logs out',
-    build: () => LogoutCubit(auth),
+    build: () => LogoutCubit(auth, messages),
     act: (cubit) => cubit.logOut(),
     expect: () => const [LoggingOut(), LoggedOut()],
     verify: (_) => verifyNever(auth.logOutAnyway),
@@ -35,15 +39,42 @@ void main() {
     blocTest<LogoutCubit, LogoutState>(
       'reports a ${kind.name} failure',
       setUp: () => when(auth.logOut).thenThrow(error),
-      build: () => LogoutCubit(auth),
+      build: () => LogoutCubit(auth, messages),
       act: (cubit) => cubit.logOut(),
       expect: () => [const LoggingOut(), LogoutFailed(kind)],
     );
   }
 
   blocTest<LogoutCubit, LogoutState>(
+    'asks before losing unsent messages',
+    setUp: () => when(messages.unsentCount).thenAnswer((_) async => 2),
+    build: () => LogoutCubit(auth, messages),
+    act: (cubit) => cubit.logOut(),
+    expect: () => const [LoggingOut(), LogoutUnsent(2)],
+    verify: (_) => verifyNever(auth.logOut),
+  );
+
+  blocTest<LogoutCubit, LogoutState>(
+    'logs out once losing unsent messages is accepted',
+    build: () => LogoutCubit(auth, messages),
+    seed: () => const LogoutUnsent(2),
+    act: (cubit) => cubit.confirm(),
+    expect: () => const [LoggingOut(), LoggedOut()],
+    verify: (_) => verify(auth.logOut).called(1),
+  );
+
+  blocTest<LogoutCubit, LogoutState>(
+    'stays logged in when losing unsent messages is declined',
+    build: () => LogoutCubit(auth, messages),
+    seed: () => const LogoutUnsent(2),
+    act: (cubit) => cubit.cancel(),
+    expect: () => const [LogoutIdle()],
+    verify: (_) => verifyNever(auth.logOut),
+  );
+
+  blocTest<LogoutCubit, LogoutState>(
     'logs out anyway after a failure',
-    build: () => LogoutCubit(auth),
+    build: () => LogoutCubit(auth, messages),
     seed: () => const LogoutFailed(AppErrorKind.network),
     act: (cubit) => cubit.logOutAnyway(),
     expect: () => const [LoggingOut(), LoggedOut()],
@@ -53,7 +84,7 @@ void main() {
   blocTest<LogoutCubit, LogoutState>(
     'reports a failure to wipe',
     setUp: () => when(auth.logOutAnyway).thenThrow(StateError('disk')),
-    build: () => LogoutCubit(auth),
+    build: () => LogoutCubit(auth, messages),
     act: (cubit) => cubit.logOutAnyway(),
     expect: () => const [LoggingOut(), LogoutFailed(AppErrorKind.unexpected)],
   );
@@ -64,7 +95,7 @@ void main() {
       when(() => auth.signedInEmail).thenReturn(null);
       when(auth.logOut).thenThrow(StateError('disk'));
     },
-    build: () => LogoutCubit(auth),
+    build: () => LogoutCubit(auth, messages),
     act: (cubit) => cubit.logOut(),
     expect: () => const [
       LoggingOut(),
@@ -74,7 +105,7 @@ void main() {
 
   blocTest<LogoutCubit, LogoutState>(
     'cancelling a failed log out goes back to idle',
-    build: () => LogoutCubit(auth),
+    build: () => LogoutCubit(auth, messages),
     seed: () => const LogoutFailed(AppErrorKind.network),
     act: (cubit) => cubit.cancel(),
     expect: () => const [LogoutIdle()],
@@ -83,7 +114,7 @@ void main() {
   test('ignores a second tap while logging out', () async {
     final done = Completer<void>();
     when(auth.logOut).thenAnswer((_) => done.future);
-    final cubit = LogoutCubit(auth);
+    final cubit = LogoutCubit(auth, messages);
     addTearDown(cubit.close);
 
     final first = cubit.logOut();
@@ -97,7 +128,7 @@ void main() {
   test('a log out that outlives the screen emits nothing', () async {
     final done = Completer<void>();
     when(auth.logOut).thenAnswer((_) => done.future);
-    final cubit = LogoutCubit(auth);
+    final cubit = LogoutCubit(auth, messages);
 
     final pending = cubit.logOut();
     await cubit.close();

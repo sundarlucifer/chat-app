@@ -4,6 +4,7 @@ import 'package:chat_app/auth/bloc/logout_cubit.dart';
 import 'package:chat_app/auth/bloc/settings_cubit.dart';
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/auth/ui/log_out_button.dart';
+import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/core/config/app_version.dart';
 import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
@@ -92,7 +93,10 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
         BlocProvider(
-          create: (context) => LogoutCubit(context.read<AuthRepository>()),
+          create: (context) => LogoutCubit(
+            context.read<AuthRepository>(),
+            context.read<MessagesRepository>(),
+          ),
         ),
       ],
       // Leaving mid log out would dispose what shows Login at the end of it.

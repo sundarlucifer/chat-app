@@ -26,6 +26,9 @@ class LogOutButton extends StatelessWidget {
         // The router only redirects by itself when a session expires.
         LoggedOut() => context.go(AppRoutes.login),
         final LogoutFailed failure => unawaited(_offerAnyway(context, failure)),
+        final LogoutUnsent unsent => unawaited(
+          _confirmUnsent(context, unsent.count),
+        ),
         LogoutIdle() || LoggingOut() => null,
       },
       builder: (context, state) {
@@ -58,6 +61,25 @@ class LogOutButton extends StatelessWidget {
         );
       },
     );
+  }
+
+  Future<void> _confirmUnsent(BuildContext context, int count) async {
+    final cubit = context.read<LogoutCubit>();
+    final confirmed = await showDestructiveDialog(
+      context,
+      title: 'Log out?',
+      message: count == 1
+          ? "1 message won't be sent. Logging out removes it from this phone."
+          : "$count messages won't be sent. Logging out removes them from "
+                'this phone.',
+      confirmLabel: 'Log out',
+    );
+    if (cubit.isClosed) return;
+    if (confirmed) {
+      await cubit.confirm();
+    } else {
+      cubit.cancel();
+    }
   }
 
   Future<void> _offerAnyway(BuildContext context, LogoutFailed failure) async {

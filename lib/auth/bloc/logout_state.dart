@@ -15,6 +15,16 @@ final class LoggingOut extends LogoutState {
   const new();
 }
 
+/// Waiting for the user to accept that unsent messages are lost.
+final class LogoutUnsent extends LogoutState {
+  const new(this.count);
+
+  final int count;
+
+  @override
+  List<Object?> get props => [count];
+}
+
 /// The log out stopped before it finished.
 final class LogoutFailed extends LogoutState {
   const new(this.kind, {this.signedOut = false});

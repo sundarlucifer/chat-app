@@ -103,6 +103,9 @@ abstract final class AppRadii {
     bottomRight: Radius.circular(36),
   );
 
+  /// The menu over a held message.
+  static const BorderRadius menu = BorderRadius.all(Radius.circular(16));
+
   /// The search result card, shaped like a received message.
   static const BorderRadius card = BorderRadius.only(
     topLeft: Radius.circular(28),
@@ -118,4 +121,7 @@ abstract final class AppShadows {
   static const List<BoxShadow> toast = [
     BoxShadow(color: Color(0xaa000000), offset: Offset(0, 12), blurRadius: 32),
   ];
+
+  /// Under a popup menu.
+  static const List<BoxShadow> menu = toast;
 }

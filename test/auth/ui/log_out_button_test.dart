@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/auth/data/profile.dart';
 import 'package:chat_app/auth/ui/settings_screen.dart';
+import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
@@ -16,6 +17,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../helpers/mock_auth_repository.dart';
+import '../../helpers/mock_messages_repository.dart';
 
 void main() {
   const offline =
@@ -25,10 +27,13 @@ void main() {
       "this phone's data is removed.";
 
   late MockAuthRepository auth;
+  late MockMessagesRepository messages;
   late ConnectivityRepository connectivity;
 
   setUp(() {
     auth = MockAuthRepository();
+    messages = MockMessagesRepository();
+    when(messages.unsentCount).thenAnswer((_) async => 0);
     connectivity = ConnectivityRepository(hasNetwork: const Stream.empty());
     when(() => auth.signedInEmail).thenReturn('maya@example.com');
     when(auth.watchProfile).thenAnswer(
@@ -63,6 +68,7 @@ void main() {
       MultiRepositoryProvider(
         providers: [
           RepositoryProvider<AuthRepository>.value(value: auth),
+          RepositoryProvider<MessagesRepository>.value(value: messages),
           RepositoryProvider.value(value: connectivity),
         ],
         child: BlocProvider(
@@ -246,5 +252,69 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(anyway, findsOneWidget);
+  });
+
+  group('with unsent messages', () {
+    final confirm = find.widgetWithText(FilledButton, 'Log out');
+
+    testWidgets('shows the count before logging out', (tester) async {
+      when(messages.unsentCount).thenAnswer((_) async => 2);
+      await pumpSettings(tester);
+
+      await tester.tap(logOut);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Log out?'), findsOneWidget);
+      expect(
+        find.text(
+          "2 messages won't be sent. Logging out removes them from this "
+          'phone.',
+        ),
+        findsOneWidget,
+      );
+      verifyNever(auth.logOut);
+
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+
+      verify(auth.logOut).called(1);
+      expect(find.text('login screen'), findsOneWidget);
+    });
+
+    testWidgets('can be cancelled', (tester) async {
+      when(messages.unsentCount).thenAnswer((_) async => 1);
+      await pumpSettings(tester);
+
+      await tester.tap(logOut);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          "1 message won't be sent. Logging out removes it from this phone.",
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+
+      verifyNever(auth.logOut);
+      verifyNever(auth.logOutAnyway);
+      expect(tester.widget<OutlinedButton>(logOut).enabled, isTrue);
+    });
+
+    testWidgets('still offers Log out anyway when offline', (tester) async {
+      when(messages.unsentCount).thenAnswer((_) async => 2);
+      when(auth.logOut).thenThrow(const NetworkException());
+      await pumpSettings(tester);
+
+      await tester.tap(logOut);
+      await tester.pumpAndSettle();
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      await tester.tap(anyway);
+      await tester.pumpAndSettle();
+
+      verify(auth.logOutAnyway).called(1);
+      expect(find.text('login screen'), findsOneWidget);
+    });
   });
 }
