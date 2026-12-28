@@ -35,15 +35,26 @@ class PasswordField extends StatefulWidget {
 class _PasswordFieldState extends State<PasswordField> {
   bool _show = false;
 
+  // Skipped so the keyboard's Next goes to the following field, not the eye.
+  final FocusNode _toggleFocus = FocusNode(skipTraversal: true);
+
+  @override
+  void dispose() {
+    _toggleFocus.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return AppTextField(
       label: widget.label,
       controller: widget.controller,
       obscureText: !_show,
+      enableSuggestions: false,
       helperText: widget.helperText,
       errorText: widget.errorText,
       suffixIcon: IconButton(
+        focusNode: _toggleFocus,
         tooltip: _show ? 'Hide password' : 'Show password',
         icon: Icon(
           _show ? Icons.visibility_off_outlined : Icons.visibility_outlined,
