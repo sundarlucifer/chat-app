@@ -2,12 +2,13 @@ import 'package:chat_app/core/theme/app_metrics.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Shows [notice] floating above the bottom edge or the tabs, in place of any
-/// notice already there.
+/// notice already there. [lift] raises it over what else sits at the bottom.
 void showFloatingNotice(
   ScaffoldMessengerState messenger,
   Widget notice,
-  Duration duration,
-) {
+  Duration duration, {
+  double lift = 0,
+}) {
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
@@ -26,11 +27,11 @@ void showFloatingNotice(
         backgroundColor: Colors.transparent,
         elevation: 0,
         padding: EdgeInsets.zero,
-        margin: const EdgeInsets.fromLTRB(
+        margin: EdgeInsets.fromLTRB(
           AppSpacing.screen,
           0,
           AppSpacing.screen,
-          12,
+          12 + lift,
         ),
       ),
     );

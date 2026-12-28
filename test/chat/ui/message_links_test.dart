@@ -21,6 +21,22 @@ void main() {
     ]);
   });
 
+  test('takes a domain starting with http to be a domain', () {
+    expect(links('httpbin.org/get http.cat/404 https.example.com/x'), [
+      ('httpbin.org/get', 'https://httpbin.org/get'),
+      ('http.cat/404', 'https://http.cat/404'),
+      ('https.example.com/x', 'https://https.example.com/x'),
+    ]);
+  });
+
+  test('leaves typographic punctuation out of a URL', () {
+    for (final mark in ['\u201d', '\u2019', '\u2026', '\u3002']) {
+      expect(links('https://a.example/b$mark'), [
+        ('https://a.example/b', 'https://a.example/b'),
+      ], reason: mark);
+    }
+  });
+
   test('leaves the punctuation around a URL out of it', () {
     expect(links('(at https://a.example/b). "www.c.example"!'), [
       ('https://a.example/b', 'https://a.example/b'),

@@ -814,6 +814,98 @@ void main() {
       expect(pill, findsNothing);
     });
 
+    group('with an unsent message', () {
+      final incoming = find.textContaining('incoming ');
+
+      Future<void> openUnsent(WidgetTester tester) async {
+        await open(tester);
+        shown = [
+          ...shown,
+          message('unsent', now, mine: true, status: MessageStatus.failed),
+        ];
+        chat.add(shown);
+        await tester.pumpAndSettle();
+      }
+
+      /// As the cubit does, keeps the unsent message last.
+      Future<void> receiveBefore(WidgetTester tester, String text) async {
+        shown = [
+          ...shown.take(shown.length - 1),
+          message(text, now),
+          shown.last,
+        ];
+        chat.add(shown);
+        await tester.pumpAndSettle();
+      }
+
+      Finder numbered(int i) =>
+          find.textContaining(RegExp('^message $i(?!\\d)'));
+
+      /// The tops of the messages on screen.
+      Map<int, double> onScreen(WidgetTester tester) => {
+        for (var i = 0; i < 40; i++)
+          if (numbered(i).hitTestable().evaluate().isNotEmpty)
+            i: top(tester, numbered(i)),
+      };
+
+      for (final (name, distance) in [('a little', 30.0), ('far', 1500.0)]) {
+        testWidgets('does not move the list, scrolled up $name', (
+          tester,
+        ) async {
+          await openUnsent(tester);
+          position(tester).jumpTo(distance);
+          await tester.pumpAndSettle();
+          final before = onScreen(tester);
+          expect(before, isNotEmpty);
+
+          for (var i = 0; i < 6; i++) {
+            await receiveBefore(tester, 'incoming $i');
+          }
+
+          for (final MapEntry(key: i, value: y) in before.entries) {
+            expect(top(tester, numbered(i)), y, reason: 'message $i');
+          }
+          expect(find.text('6 new messages'), findsOneWidget);
+        });
+      }
+
+      testWidgets('keeps it below the new ones', (tester) async {
+        await openUnsent(tester);
+        await scrollUp(tester);
+        for (var i = 0; i < 6; i++) {
+          await receiveBefore(tester, 'incoming $i');
+        }
+
+        // The extent is an estimate until the far end has been laid out.
+        for (var i = 0; i < 2; i++) {
+          position(tester).jumpTo(position(tester).minScrollExtent + 20);
+          await tester.pumpAndSettle();
+        }
+
+        expect(pill, findsOneWidget);
+        expect(
+          top(tester, body('unsent')),
+          greaterThan(top(tester, incoming.last)),
+        );
+      });
+
+      testWidgets('keeps it at the bottom from the pill', (tester) async {
+        await openUnsent(tester);
+        await scrollUp(tester);
+        await receiveBefore(tester, 'incoming 0');
+
+        await tester.tap(pill);
+        await tester.pumpAndSettle();
+
+        expect(position(tester).pixels, 0);
+        expect(
+          top(tester, body('unsent')),
+          greaterThan(top(tester, body('incoming 0'))),
+        );
+        expect(pill, findsNothing);
+      });
+    });
+
     testWidgets('keeps the pill within a small screen with large text', (
       tester,
     ) async {
@@ -898,6 +990,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Something went wrong'), findsOneWidget);
+      expect(
+        tester.getBottomLeft(find.text('Something went wrong')).dy,
+        lessThan(top(tester, find.byType(TextField))),
+      );
     });
 
     testWidgets('are offered to screen readers', (tester) async {

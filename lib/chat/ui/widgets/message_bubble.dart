@@ -174,7 +174,7 @@ class _BubbleState extends State<_Bubble> {
   }
 
   /// The body, with its links underlined and tappable.
-  List<InlineSpan> _body(Color color) {
+  List<InlineSpan> _body(TextStyle style) {
     final body = widget.message.body;
     var from = 0;
     final spans = <InlineSpan>[];
@@ -184,9 +184,9 @@ class _BubbleState extends State<_Bubble> {
         ..add(
           TextSpan(
             text: body.substring(link.start, link.end),
-            style: TextStyle(
+            style: style.copyWith(
               decoration: TextDecoration.underline,
-              decorationColor: color,
+              decorationColor: style.color,
             ),
             recognizer: _taps[index],
           ),
@@ -233,7 +233,7 @@ class _BubbleState extends State<_Bubble> {
           Text.rich(
             TextSpan(
               children: [
-                ..._body(text.color!),
+                ..._body(text),
                 if (time != null)
                   // Breaks only at the first space, taking the rest along.
                   TextSpan(

@@ -10,7 +10,8 @@ final _url = RegExp(
   caseSensitive: false,
 );
 
-const _trailing = ".,;:!?'*_~";
+final _scheme = RegExp('https?://', caseSensitive: false);
+const _trailing = ".,;:!?'*_~”’…。";
 const _brackets = {')': '(', ']': '[', '}': '{'};
 
 /// The URLs in [body], in order.
@@ -18,7 +19,7 @@ List<MessageLink> findLinks(String body) {
   final links = <MessageLink>[];
   for (final match in _url.allMatches(body)) {
     final text = _trim(match[0]!);
-    final hasScheme = text.toLowerCase().startsWith('http');
+    final hasScheme = text.startsWith(_scheme);
     final uri = Uri.tryParse(hasScheme ? text : 'https://$text');
     if (uri == null || !uri.host.contains(RegExp(r'[^.]\.[^.]'))) continue;
     links.add((start: match.start, end: match.start + text.length, uri: uri));
