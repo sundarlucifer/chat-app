@@ -1,10 +1,14 @@
 import 'dart:async';
 
 import 'package:chat_app/chat/data/chat_message.dart';
+import 'package:chat_app/chat/ui/message_links.dart';
 import 'package:chat_app/chat/ui/message_times.dart';
+import 'package:chat_app/chat/ui/open_link.dart';
 import 'package:chat_app/chat/ui/widgets/message_menu.dart';
 import 'package:chat_app/core/theme/app_colors.dart';
 import 'package:chat_app/core/theme/app_metrics.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -49,7 +53,7 @@ class MessageBubble extends StatelessWidget {
       context,
       rect: origin & box.size,
       visible: listOrigin & list.size,
-      bubble: _Bubble(message: message, mine: mine),
+      bubble: _Bubble(message: message, mine: mine, onOpenLink: (_) {}),
       radius: mine ? AppRadii.ownBubble : AppRadii.peerBubble,
       alignEnd: mine,
       canDiscard: message.status != MessageStatus.sent,
@@ -69,6 +73,14 @@ class MessageBubble extends StatelessWidget {
       child: Semantics(
         label: sender,
         onLongPressHint: 'Show options',
+        // The body is read as one piece, so its links are offered here.
+        customSemanticsActions: {
+          for (final link in findLinks(message.body))
+            CustomSemanticsAction(
+              label: 'Open ${message.body.substring(link.start, link.end)}',
+            ): () =>
+                unawaited(openLink(context, link.uri)),
+        },
         child: Row(
           mainAxisAlignment: mine
               ? MainAxisAlignment.end
@@ -78,7 +90,11 @@ class MessageBubble extends StatelessWidget {
               child: Builder(
                 builder: (context) => GestureDetector(
                   onLongPress: () => unawaited(_openMenu(context)),
-                  child: _Bubble(message: message, mine: mine),
+                  child: _Bubble(
+                    message: message,
+                    mine: mine,
+                    onOpenLink: (uri) => unawaited(openLink(context, uri)),
+                  ),
                 ),
               ),
             ),
@@ -97,12 +113,22 @@ class MessageBubble extends StatelessWidget {
   }
 }
 
-class _Bubble extends StatelessWidget {
-  const new({required this.message, required this.mine});
+class _Bubble extends StatefulWidget {
+  const new({
+    required this.message,
+    required this.mine,
+    required this.onOpenLink,
+  });
 
   final ChatMessage message;
   final bool mine;
+  final ValueChanged<Uri> onOpenLink;
 
+  @override
+  State<_Bubble> createState() => _BubbleState();
+}
+
+class _BubbleState extends State<_Bubble> {
   static const double _maxWidth = 280;
   static const double _metaGap = 10;
   static const double _metaSize = 11;
@@ -111,8 +137,69 @@ class _Bubble extends StatelessWidget {
   static const double _textLineHeight = 21;
   static const double _iconSize = 13;
 
+  late List<MessageLink> _links;
+  List<TapGestureRecognizer> _taps = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _findLinks();
+  }
+
+  @override
+  void didUpdateWidget(_Bubble oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message.body != widget.message.body) _findLinks();
+  }
+
+  @override
+  void dispose() {
+    _disposeTaps();
+    super.dispose();
+  }
+
+  void _findLinks() {
+    _disposeTaps();
+    _links = findLinks(widget.message.body);
+    _taps = [
+      for (final link in _links)
+        TapGestureRecognizer()..onTap = () => widget.onOpenLink(link.uri),
+    ];
+  }
+
+  void _disposeTaps() {
+    for (final tap in _taps) {
+      tap.dispose();
+    }
+  }
+
+  /// The body, with its links underlined and tappable.
+  List<InlineSpan> _body(Color color) {
+    final body = widget.message.body;
+    var from = 0;
+    final spans = <InlineSpan>[];
+    for (final (index, link) in _links.indexed) {
+      spans
+        ..add(TextSpan(text: body.substring(from, link.start)))
+        ..add(
+          TextSpan(
+            text: body.substring(link.start, link.end),
+            style: TextStyle(
+              decoration: TextDecoration.underline,
+              decorationColor: color,
+            ),
+            recognizer: _taps[index],
+          ),
+        );
+      from = link.end;
+    }
+    return spans..add(TextSpan(text: body.substring(from)));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final message = widget.message;
+    final mine = widget.mine;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final text = theme.textTheme.titleSmall!.copyWith(
@@ -145,8 +232,8 @@ class _Bubble extends StatelessWidget {
         children: [
           Text.rich(
             TextSpan(
-              text: message.body,
               children: [
+                ..._body(text.color!),
                 if (time != null)
                   // Breaks only at the first space, taking the rest along.
                   TextSpan(

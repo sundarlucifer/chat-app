@@ -10,6 +10,7 @@ import 'package:chat_app/core/theme/app_theme.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
 import 'package:clock/clock.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -191,7 +192,7 @@ void main() {
       final position = tester
           .state<ScrollableState>(
             find.descendant(
-              of: find.byType(ListView),
+              of: find.byType(CustomScrollView),
               matching: find.byType(Scrollable),
             ),
           )
@@ -619,12 +620,12 @@ void main() {
       mock: repository,
       messages: [for (var i = 0; i < 40; i++) message('message $i', now)],
     );
-    await tester.drag(find.byType(ListView), const Offset(0, 600));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 600));
     await tester.pumpAndSettle();
     ScrollPosition position() => tester
         .state<ScrollableState>(
           find.descendant(
-            of: find.byType(ListView),
+            of: find.byType(CustomScrollView),
             matching: find.byType(Scrollable),
           ),
         )
@@ -681,6 +682,244 @@ void main() {
     await tester.enterText(find.byType(TextField), 'a\n' * 2000);
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
+
+  group('new messages', () {
+    late StreamController<List<ChatMessage>> chat;
+    late List<ChatMessage> shown;
+
+    final pill = find.textContaining(RegExp(r'new messages?$'));
+    ScrollPosition position(WidgetTester tester) =>
+        tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+
+    Future<void> open(
+      WidgetTester tester, {
+      MockMessagesRepository? mock,
+    }) async {
+      chat = StreamController();
+      addTearDown(chat.close);
+      shown = [for (var i = 0; i < 40; i++) message('message $i', now)];
+      await pumpChat(tester, mock: mock, stream: chat.stream);
+      chat.add(shown);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> receive(
+      WidgetTester tester,
+      String text, {
+      bool mine = false,
+    }) async {
+      shown = [...shown, message(text, now, mine: mine)];
+      chat.add(shown);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> scrollUp(WidgetTester tester) async {
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 600));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('follows incoming messages at the bottom', (tester) async {
+      await open(tester);
+
+      await receive(tester, 'first');
+      await receive(tester, 'second\n' * 8);
+
+      expect(position(tester).pixels, 0);
+      expect(body('second').hitTestable(), findsOneWidget);
+      expect(pill, findsNothing);
+    });
+
+    testWidgets('counts them without moving the list when scrolled up', (
+      tester,
+    ) async {
+      await open(tester);
+      await scrollUp(tester);
+      final before = top(tester, body('message 20'));
+      expect(pill, findsNothing);
+
+      await receive(tester, 'first');
+      expect(find.text('1 new message'), findsOneWidget);
+      await receive(tester, 'second');
+
+      expect(find.text('2 new messages'), findsOneWidget);
+      expect(top(tester, body('message 20')), before);
+      expect(body('second').hitTestable(), findsNothing);
+    });
+
+    testWidgets('goes to the bottom from the pill', (tester) async {
+      await open(tester);
+      await scrollUp(tester);
+      await receive(tester, 'first');
+
+      await tester.tap(pill);
+      await tester.pumpAndSettle();
+
+      expect(position(tester).pixels, 0);
+      expect(body('first').hitTestable(), findsOneWidget);
+      expect(pill, findsNothing);
+    });
+
+    testWidgets('drops the pill on scrolling back down', (tester) async {
+      await open(tester);
+      await scrollUp(tester);
+      await receive(tester, 'first');
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
+      await tester.pumpAndSettle();
+
+      expect(pill, findsNothing);
+      expect(position(tester).pixels, 0);
+      expect(body('first').hitTestable(), findsOneWidget);
+      await receive(tester, 'second');
+      expect(body('second').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('counts only what the friend sent', (tester) async {
+      await open(tester);
+      await scrollUp(tester);
+
+      // Sent from another device.
+      await receive(tester, 'elsewhere', mine: true);
+
+      expect(pill, findsNothing);
+    });
+
+    testWidgets('does not count an older page', (tester) async {
+      await open(tester);
+      await scrollUp(tester);
+
+      shown = [message('older', now), ...shown];
+      chat.add(shown);
+      await tester.pumpAndSettle();
+
+      expect(pill, findsNothing);
+    });
+
+    testWidgets('shows a sent message after being scrolled up', (tester) async {
+      final repository = MockMessagesRepository();
+      when(() => repository.send('sam', 'hi', peerName: any(named: 'peerName')))
+          .thenAnswer((_) async {});
+      await open(tester, mock: repository);
+      await scrollUp(tester);
+      await receive(tester, 'first');
+
+      await tester.enterText(find.byType(TextField), 'hi');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send'));
+      await receive(tester, 'hi', mine: true);
+
+      expect(position(tester).pixels, 0);
+      expect(body('hi').hitTestable(), findsOneWidget);
+      expect(pill, findsNothing);
+    });
+
+    testWidgets('keeps the pill within a small screen with large text', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(320, 480)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      chat = StreamController();
+      addTearDown(chat.close);
+      shown = [for (var i = 0; i < 40; i++) message('message $i', now)];
+      await pumpChat(tester, stream: chat.stream, textScale: 3);
+      chat.add(shown);
+      await tester.pumpAndSettle();
+      await scrollUp(tester);
+
+      await receive(tester, 'first');
+
+      expect(pill, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('links', () {
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    late List<String> opened;
+    late bool canOpen;
+
+    Future<void> show(WidgetTester tester, String text) async {
+      opened = [];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        opened.add((call.arguments as Map)['url'] as String);
+        return canOpen;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      await pumpChat(tester, messages: [message(text, now)]);
+    }
+
+    setUp(() => canOpen = true);
+
+    testWidgets('open in the browser on a tap', (tester) async {
+      await show(tester, 'try example.com/cafe tonight');
+
+      await tester.tapOnText(find.textRange.ofSubstring('example.com/cafe'));
+      await tester.pumpAndSettle();
+
+      expect(opened, ['https://example.com/cafe']);
+      expect(find.text('Something went wrong'), findsNothing);
+    });
+
+    testWidgets('leave the rest of the text alone', (tester) async {
+      await show(tester, 'try example.com/cafe tonight');
+
+      await tester.tapOnText(find.textRange.ofSubstring('tonight'));
+
+      expect(opened, isEmpty);
+    });
+
+    testWidgets('still show the message menu on a long press', (tester) async {
+      await show(tester, 'example.com/cafe');
+
+      await tester.longPressAt(
+        tester.getTopLeft(body('example.com')) + const Offset(20, 10),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Copy text'), findsOneWidget);
+      expect(opened, isEmpty);
+    });
+
+    testWidgets('say so when nothing can open them', (tester) async {
+      canOpen = false;
+      await show(tester, 'https://example.com');
+
+      await tester.tapOnText(find.textRange.ofSubstring('example.com'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Something went wrong'), findsOneWidget);
+    });
+
+    testWidgets('are offered to screen readers', (tester) async {
+      final handle = tester.ensureSemantics();
+      await show(tester, 'try example.com/cafe tonight');
+
+      expect(
+        tester.getSemantics(
+          find.bySemanticsLabel(RegExp('example.com/cafe tonight')),
+        ),
+        isSemantics(
+          customActions: const [
+            CustomSemanticsAction(label: 'Open example.com/cafe'),
+            CustomSemanticsAction.overridingAction(
+              hint: 'Show options',
+              action: SemanticsAction.longPress,
+            ),
+          ],
+        ),
+      );
+      handle.dispose();
+    });
   });
 
   group('long press', () {
@@ -829,7 +1068,7 @@ void main() {
         tester,
         messages: [for (var i = 0; i < 30; i++) message('message $i', now)],
       );
-      final list = tester.getRect(find.byType(ListView));
+      final list = tester.getRect(find.byType(CustomScrollView));
       // Leaves the oldest partly under the app bar.
       final position = tester
           .state<ScrollableState>(find.byType(Scrollable).first)
