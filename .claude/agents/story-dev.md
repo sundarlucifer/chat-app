@@ -22,8 +22,9 @@ Follow `CLAUDE.md`, `CODE_GUIDELINES.md` and `GIT_GUIDELINES.md`.
 
 ## Both
 - Test locally only what you changed: run `dart format`, `flutter analyze` and
-  `flutter test <paths>` for the tests of the code you touched, and for
-  database changes the pgTAP and integration test files concerned. Don't run
+  `flutter test <paths>` for the tests of the code you touched. For database
+  changes, run `supabase test db <pgTAP files>` and
+  `./tool/integration_test.sh <test files>` for the files concerned. Don't run
   the whole Flutter suite, coverage or `tool/check.sh`: CI does.
 - Keep context small: hand code searches and screenshot comparisons to
   sub-agents, and ask for short results. Run tests yourself.

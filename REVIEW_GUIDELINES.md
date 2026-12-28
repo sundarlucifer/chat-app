@@ -23,7 +23,12 @@ sub-agents. If no PR number was given, ask.
   unique work; otherwise ask.
 - Review `origin/<base>...HEAD`. If the parent branch of a stacked PR was
   squash-merged, the diff can repeat the parent's changes: review only what
-  this PR's own commits change, and don't report the repeats.
+  this PR's own commits change, and don't report the repeats. To list those,
+  `git fetch origin pull/<parent PR>/head`, then
+  `git log -p --remerge-diff origin/main..HEAD ^FETCH_HEAD`. If
+  `git merge-base --is-ancestor FETCH_HEAD HEAD` fails, the PR lacks the
+  parent's last commits: report that under **Should fix**, to be fixed by
+  merging that head.
 
 ## 3. Review
 - Correctness, story acceptance criteria, scope, guidelines, and whether the
