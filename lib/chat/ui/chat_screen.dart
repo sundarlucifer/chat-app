@@ -6,6 +6,7 @@ import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/chat/ui/widgets/composer.dart';
 import 'package:chat_app/chat/ui/widgets/message_list.dart';
 import 'package:chat_app/chat/ui/widgets/older_messages_header.dart';
+import 'package:chat_app/core/router/enclosing_route.dart';
 import 'package:chat_app/core/sync/sync_cubit.dart';
 import 'package:chat_app/core/theme/app_metrics.dart';
 import 'package:chat_app/core/widgets/connection_banner.dart';
@@ -98,6 +99,7 @@ class _InViewReporterState extends State<_InViewReporter> {
     context.read<ChatCubit>().setInView(
       value:
           (ModalRoute.isCurrentOf(context) ?? true) &&
+          EnclosingRoute.isCurrentOf(context) &&
           (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
           context.read<SyncCubit>().state == SyncStatus.online,
     );

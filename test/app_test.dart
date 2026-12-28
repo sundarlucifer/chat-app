@@ -2,12 +2,15 @@ import 'dart:async';
 
 import 'package:chat_app/app.dart';
 import 'package:chat_app/auth/data/auth_repository.dart';
+import 'package:chat_app/chat/data/chat_message.dart';
+import 'package:chat_app/chat/data/chat_summary.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/core/config/app_config.dart';
 import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/connectivity/connectivity_status.dart';
 import 'package:chat_app/core/db/app_database.dart';
+import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -127,5 +130,71 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome back'), findsOneWidget);
+  });
+
+  testWidgets('marks nothing under the Unfriend dialog', (tester) async {
+    email = 'maya@example.com';
+    ChatMessage fromSam(int seq) => ChatMessage(
+      id: 'm$seq',
+      conversationId: 'c',
+      senderId: 'sam',
+      body: 'message $seq',
+      status: MessageStatus.sent,
+      createdAt: DateTime(2026, 5, 15, 12, seq),
+      seq: seq,
+    );
+    final updates = StreamController<List<ChatMessage>>();
+    addTearDown(updates.close);
+    final friends = MockFriendsRepository();
+    when(friends.watchLists).thenAnswer(
+      (_) => Stream.value(
+        const FriendLists(
+          friends: [
+            FriendUser(id: 'sam', username: 'sam_r', displayName: 'Sam Rivera'),
+          ],
+        ),
+      ),
+    );
+    final messages = MockMessagesRepository();
+    when(messages.watchChats).thenAnswer(
+      (_) => Stream.value([
+        ChatSummary(
+          peerId: 'sam',
+          peerName: 'Sam Rivera',
+          unreadCount: 1,
+          lastMessage: fromSam(1),
+        ),
+      ]),
+    );
+    when(() => messages.watchMessages('sam')).thenAnswer((_) => updates.stream);
+
+    await tester.pumpWidget(
+      ChatApp(
+        config: config,
+        database: database,
+        connectivity: connectivity,
+        auth: auth,
+        friends: friends,
+        messages: messages,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sam Rivera'));
+    await tester.pump();
+    updates.add([fromSam(1)]);
+    await tester.pumpAndSettle();
+    verify(() => messages.markRead('sam', 1)).called(1);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unfriend'));
+    await tester.pumpAndSettle();
+    updates.add([fromSam(1), fromSam(2)]);
+    await tester.pumpAndSettle();
+    verifyNever(() => messages.markRead(any(), any()));
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    verify(() => messages.markRead('sam', 2)).called(1);
   });
 }

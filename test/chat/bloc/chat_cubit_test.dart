@@ -218,7 +218,7 @@ void main() {
   });
 
   group('marking as read', () {
-    test('marks what is at the bottom once in view', () {
+    test('marks nothing at the bottom while not in view', () {
       create().atBottom(3);
       verifyNever(() => messages.markRead(any(), any()));
     });

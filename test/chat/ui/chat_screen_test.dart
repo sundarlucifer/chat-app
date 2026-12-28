@@ -1609,7 +1609,7 @@ void main() {
       verify(() => mock.markRead('sam', 30)).called(1);
     });
 
-    testWidgets('marks nothing under a dialog', (tester) async {
+    testWidgets('marks nothing under the app bar menu', (tester) async {
       final mock = MockMessagesRepository();
       final updates = StreamController<List<ChatMessage>>();
       addTearDown(updates.close);

@@ -119,10 +119,17 @@ class ChatRow extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               time,
-                              if (unread > 0) ...[
-                                const SizedBox(height: 6),
-                                _UnreadBadge(count: unread),
-                              ],
+                              // Takes its width but no height, so that the
+                              // text doesn't move as a chat is read.
+                              if (unread > 0)
+                                Align(
+                                  alignment: Alignment.topRight,
+                                  heightFactor: 0,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: _UnreadBadge(count: unread),
+                                  ),
+                                ),
                             ],
                           ),
                         ],

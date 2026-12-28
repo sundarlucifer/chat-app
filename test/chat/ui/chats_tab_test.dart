@@ -162,6 +162,18 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('keeps the text in place as a chat is read', (tester) async {
+    Future<double> nameOffset(int unread) async {
+      await pumpRow(tester, chat('sam', unread: unread), width: 360);
+      return tester.getTopLeft(find.text('Unknown user')).dy -
+          tester.getTopLeft(find.byType(ChatRow)).dy;
+    }
+
+    final read = await nameOffset(0);
+
+    expect(await nameOffset(2), read);
+  });
+
   testWidgets('stops the preview before the time', (tester) async {
     final summary = chat('sam', name: 'Sam', body: 'a long message ' * 10);
     await pumpRow(tester, summary, width: 360);
