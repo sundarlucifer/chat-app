@@ -1,13 +1,14 @@
 import 'dart:async';
 
 import 'package:chat_app/chat/bloc/chat_state.dart';
+import 'package:chat_app/chat/data/chat_history.dart';
 import 'package:chat_app/chat/data/chat_message.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-/// The chat with one friend. Opening it only reads: the server has no
+/// The chat with one friend. Opening it only reads the cache: the server has no
 /// conversation until a first message is sent.
 class ChatCubit extends Cubit<ChatState> {
   new({
@@ -20,6 +21,7 @@ class ChatCubit extends Cubit<ChatState> {
     _messages = messages.watchMessages(peerId).listen(_onMessages);
     _lists = friends.watchLists().listen((lists) => _onLists(lists, peerId));
     _name = messages.watchPeerName(peerId).listen(_onCachedName);
+    _history = messages.watchHistory(peerId).listen(_onHistory);
   }
 
   final MessagesRepository _repository;
@@ -27,6 +29,7 @@ class ChatCubit extends Cubit<ChatState> {
   late final StreamSubscription<List<ChatMessage>> _messages;
   late final StreamSubscription<FriendLists?> _lists;
   late final StreamSubscription<String?> _name;
+  late final StreamSubscription<ChatHistory> _history;
 
   /// The partner's name from the friend list, which wins over the one kept
   /// with the chat, the only one there is for someone who is not a friend.
@@ -55,17 +58,46 @@ class ChatCubit extends Cubit<ChatState> {
     }
   }
 
+  /// Fetches the page before the oldest message shown, if there is one and no
+  /// fetch is running or has failed.
+  Future<void> loadOlder() async {
+    if (state.older != OlderMessages.idle) return;
+    if (!(state.history?.hasOlder ?? false)) return;
+    await _fetchOlder();
+  }
+
+  Future<void> retryOlder() async {
+    if (state.older != OlderMessages.failed) return;
+    await _fetchOlder();
+  }
+
+  Future<void> _fetchOlder() async {
+    emit(state.copyWith(older: OlderMessages.loading));
+    var result = OlderMessages.idle;
+    try {
+      await _repository.loadOlder(_peerId);
+    } on Object catch (error, stackTrace) {
+      // Offline, refused by the server, or a failed database write.
+      if (isClosed) return;
+      addError(error, stackTrace);
+      result = OlderMessages.failed;
+    }
+    if (!isClosed) emit(state.copyWith(older: result));
+  }
+
   void _onMessages(List<ChatMessage> messages) =>
-      emit(ChatState(peerName: state.peerName, messages: messages));
+      emit(state.copyWith(messages: messages));
+
+  void _onHistory(ChatHistory history) =>
+      emit(state.copyWith(history: history));
 
   void _onCachedName(String? name) {
     _cachedName = name;
     _emitName();
   }
 
-  void _emitName() => emit(
-    ChatState(peerName: _friendName ?? _cachedName, messages: state.messages),
-  );
+  void _emitName() =>
+      emit(state.copyWith(peerName: _friendName ?? _cachedName));
 
   void _onLists(FriendLists? lists, String peerId) {
     for (final friend in lists?.friends ?? const <FriendUser>[]) {
@@ -80,6 +112,7 @@ class ChatCubit extends Cubit<ChatState> {
     await _messages.cancel();
     await _lists.cancel();
     await _name.cancel();
+    await _history.cancel();
     await super.close();
   }
 }

@@ -5,6 +5,7 @@ import 'package:chat_app/chat/bloc/chat_state.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/chat/ui/widgets/composer.dart';
 import 'package:chat_app/chat/ui/widgets/message_list.dart';
+import 'package:chat_app/chat/ui/widgets/older_messages_header.dart';
 import 'package:chat_app/core/theme/app_metrics.dart';
 import 'package:chat_app/core/widgets/connection_banner.dart';
 import 'package:chat_app/core/widgets/initials_avatar.dart';
@@ -81,16 +82,26 @@ class _ConversationState extends State<_Conversation> {
         children: [
           Expanded(
             child: switch (messages) {
-              null => const Align(
+              _ when widget.state.isLoading => const Align(
                 alignment: Alignment.bottomCenter,
                 child: SizedBox(height: 80, child: LoadingView()),
               ),
               [] => _EmptyChat(name: name),
               _ => MessageList(
-                messages: messages,
+                messages: messages!,
                 peerId: widget.peerId,
                 peerName: name,
                 controller: _scroll,
+                header: (widget.state.history?.hasOlder ?? false)
+                    ? OlderMessagesHeader(
+                        status: widget.state.older,
+                        oldestId: messages.first.id,
+                        onLoad: () =>
+                            unawaited(context.read<ChatCubit>().loadOlder()),
+                        onRetry: () =>
+                            unawaited(context.read<ChatCubit>().retryOlder()),
+                      )
+                    : const SizedBox(height: OlderMessagesHeader.height),
                 onDiscard: (id) =>
                     unawaited(context.read<ChatCubit>().discard(id)),
               ),

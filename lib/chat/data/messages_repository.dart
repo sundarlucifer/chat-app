@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:chat_app/chat/data/chat_history.dart';
 import 'package:chat_app/chat/data/chat_message.dart';
 import 'package:chat_app/chat/data/chat_summary.dart';
 import 'package:chat_app/chat/data/conversation_id.dart';
@@ -27,6 +28,9 @@ class MessagesRepository {
 
   /// How many rows one catch-up request asks for (Q22).
   static const pageSize = 50;
+
+  static const _messageColumns =
+      'id, conversation_id, sender_id, seq, body, created_at';
 
   /// The most code points a body may have, as on the server.
   static const maxBodyLength = 4000;
@@ -87,7 +91,8 @@ class MessagesRepository {
 
   /// The signed-in account's chat with [peerId], and every later change to it:
   /// the sent messages in the server's order, then the unsent ones in the
-  /// order they were written.
+  /// order they were written. Sent messages with others not yet fetched above
+  /// them are left out until [loadOlder] has reached them.
   Stream<List<ChatMessage>> watchMessages(String peerId) {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) return Stream.value(const []);
@@ -97,10 +102,68 @@ class MessagesRepository {
     return _database
         .customSelect(
           'SELECT 1 AS messages',
-          readsFrom: {_database.messages, _database.outboxMessages},
+          readsFrom: {
+            _database.conversations,
+            _database.messages,
+            _database.outboxMessages,
+          },
         )
         .watch()
         .asyncMap((_) => _database.transaction(() => _read(userId, chatId)));
+  }
+
+  /// How much of the chat with [peerId] is cached, and every later change.
+  Stream<ChatHistory> watchHistory(String peerId) {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) {
+      return Stream.value(const ChatHistory(fetched: false, hasOlder: false));
+    }
+    final chatId = conversationId(userId, peerId);
+    // Only a trigger, as in watchMessages.
+    return _database
+        .customSelect(
+          'SELECT 1 AS history',
+          readsFrom: {
+            _database.conversations,
+            _database.messages,
+            _database.chatsSyncs,
+          },
+        )
+        .watch()
+        .asyncMap(
+          (_) => _database.transaction(() => _readHistory(userId, chatId)),
+        )
+        .distinct();
+  }
+
+  /// Fetches the [pageSize] messages before the ones the chat with [peerId]
+  /// shows. Does nothing if there are none, or if the chat has not been
+  /// fetched.
+  ///
+  /// Throws `NetworkException` or `ServerException`.
+  Future<void> loadOlder(String peerId) async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return;
+    final chatId = conversationId(userId, peerId);
+    final oldest = await _database.transaction(
+      () => _oldestInBlock(userId, chatId),
+    );
+    if (oldest == null || oldest <= 1) return;
+    final rows = await _run(
+      () => _client
+          .from('messages')
+          .select(_messageColumns)
+          .eq('conversation_id', chatId)
+          .lt('seq', oldest)
+          .order('seq', ascending: false)
+          .limit(pageSize)
+          .retry(enabled: false),
+    );
+    await _database.transaction(() async {
+      for (final row in rows) {
+        await _store(userId, row);
+      }
+    });
   }
 
   /// Queues [body] for [peerId] and starts sending, without waiting for it.
@@ -258,6 +321,54 @@ class MessagesRepository {
     }
   }
 
+  Future<ChatHistory> _readHistory(String userId, String chatId) async {
+    final chat = await _cachedChat(userId, chatId);
+    final bool fetched;
+    if (chat != null) {
+      fetched = chat.syncedSeq > 0;
+    } else {
+      // No conversation at the last refresh: there is nothing to fetch.
+      final query = _database.select(_database.chatsSyncs)
+        ..where((row) => row.ownerId.equals(userId));
+      fetched = await query.getSingleOrNull() != null;
+    }
+    final oldest = await _oldestInBlock(userId, chatId);
+    return ChatHistory(
+      fetched: fetched,
+      hasOlder: oldest != null && oldest > 1,
+    );
+  }
+
+  Future<ConversationRow?> _cachedChat(String userId, String chatId) =>
+      (_database.select(
+            _database.conversations,
+          )..where((row) => row.ownerId.equals(userId) & row.id.equals(chatId)))
+          .getSingleOrNull();
+
+  /// The sequence number of the oldest message of the newest block, or null if
+  /// the chat has not been fetched. The block is what is cached without a gap
+  /// downwards from how far the chat has been fetched. A message sent from
+  /// here may be cached further down, on its own.
+  Future<int?> _oldestInBlock(String userId, String chatId) async {
+    final synced = (await _cachedChat(userId, chatId))?.syncedSeq ?? 0;
+    if (synced == 0) return null;
+    final messages = _database.messages;
+    final query = _database.selectOnly(messages)
+      ..addColumns([messages.seq])
+      ..where(
+        messages.ownerId.equals(userId) &
+            messages.conversationId.equals(chatId) &
+            messages.seq.isSmallerOrEqualValue(synced),
+      )
+      ..orderBy([OrderingTerm.desc(messages.seq)]);
+    var oldest = synced + 1;
+    for (final seq in await query.map((row) => row.read(messages.seq)!).get()) {
+      if (seq != oldest - 1) break;
+      oldest = seq;
+    }
+    return oldest;
+  }
+
   Future<void> _markSynced(String userId) => _database.transaction(() async {
     if (_client.auth.currentUser?.id != userId) return;
     final query = _database.select(_database.chatsSyncs)
@@ -302,7 +413,7 @@ class MessagesRepository {
       final rows = await _run(
         () => _client
             .from('messages')
-            .select('id, conversation_id, sender_id, seq, body, created_at')
+            .select(_messageColumns)
             .eq('conversation_id', chatId)
             .gt('seq', since)
             .order('seq', ascending: true)
@@ -580,12 +691,15 @@ class MessagesRepository {
       );
 
   Future<List<ChatMessage>> _read(String userId, String chatId) async {
+    // A message below the block would show with others missing above it.
+    final oldest = await _oldestInBlock(userId, chatId) ?? 0;
     final sent =
         await (_database.select(_database.messages)
               ..where(
                 (row) =>
                     row.ownerId.equals(userId) &
-                    row.conversationId.equals(chatId),
+                    row.conversationId.equals(chatId) &
+                    row.seq.isBiggerOrEqualValue(oldest),
               )
               ..orderBy([(row) => OrderingTerm.asc(row.seq)]))
             .get();

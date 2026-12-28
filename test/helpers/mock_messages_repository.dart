@@ -1,8 +1,9 @@
+import 'package:chat_app/chat/data/chat_history.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:mocktail/mocktail.dart';
 
-/// Has nothing to send or fetch and no remote changes unless a test stubs
-/// otherwise.
+/// Has nothing to send or fetch, the whole of each chat and no remote changes
+/// unless a test stubs otherwise.
 class MockMessagesRepository extends Mock implements MessagesRepository {
   new() {
     when(flush).thenAnswer((_) async {});
@@ -10,5 +11,8 @@ class MockMessagesRepository extends Mock implements MessagesRepository {
     when(watchRemoteChanges).thenAnswer((_) => const Stream.empty());
     when(watchChats).thenAnswer((_) => Stream.value(const []));
     when(() => watchPeerName(any())).thenAnswer((_) => Stream.value(null));
+    when(() => watchHistory(any())).thenAnswer(
+      (_) => Stream.value(const ChatHistory(fetched: true, hasOlder: false)),
+    );
   }
 }

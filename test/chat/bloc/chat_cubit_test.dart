@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:chat_app/chat/bloc/chat_cubit.dart';
 import 'package:chat_app/chat/bloc/chat_state.dart';
+import 'package:chat_app/chat/data/chat_history.dart';
 import 'package:chat_app/chat/data/chat_message.dart';
+import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -21,16 +23,22 @@ void main() {
     createdAt: DateTime(2026, 5, 4, 9, 30),
   );
 
+  const whole = ChatHistory(fetched: true, hasOlder: false);
+  const more = ChatHistory(fetched: true, hasOlder: true);
+
   late MockMessagesRepository messages;
   late MockFriendsRepository friends;
   late StreamController<List<ChatMessage>> chat;
   late StreamController<FriendLists?> lists;
+  late StreamController<ChatHistory> history;
 
   setUp(() {
     messages = MockMessagesRepository();
     friends = MockFriendsRepository();
     chat = StreamController();
     lists = StreamController();
+    history = StreamController();
+    when(() => messages.watchHistory('sam')).thenAnswer((_) => history.stream);
     when(() => messages.watchMessages('sam')).thenAnswer((_) => chat.stream);
     when(friends.watchLists).thenAnswer((_) => lists.stream);
   });
@@ -57,6 +65,7 @@ void main() {
     await pumpEventQueue();
 
     expect(cubit.state, ChatState(peerName: 'Sam Rio', messages: [message]));
+    expect(cubit.state.isLoading, isFalse);
   });
 
   test('keeps the name when the peer is no longer listed', () async {
@@ -71,6 +80,103 @@ void main() {
     expect(cubit.state.peerName, 'Sam Rio');
   });
 
+  test('is loading an empty chat that has not been fetched', () async {
+    final cubit = create();
+
+    chat.add(const []);
+    await pumpEventQueue();
+    expect(cubit.state.isLoading, isTrue);
+
+    history.add(const ChatHistory(fetched: false, hasOlder: false));
+    await pumpEventQueue();
+    expect(cubit.state.isLoading, isTrue);
+
+    history.add(whole);
+    await pumpEventQueue();
+    expect(cubit.state.isLoading, isFalse);
+  });
+
+  test('shows what is cached of a chat that has not been fetched', () async {
+    final cubit = create();
+
+    chat.add([message]);
+    await pumpEventQueue();
+
+    expect(cubit.state.isLoading, isFalse);
+  });
+
+  group('older messages', () {
+    Future<ChatCubit> opened(ChatHistory cached) async {
+      final cubit = create();
+      chat.add([message]);
+      history.add(cached);
+      await pumpEventQueue();
+      return cubit;
+    }
+
+    test('are fetched once at a time', () async {
+      final answer = Completer<void>();
+      when(() => messages.loadOlder('sam')).thenAnswer((_) => answer.future);
+      final cubit = await opened(more);
+
+      final first = cubit.loadOlder();
+      await cubit.loadOlder();
+      expect(cubit.state.older, OlderMessages.loading);
+
+      answer.complete();
+      await first;
+
+      expect(cubit.state.older, OlderMessages.idle);
+      verify(() => messages.loadOlder('sam')).called(1);
+    });
+
+    test('are not asked for when there are none', () async {
+      final cubit = await opened(whole);
+
+      await cubit.loadOlder();
+
+      verifyNever(() => messages.loadOlder(any()));
+    });
+
+    test('are asked for again only by a retry after failing', () async {
+      when(() => messages.loadOlder('sam'))
+          .thenAnswer((_) async => throw const NetworkException());
+      final cubit = await opened(more);
+
+      await cubit.loadOlder();
+      await cubit.loadOlder();
+
+      expect(cubit.state.older, OlderMessages.failed);
+      verify(() => messages.loadOlder('sam')).called(1);
+
+      when(() => messages.loadOlder('sam')).thenAnswer((_) async {});
+      await cubit.retryOlder();
+
+      expect(cubit.state.older, OlderMessages.idle);
+      verify(() => messages.loadOlder('sam')).called(1);
+    });
+
+    test('are not retried unless they failed', () async {
+      final cubit = await opened(more);
+
+      await cubit.retryOlder();
+
+      verifyNever(() => messages.loadOlder(any()));
+    });
+
+    test('that arrive after closing change nothing', () async {
+      final answer = Completer<void>();
+      when(() => messages.loadOlder('sam')).thenAnswer((_) => answer.future);
+      final cubit = await opened(more);
+      final load = cubit.loadOlder();
+
+      await cubit.close();
+      answer.complete();
+
+      await expectLater(load, completes);
+    });
+  });
+
   test('sends nothing by being opened', () async {
     create();
     chat.add(const []);
@@ -78,6 +184,7 @@ void main() {
 
     verify(() => messages.watchMessages('sam')).called(1);
     verify(() => messages.watchPeerName('sam')).called(1);
+    verify(() => messages.watchHistory('sam')).called(1);
     verifyNoMoreInteractions(messages);
   });
 
@@ -133,6 +240,7 @@ void main() {
     await cubit.close();
 
     expect(chat.hasListener, isFalse);
+    expect(history.hasListener, isFalse);
     expect(lists.hasListener, isFalse);
   });
 }

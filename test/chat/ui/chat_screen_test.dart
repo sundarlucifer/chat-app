@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:chat_app/chat/data/chat_history.dart';
 import 'package:chat_app/chat/data/chat_message.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/chat/ui/chat_screen.dart';
+import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/sync/sync_cubit.dart';
 import 'package:chat_app/core/theme/app_theme.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
@@ -122,6 +124,231 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets('keeps the spinner until an empty chat has been fetched', (
+    tester,
+  ) async {
+    final history = StreamController<ChatHistory>();
+    final repository = MockMessagesRepository();
+    when(() => repository.watchHistory('sam'))
+        .thenAnswer((_) => history.stream);
+    await pumpChat(tester, messages: const [], mock: repository);
+    history.add(const ChatHistory(fetched: false, hasOlder: false));
+    await tester.pump();
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Say hi'), findsNothing);
+
+    history.add(const ChatHistory(fetched: true, hasOlder: false));
+    await tester.pump();
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Say hi'), findsOneWidget);
+  });
+
+  group('older messages', () {
+    const failure = 'Couldn’t load older messages';
+
+    List<ChatMessage> page(int from, int count) => [
+      for (var i = from; i < from + count; i++)
+        message('message $i', now.add(Duration(seconds: i))),
+    ];
+
+    late MockMessagesRepository repository;
+    late StreamController<List<ChatMessage>> chat;
+    late Completer<void> answer;
+
+    setUp(() {
+      repository = MockMessagesRepository();
+      chat = StreamController();
+      when(() => repository.watchHistory('sam')).thenAnswer(
+        (_) => Stream.value(const ChatHistory(fetched: true, hasOlder: true)),
+      );
+      when(() => repository.loadOlder('sam')).thenAnswer((_) => answer.future);
+    });
+
+    /// Also makes [answer], which has to be in the test's own zone to
+    /// complete during a pump.
+    Future<void> open(
+      WidgetTester tester,
+      List<ChatMessage> cached, {
+      double textScale = 1,
+    }) async {
+      answer = Completer();
+      await pumpChat(
+        tester,
+        stream: chat.stream,
+        mock: repository,
+        textScale: textScale,
+      );
+      chat.add(cached);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    Future<void> scrollToTop(WidgetTester tester) async {
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position;
+      // The extent is an estimate until the far end has been laid out.
+      for (var i = 0; i < 5; i++) {
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pump();
+      }
+    }
+
+    testWidgets('are fetched only on reaching the top', (tester) async {
+      await open(tester, page(50, 50));
+
+      verifyNever(() => repository.loadOlder(any()));
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+
+      await scrollToTop(tester);
+
+      verify(() => repository.loadOlder('sam')).called(1);
+      final spinner = find.byType(CircularProgressIndicator);
+      expect(tester.getSize(spinner), const Size.square(22));
+      expect(
+        tester.getBottomLeft(spinner).dy,
+        lessThan(top(tester, body('message 50'))),
+      );
+    });
+
+    testWidgets('are fetched at once for a chat shorter than the screen', (
+      tester,
+    ) async {
+      await open(tester, page(50, 2));
+
+      verify(() => repository.loadOlder('sam')).called(1);
+    });
+
+    testWidgets('are not fetched at the start of a chat', (tester) async {
+      when(() => repository.watchHistory('sam')).thenAnswer(
+        (_) => Stream.value(const ChatHistory(fetched: true, hasOlder: false)),
+      );
+
+      await open(tester, page(1, 2));
+
+      verifyNever(() => repository.loadOlder(any()));
+    });
+
+    testWidgets('arrive without moving the ones on screen', (tester) async {
+      await open(tester, page(50, 50));
+      await scrollToTop(tester);
+      final before = top(tester, body('message 55'));
+
+      // The fetch ends before the cache is read again.
+      answer.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(top(tester, body('message 55')), before);
+
+      chat.add(page(0, 100));
+      await tester.pump();
+      await tester.pump();
+
+      expect(top(tester, body('message 55')), before);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
+    testWidgets('that reach the start leave the messages where they are', (
+      tester,
+    ) async {
+      final history = StreamController<ChatHistory>();
+      when(() => repository.watchHistory('sam'))
+          .thenAnswer((_) => history.stream);
+      await open(tester, page(50, 50));
+      history.add(const ChatHistory(fetched: true, hasOlder: true));
+      await tester.pump();
+      await scrollToTop(tester);
+      final before = top(tester, body('message 55'));
+
+      history.add(const ChatHistory(fetched: true, hasOlder: false));
+      await tester.pump();
+      await tester.pump();
+
+      expect(top(tester, body('message 55')), before);
+    });
+
+    testWidgets('are fetched again when the next top is reached', (
+      tester,
+    ) async {
+      when(() => repository.loadOlder('sam')).thenAnswer((_) async {});
+      await open(tester, page(100, 50));
+      await scrollToTop(tester);
+      chat.add(page(50, 100));
+      await tester.pump();
+
+      await scrollToTop(tester);
+
+      verify(() => repository.loadOlder('sam')).called(2);
+    });
+
+    testWidgets('that fail offer a retry', (tester) async {
+      await open(tester, page(50, 2));
+      answer.completeError(const NetworkException());
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text(failure), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      verify(() => repository.loadOlder('sam')).called(1);
+
+      when(() => repository.loadOlder('sam')).thenAnswer((_) async {});
+      await tester.tap(find.text('Try again'));
+      await tester.pump();
+      chat.add(page(48, 4));
+      await tester.pump();
+
+      expect(find.text(failure), findsNothing);
+      expect(body('message 48'), findsOneWidget);
+    });
+
+    testWidgets('style the retry as designed', (tester) async {
+      final handle = tester.ensureSemantics();
+      await open(tester, page(50, 2));
+      answer.completeError(const NetworkException());
+      await tester.pump();
+      await tester.pump();
+
+      final theme = AppTheme.dark();
+      final text = tester.widget<Text>(find.text(failure));
+      expect(text.style!.fontSize, 12);
+      expect(text.style!.color, theme.colorScheme.onSurfaceVariant);
+      final retry = tester.widget<Text>(find.text('Try again'));
+      expect(retry.style!.color, theme.colorScheme.primary);
+      expect(retry.style!.fontWeight, FontWeight.w700);
+      final chip = find.ancestor(
+        of: find.text(failure),
+        matching: find.byType(DecoratedBox),
+      );
+      expect(tester.getSize(chip.first).height, 34);
+      expect(
+        tester.getSemantics(find.text(failure)),
+        isSemantics(
+          label: '$failure\nTry again',
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('keep the retry on screen with large text', (tester) async {
+      await open(tester, page(50, 1), textScale: 3);
+      answer.completeError(const NetworkException());
+      await tester.pump();
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Try again'), findsOneWidget);
+    });
   });
 
   testWidgets('shows cached messages offline, with the banner', (tester) async {
