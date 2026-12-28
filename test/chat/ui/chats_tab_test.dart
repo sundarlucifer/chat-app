@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:chat_app/chat/data/chat_message.dart';
 import 'package:chat_app/chat/data/chat_summary.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
@@ -24,8 +26,10 @@ void main() {
     String? name,
     String body = 'hi',
     MessageStatus status = MessageStatus.sent,
+    int unread = 0,
   }) => ChatSummary(
     peerId: peerId,
+    unreadCount: unread,
     peerName: name,
     lastMessage: ChatMessage(
       id: 'm-$peerId',
@@ -110,6 +114,53 @@ void main() {
       ),
     );
   }
+
+  testWidgets('badges a chat with unread messages, capped at 99+', (
+    tester,
+  ) async {
+    cached([
+      chat('a'),
+      chat('b', unread: 1),
+      chat('c', unread: 99),
+      chat('d', unread: 100),
+    ]);
+    await pumpTab(tester);
+
+    expect(find.byType(Badge), findsNWidgets(3));
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('99'), findsOneWidget);
+    expect(find.text('99+'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('1 unread message')), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp(r'99\+ unread messages')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('updates the badge as the count changes', (tester) async {
+    final chats = StreamController<List<ChatSummary>?>();
+    addTearDown(chats.close);
+    when(messages.watchChats).thenAnswer((_) => chats.stream);
+    await pumpTab(tester);
+
+    chats.add([chat('sam', unread: 2)]);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('2'), findsOneWidget);
+
+    chats.add([chat('sam')]);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(Badge), findsNothing);
+  });
+
+  testWidgets('fits the badge in a narrow row at large text', (tester) async {
+    final summary = chat('sam', name: 'Sam ' * 10, unread: 500);
+    await pumpRow(tester, summary, width: 320, textScale: 2);
+
+    expect(find.text('99+'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('stops the preview before the time', (tester) async {
     final summary = chat('sam', name: 'Sam', body: 'a long message ' * 10);

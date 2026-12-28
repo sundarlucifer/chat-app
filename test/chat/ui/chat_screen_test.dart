@@ -4,6 +4,7 @@ import 'package:chat_app/chat/data/chat_history.dart';
 import 'package:chat_app/chat/data/chat_message.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/chat/ui/chat_screen.dart';
+import 'package:chat_app/chat/ui/widgets/new_messages_pill.dart';
 import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
@@ -55,6 +56,7 @@ void main() {
     WidgetTester tester, {
     List<ChatMessage>? messages,
     SyncStatus status = SyncStatus.online,
+    SyncStatus Function()? statusNow,
     bool use24Hours = true,
     double textScale = 1,
     Stream<List<ChatMessage>>? stream,
@@ -77,7 +79,7 @@ void main() {
     );
     addTearDown(connectivity.close);
     final sync = _MockSyncCubit();
-    when(() => sync.state).thenReturn(status);
+    when(() => sync.state).thenAnswer((_) => statusNow?.call() ?? status);
     when(() => sync.stream)
         .thenAnswer((_) => syncChanges ?? const Stream.empty());
     await withClock(Clock.fixed(now), () async {
@@ -656,7 +658,8 @@ void main() {
   });
 
   testWidgets('keeps the draft when the connection changes', (tester) async {
-    final sync = StreamController<SyncStatus>();
+    // Broadcast, as a cubit's stream is.
+    final sync = StreamController<SyncStatus>.broadcast();
     addTearDown(sync.close);
     await pumpChat(tester, messages: const [], syncChanges: sync.stream);
     await tester.enterText(find.byType(TextField), 'draft');
@@ -1487,6 +1490,143 @@ void main() {
       expect(rect.height, 64);
       expect(rect.right, 348);
       expect(find.byIcon(Icons.person_remove_outlined), findsOneWidget);
+    });
+  });
+
+  group('marking as read', () {
+    ChatMessage received(int seq) => ChatMessage(
+      id: 'r$seq',
+      conversationId: 'c',
+      senderId: 'sam',
+      body: 'message $seq',
+      status: MessageStatus.sent,
+      createdAt: now,
+      seq: seq,
+    );
+    final history = [for (var seq = 1; seq <= 30; seq++) received(seq)];
+
+    void lifecycle(WidgetTester tester, List<AppLifecycleState> states) {
+      states.forEach(tester.binding.handleAppLifecycleStateChanged);
+    }
+
+    const away = [AppLifecycleState.inactive, AppLifecycleState.hidden];
+    const back = [AppLifecycleState.inactive, AppLifecycleState.resumed];
+
+    testWidgets('marks the newest message on opening', (tester) async {
+      final mock = MockMessagesRepository();
+      await pumpChat(tester, messages: history, mock: mock);
+      await tester.pumpAndSettle();
+
+      verify(() => mock.markRead('sam', 30)).called(1);
+    });
+
+    testWidgets('marks a message that arrives at the bottom', (tester) async {
+      final mock = MockMessagesRepository();
+      final updates = StreamController<List<ChatMessage>>();
+      addTearDown(updates.close);
+      await pumpChat(tester, stream: updates.stream, mock: mock);
+      updates.add(history);
+      await tester.pumpAndSettle();
+      clearInteractions(mock);
+
+      updates.add([...history, received(31)]);
+      await tester.pumpAndSettle();
+
+      verify(() => mock.markRead('sam', 31)).called(1);
+    });
+
+    testWidgets('waits for the bottom while scrolled up', (tester) async {
+      final mock = MockMessagesRepository();
+      final updates = StreamController<List<ChatMessage>>();
+      addTearDown(updates.close);
+      await pumpChat(tester, stream: updates.stream, mock: mock);
+      updates.add(history);
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
+      await tester.pumpAndSettle();
+      clearInteractions(mock);
+
+      updates.add([...history, received(31)]);
+      await tester.pumpAndSettle();
+      verifyNever(() => mock.markRead(any(), any()));
+
+      await tester.tap(find.byType(NewMessagesPill));
+      await tester.pumpAndSettle();
+      verify(() => mock.markRead('sam', 31)).called(1);
+    });
+
+    testWidgets('marks on scrolling back down', (tester) async {
+      final mock = MockMessagesRepository();
+      await pumpChat(tester, messages: history, mock: mock);
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
+      await tester.pumpAndSettle();
+      clearInteractions(mock);
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+
+      verify(() => mock.markRead('sam', 30)).called(1);
+    });
+
+    testWidgets('marks nothing in the background, until resumed', (
+      tester,
+    ) async {
+      final mock = MockMessagesRepository();
+      final updates = StreamController<List<ChatMessage>>();
+      addTearDown(updates.close);
+      await pumpChat(tester, stream: updates.stream, mock: mock);
+      lifecycle(tester, away);
+
+      updates.add(history);
+      // Frames still run here, as they may for a moment on a device.
+      await tester.pumpAndSettle();
+      verifyNever(() => mock.markRead(any(), any()));
+
+      lifecycle(tester, back);
+      await tester.pumpAndSettle();
+      verify(() => mock.markRead('sam', 30)).called(1);
+    });
+
+    testWidgets('marks nothing offline, until reconnected', (tester) async {
+      final mock = MockMessagesRepository();
+      final changes = StreamController<SyncStatus>.broadcast();
+      addTearDown(changes.close);
+      var status = SyncStatus.offline;
+      await pumpChat(
+        tester,
+        messages: history,
+        mock: mock,
+        syncChanges: changes.stream,
+        statusNow: () => status,
+      );
+      await tester.pumpAndSettle();
+      verifyNever(() => mock.markRead(any(), any()));
+
+      status = SyncStatus.online;
+      changes.add(status);
+      await tester.pumpAndSettle();
+      verify(() => mock.markRead('sam', 30)).called(1);
+    });
+
+    testWidgets('marks nothing under a dialog', (tester) async {
+      final mock = MockMessagesRepository();
+      final updates = StreamController<List<ChatMessage>>();
+      addTearDown(updates.close);
+      await pumpChat(tester, stream: updates.stream, mock: mock);
+      updates.add(history);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      clearInteractions(mock);
+
+      updates.add([...history, received(31)]);
+      await tester.pumpAndSettle();
+      verifyNever(() => mock.markRead(any(), any()));
+
+      await tester.tapAt(const Offset(10, 300));
+      await tester.pumpAndSettle();
+      verify(() => mock.markRead('sam', 31)).called(1);
     });
   });
 }

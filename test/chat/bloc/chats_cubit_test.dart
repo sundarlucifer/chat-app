@@ -89,6 +89,20 @@ void main() {
     expect(names(), ['Sam Rio', null]);
   });
 
+  test('keeps the unread count of a chat it names', () async {
+    final cubit = create();
+    final unread = ChatSummary(
+      peerId: 'sam',
+      peerName: 'Sam Rio',
+      lastMessage: chats.single.lastMessage,
+      unreadCount: 3,
+    );
+    cache.add([unread]);
+    await pumpEventQueue();
+
+    expect(cubit.state, ChatsLoaded([unread]));
+  });
+
   test('is loading with nothing cached', () async {
     final cubit = create();
 

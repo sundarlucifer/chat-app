@@ -36,6 +36,34 @@ class ChatCubit extends Cubit<ChatState> {
   String? _friendName;
   String? _cachedName;
 
+  /// The newest message's sequence number while the list is at the bottom.
+  int? _bottomSeq;
+  bool _inView = false;
+
+  /// [seq] is the highest one on screen while the list is at the bottom, and
+  /// null while it is scrolled up.
+  void atBottom(int? seq) {
+    if (seq == _bottomSeq) return;
+    _bottomSeq = seq;
+    _markRead();
+  }
+
+  /// Whether the chat is on screen, the app in the foreground and online.
+  void setInView({required bool value}) {
+    if (value == _inView) return;
+    _inView = value;
+    _markRead();
+  }
+
+  /// Marks as read what is on screen (Q24). The repository sends only what
+  /// raises the pointer and drops a failure, so the next change tries again.
+  void _markRead() {
+    final seq = _bottomSeq;
+    if (_inView && seq != null) {
+      unawaited(_repository.markRead(_peerId, seq));
+    }
+  }
+
   /// Queues [body], which shows as pending at once, offline too. False if it
   /// could not be queued, so that the draft can be kept.
   Future<bool> send(String body) async {

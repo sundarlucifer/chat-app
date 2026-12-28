@@ -7,6 +7,7 @@ class ChatSummary extends Equatable {
     required this.peerId,
     required this.peerName,
     required this.lastMessage,
+    this.unreadCount = 0,
   });
 
   final String peerId;
@@ -15,6 +16,9 @@ class ChatSummary extends Equatable {
   final String? peerName;
   final ChatMessage lastMessage;
 
+  /// How many of the partner's messages are unread (Q66).
+  final int unreadCount;
+
   @override
-  List<Object?> get props => [peerId, peerName, lastMessage];
+  List<Object?> get props => [peerId, peerName, lastMessage, unreadCount];
 }

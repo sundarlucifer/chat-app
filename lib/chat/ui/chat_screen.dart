@@ -6,6 +6,7 @@ import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/chat/ui/widgets/composer.dart';
 import 'package:chat_app/chat/ui/widgets/message_list.dart';
 import 'package:chat_app/chat/ui/widgets/older_messages_header.dart';
+import 'package:chat_app/core/sync/sync_cubit.dart';
 import 'package:chat_app/core/theme/app_metrics.dart';
 import 'package:chat_app/core/widgets/connection_banner.dart';
 import 'package:chat_app/core/widgets/initials_avatar.dart';
@@ -32,28 +33,80 @@ class ChatScreen extends StatelessWidget {
       friends: context.read<FriendsRepository>(),
       peerId: peerId,
     ),
-    child: BlocBuilder<ChatCubit, ChatState>(
-      builder: (context, state) => Scaffold(
-        appBar: _ChatAppBar(
-          name: state.peerName,
-          onUnfriend: switch ((state.isFriend, state.friend)) {
-            (true, final friend?) => () => onUnfriend(context, friend),
-            _ => null,
-          },
-        ),
-        body: SafeArea(
-          top: false,
-          child: Column(
-            children: [
-              const ConnectionBanner(),
-              Expanded(
-                child: _Conversation(state: state, peerId: peerId),
-              ),
-            ],
+    child: _InViewReporter(
+      child: BlocBuilder<ChatCubit, ChatState>(
+        builder: (context, state) => Scaffold(
+          appBar: _ChatAppBar(
+            name: state.peerName,
+            onUnfriend: switch ((state.isFriend, state.friend)) {
+              (true, final friend?) => () => onUnfriend(context, friend),
+              _ => null,
+            },
+          ),
+          body: SafeArea(
+            top: false,
+            child: Column(
+              children: [
+                const ConnectionBanner(),
+                Expanded(
+                  child: _Conversation(state: state, peerId: peerId),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     ),
+  );
+}
+
+/// Tells the cubit whether what the chat shows counts as seen (Q24): it is the
+/// route on top, the app is in the foreground and it is online.
+class _InViewReporter extends StatefulWidget {
+  const new({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_InViewReporter> createState() => _InViewReporterState();
+}
+
+class _InViewReporterState extends State<_InViewReporter> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onStateChange: (_) => _report());
+  }
+
+  /// Runs on opening, and as routes go over the chat and away.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _report();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  void _report() {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    context.read<ChatCubit>().setInView(
+      value:
+          (ModalRoute.isCurrentOf(context) ?? true) &&
+          (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
+          context.read<SyncCubit>().state == SyncStatus.online,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => BlocListener<SyncCubit, SyncStatus>(
+    listener: (_, _) => _report(),
+    child: widget.child,
   );
 }
 
@@ -112,6 +165,7 @@ class _ConversationState extends State<_Conversation> {
                     : const SizedBox(height: OlderMessagesHeader.height),
                 onDiscard: (id) =>
                     unawaited(context.read<ChatCubit>().discard(id)),
+                onRead: context.read<ChatCubit>().atBottom,
               ),
             },
           ),

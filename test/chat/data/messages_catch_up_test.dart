@@ -44,6 +44,18 @@ class _Server {
 
   bool offline = false;
 
+  /// The signed-in account's read pointers, by conversation.
+  final pointers = <String, int>{};
+
+  /// Every `mark_read` sent, as its sequence number.
+  final marks = <int>[];
+
+  /// Has `mark_read` answer with an error.
+  bool refusing = false;
+
+  /// Runs before `mark_read` is answered.
+  Future<void> Function()? beforeMark;
+
   /// Lets this many reads through before the network goes.
   int? readsLeft;
 
@@ -97,6 +109,23 @@ class _Server {
       return Response('', 204, request: request);
     }
     final table = request.url.pathSegments.last;
+    if (table == 'mark_read') {
+      final mark = jsonDecode(request.body) as Map<String, dynamic>;
+      final chatId = mark['p_conversation_id'] as String;
+      final seq = mark['p_seq'] as int;
+      marks.add(seq);
+      await beforeMark?.call();
+      if (refusing) {
+        return Response(
+          jsonEncode({'code': '42501', 'message': 'no'}),
+          403,
+          request: request,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      final pointer = pointers[chatId] ?? 0;
+      return _json(request, pointers[chatId] = seq > pointer ? seq : pointer);
+    }
     if (table == 'send_message') {
       final send = jsonDecode(request.body) as Map<String, dynamic>;
       // Sending an ID again answers with what is stored.
@@ -116,6 +145,16 @@ class _Server {
     await beforeRead?.call();
     final query = request.url.queryParameters;
     reads.add((table, query));
+    for (final chat in conversations) {
+      chat['unread_count'] = messages
+          .where(
+            (m) =>
+                m['conversation_id'] == chat['id'] &&
+                m['sender_id'] != _me &&
+                (m['seq'] as int) > (pointers[chat['id']] ?? 0),
+          )
+          .length;
+    }
     final rows = [...table == 'conversations' ? conversations : messages];
     for (final MapEntry(key: column, value: filter) in query.entries) {
       if (filter.startsWith('eq.')) {
@@ -368,6 +407,106 @@ void main() {
       await messages.refresh();
 
       await done;
+    });
+  });
+
+  group('unread count', () {
+    Future<int> unread() async =>
+        (await messages.watchChats().first)!.single.unreadCount;
+
+    test('is the one the server has at each catch-up', () async {
+      server.receive(3);
+      await messages.refresh();
+      expect(await unread(), 3);
+
+      server.receive(2);
+      await messages.refresh();
+      expect(await unread(), 5);
+
+      server.pointers[conversationId(_me, _peer)] = 5;
+      await messages.refresh();
+      expect(await unread(), 0);
+    });
+  });
+
+  group('markRead', () {
+    Future<int> unread() async =>
+        (await messages.watchChats().first)!.single.unreadCount;
+
+    setUp(() async {
+      server.receive(3);
+      await messages.refresh();
+    });
+
+    test('moves the pointer and drops the count', () async {
+      await messages.markRead(_peer, 3);
+
+      expect(server.marks, [3]);
+      expect(server.pointers[conversationId(_me, _peer)], 3);
+      expect(await unread(), 0);
+    });
+
+    test('still counts what is above the pointer', () async {
+      await messages.markRead(_peer, 2);
+
+      expect(await unread(), 1);
+    });
+
+    test('sends nothing that would not raise the pointer', () async {
+      await messages.markRead(_peer, 0);
+      await messages.markRead(_peer, 3);
+      await messages.markRead(_peer, 3);
+      await messages.markRead(_peer, 2);
+
+      expect(server.marks, [3]);
+    });
+
+    test('sends one request for calls made while it is under way', () async {
+      await Future.wait([
+        messages.markRead(_peer, 3),
+        messages.markRead(_peer, 3),
+      ]);
+
+      expect(server.marks, [3]);
+    });
+
+    test('sends nothing for a chat that is not cached', () async {
+      await messages.markRead(_otherPeer, 3);
+
+      expect(server.marks, isEmpty);
+    });
+
+    for (final (name, fail, recover) in [
+      (
+        'without a network',
+        (_Server s) => s.offline = true,
+        (_Server s) => s.offline = false,
+      ),
+      (
+        'refused by the server',
+        (_Server s) => s.refusing = true,
+        (_Server s) => s.refusing = false,
+      ),
+    ]) {
+      test('drops a failure $name, and sends it again', () async {
+        fail(server);
+        await messages.markRead(_peer, 3);
+        expect(await unread(), 3);
+
+        recover(server);
+        await messages.markRead(_peer, 3);
+        expect(server.pointers[conversationId(_me, _peer)], 3);
+        expect(await unread(), 0);
+      });
+    }
+
+    test('keeps nothing for an account that has signed out', () async {
+      server.beforeMark = () => client.auth.signOut();
+
+      await messages.markRead(_peer, 3);
+
+      final chat = await database.select(database.conversations).getSingle();
+      expect(chat.readSeq, 0);
     });
   });
 

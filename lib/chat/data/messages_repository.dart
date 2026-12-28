@@ -58,6 +58,10 @@ class MessagesRepository {
   /// Accounts whose running refresh must go round once more.
   final _outdated = <String>{};
 
+  /// The sequence number each running [markRead] sends, by account and
+  /// conversation ID.
+  final _marking = <(String, String), int>{};
+
   /// The signed-in account's chats that have a message, the newest first, and
   /// every later change to them. Null while none is cached and no [refresh]
   /// has ever finished, so the account may have chats not fetched yet.
@@ -227,6 +231,36 @@ class MessagesRepository {
     await Future.wait([for (final chat in chats) _flushChat((userId, chat))]);
   }
 
+  /// Moves the signed-in account's read pointer in the chat with [peerId] up to
+  /// [seq]. Does nothing unless that raises it. A failure is dropped without
+  /// queuing anything, for a later call to send again (Q66).
+  Future<void> markRead(String peerId, int seq) async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return;
+    final chatId = conversationId(userId, peerId);
+    final cached = await _cachedChat(userId, chatId);
+    final key = (userId, chatId);
+    if (cached == null || seq <= max(cached.readSeq, _marking[key] ?? 0)) {
+      return;
+    }
+    _marking[key] = seq;
+    try {
+      final pointer = await _run(
+        () => _client
+            .rpc<int>(
+              'mark_read',
+              params: {'p_conversation_id': chatId, 'p_seq': seq},
+            )
+            .retry(enabled: false),
+      );
+      await _saveReadPointer(userId, chatId, pointer);
+    } on Exception {
+      // The next trigger sends it again.
+    } finally {
+      if (_marking[key] == seq) _marking.remove(key);
+    }
+  }
+
   /// Downloads the signed-in account's messages that are new on the server: the
   /// latest [pageSize] of a chat not fetched before, and everything since the
   /// last fetch of any other, leaving no gap. A chat not fetched before that
@@ -303,7 +337,7 @@ class MessagesRepository {
       var query = _client
           .from('conversations')
           .select(
-            'id, lower_user_id, higher_user_id, last_seq, '
+            'id, lower_user_id, higher_user_id, last_seq, unread_count, '
             'lower:profiles!conversations_lower_user_id_fkey(display_name), '
             'higher:profiles!conversations_higher_user_id_fkey(display_name)',
           );
@@ -387,9 +421,16 @@ class MessagesRepository {
     final peerId = chat[isLower ? 'higher_user_id' : 'lower_user_id'] as String;
     final profile = chat[isLower ? 'higher' : 'lower'] as Map<String, dynamic>?;
     final peerName = profile?['display_name'] as String?;
+    final unreadCount = chat['unread_count'] as int;
     var synced = await _database.transaction(() async {
       if (_client.auth.currentUser?.id != userId) return null;
-      final syncedSeq = await _saveChat(userId, chatId, peerId, peerName);
+      final syncedSeq = await _saveChat(
+        userId,
+        chatId,
+        peerId,
+        peerName,
+        unreadCount,
+      );
       if (syncedSeq > 0) return syncedSeq;
       // Nothing fetched yet: the newest page, older ones being history. A
       // message sent from here may be cached below that page, and everything
@@ -436,13 +477,14 @@ class MessagesRepository {
     }
   }
 
-  /// Caches the chat, writing only if it is new or has a new name, and returns
-  /// how far it has been fetched.
+  /// Caches the chat, writing only if it is new or has a new name or unread
+  /// count, and returns how far it has been fetched.
   Future<int> _saveChat(
     String userId,
     String chatId,
     String peerId,
     String? peerName,
+    int unreadCount,
   ) async {
     final chats = _database.conversations;
     Expression<bool> isChat($ConversationsTable row) =>
@@ -459,17 +501,51 @@ class MessagesRepository {
               id: chatId,
               peerId: peerId,
               peerName: Value(peerName),
+              unreadCount: Value(unreadCount),
             ),
           );
       return 0;
     }
-    if (peerName != null && peerName != cached.peerName) {
+    final renamed = peerName != null && peerName != cached.peerName;
+    if (renamed || unreadCount != cached.unreadCount) {
       await (_database.update(chats)..where(isChat)).write(
-        ConversationsCompanion(peerName: Value(peerName)),
+        ConversationsCompanion(
+          peerName: renamed ? Value(peerName) : const Value.absent(),
+          unreadCount: Value(unreadCount),
+        ),
       );
     }
     return cached.syncedSeq;
   }
+
+  /// Records the [pointer] the server answered with, and recounts what is
+  /// cached above it, without waiting for the next catch-up.
+  Future<void> _saveReadPointer(String userId, String chatId, int pointer) =>
+      _database.transaction(() async {
+        if (_client.auth.currentUser?.id != userId) return;
+        final cached = await _cachedChat(userId, chatId);
+        if (cached == null || pointer <= cached.readSeq) return;
+        final messages = _database.messages;
+        final count = messages.id.count();
+        final query = _database.selectOnly(messages)
+          ..addColumns([count])
+          ..where(
+            messages.ownerId.equals(userId) &
+                messages.conversationId.equals(chatId) &
+                messages.senderId.equals(userId).not() &
+                messages.seq.isBiggerThanValue(pointer),
+          );
+        final unread = await query.map((row) => row.read(count)!).getSingle();
+        await (_database.update(_database.conversations)..where(
+              (row) => row.ownerId.equals(userId) & row.id.equals(chatId),
+            ))
+            .write(
+              ConversationsCompanion(
+                readSeq: Value(pointer),
+                unreadCount: Value(unread),
+              ),
+            );
+      });
 
   Future<T> _run<T>(Future<T> Function() request) =>
       runSupabaseRequest(_connectivity, request, timeout: requestTimeout);
@@ -618,6 +694,7 @@ class MessagesRepository {
           peerId: chat.peerId,
           peerName: chat.peerName,
           lastMessage: last,
+          unreadCount: chat.unreadCount,
         ),
       );
     }
