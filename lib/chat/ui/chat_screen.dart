@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:chat_app/chat/bloc/chat_cubit.dart';
 import 'package:chat_app/chat/bloc/chat_state.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
+import 'package:chat_app/chat/ui/widgets/composer.dart';
 import 'package:chat_app/chat/ui/widgets/message_list.dart';
 import 'package:chat_app/core/theme/app_metrics.dart';
 import 'package:chat_app/core/widgets/connection_banner.dart';
@@ -24,37 +27,82 @@ class ChatScreen extends StatelessWidget {
       peerId: peerId,
     ),
     child: BlocBuilder<ChatCubit, ChatState>(
-      builder: (context, state) {
-        final name = state.peerName;
-        final messages = state.messages;
-        return Scaffold(
-          appBar: _ChatAppBar(name: name),
-          body: SafeArea(
-            top: false,
-            child: Column(
-              children: [
-                const ConnectionBanner(),
-                Expanded(
-                  child: switch (messages) {
-                    null => const Align(
-                      alignment: Alignment.bottomCenter,
-                      child: SizedBox(height: 80, child: LoadingView()),
-                    ),
-                    [] => _EmptyChat(name: name),
-                    _ => MessageList(
-                      messages: messages,
-                      peerId: peerId,
-                      peerName: name,
-                    ),
-                  },
-                ),
-              ],
-            ),
+      builder: (context, state) => Scaffold(
+        appBar: _ChatAppBar(name: state.peerName),
+        body: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              const ConnectionBanner(),
+              Expanded(
+                child: _Conversation(state: state, peerId: peerId),
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     ),
   );
+}
+
+/// The messages with the composer under them.
+class _Conversation extends StatefulWidget {
+  const new({required this.state, required this.peerId});
+
+  final ChatState state;
+  final String peerId;
+
+  @override
+  State<_Conversation> createState() => _ConversationState();
+}
+
+class _ConversationState extends State<_Conversation> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _send(String body) {
+    unawaited(context.read<ChatCubit>().send(body));
+    // The new message then appears in view.
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = widget.state.peerName;
+    final messages = widget.state.messages;
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        children: [
+          Expanded(
+            child: switch (messages) {
+              null => const Align(
+                alignment: Alignment.bottomCenter,
+                child: SizedBox(height: 80, child: LoadingView()),
+              ),
+              [] => _EmptyChat(name: name),
+              _ => MessageList(
+                messages: messages,
+                peerId: widget.peerId,
+                peerName: name,
+                controller: _scroll,
+              ),
+            },
+          ),
+          // Bounded, so that large text scrolls in the field rather than
+          // overflowing above the keyboard.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: constraints.maxHeight),
+            child: Composer(onSend: _send),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The friend's avatar and display name, once known.

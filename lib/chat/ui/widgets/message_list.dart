@@ -9,6 +9,7 @@ class MessageList extends StatelessWidget {
     required this.messages,
     required this.peerId,
     required this.peerName,
+    this.controller,
     super.key,
   });
 
@@ -17,7 +18,11 @@ class MessageList extends StatelessWidget {
   final String peerId;
   final String? peerName;
 
+  /// Its offset 0 is the newest message.
+  final ScrollController? controller;
+
   static const double _side = 16;
+  static const double _bottom = 8;
   static const double _sameSenderGap = 4;
   static const double _senderGap = 12;
   static const double _aboveDay = 16;
@@ -45,8 +50,9 @@ class MessageList extends StatelessWidget {
     final dayStarts = _dayStarts();
     // Reversed, so that it starts at the newest and a short chat sits low.
     return ListView.builder(
+      controller: controller,
       reverse: true,
-      padding: const EdgeInsets.fromLTRB(_side, 0, _side, _side),
+      padding: const EdgeInsets.fromLTRB(_side, 0, _side, _bottom),
       itemCount: messages.length,
       itemBuilder: (context, index) {
         final at = messages.length - 1 - index;

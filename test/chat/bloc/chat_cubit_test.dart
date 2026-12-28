@@ -80,6 +80,14 @@ void main() {
     verifyNoMoreInteractions(messages);
   });
 
+  test('sends to the peer of the chat', () async {
+    when(() => messages.send('sam', 'hi')).thenAnswer((_) async {});
+
+    await create().send('hi');
+
+    verify(() => messages.send('sam', 'hi')).called(1);
+  });
+
   test('stops listening when closed', () async {
     final cubit = ChatCubit(
       messages: messages,
