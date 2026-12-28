@@ -93,6 +93,20 @@ class MessagesRepository {
     return query.watchSingleOrNull().map((row) => row?.peerName);
   }
 
+  /// How far [peerId] has read the signed-in account's chat with them, as
+  /// last fetched, and every later change to it. 0 if nothing.
+  Stream<int> watchPeerReadSeq(String peerId) {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return Stream.value(0);
+    final chatId = conversationId(userId, peerId);
+    final query = _database.select(_database.conversations)
+      ..where((row) => row.ownerId.equals(userId) & row.id.equals(chatId));
+    return query
+        .watchSingleOrNull()
+        .map((row) => row?.peerReadSeq ?? 0)
+        .distinct();
+  }
+
   /// The signed-in account's chat with [peerId], and every later change to it:
   /// the sent messages in the server's order, then the unsent ones in the
   /// order they were written. Sent messages with others not yet fetched above
@@ -339,7 +353,8 @@ class MessagesRepository {
           .select(
             'id, lower_user_id, higher_user_id, last_seq, unread_count, '
             'lower:profiles!conversations_lower_user_id_fkey(display_name), '
-            'higher:profiles!conversations_higher_user_id_fkey(display_name)',
+            'higher:profiles!conversations_higher_user_id_fkey(display_name), '
+            'read_pointers(user_id, last_read_seq)',
           );
       if (after != null) query = query.gt('id', after);
       final page = await _run(
@@ -422,6 +437,14 @@ class MessagesRepository {
     final profile = chat[isLower ? 'higher' : 'lower'] as Map<String, dynamic>?;
     final peerName = profile?['display_name'] as String?;
     final unreadCount = chat['unread_count'] as int;
+    // Both participants' pointers come with the chat; no row is nothing read.
+    final peerReadSeq =
+        (chat['read_pointers'] as List<dynamic>)
+                .cast<Map<String, dynamic>>()
+                .where((pointer) => pointer['user_id'] == peerId)
+                .firstOrNull?['last_read_seq']
+            as int? ??
+        0;
     var synced = await _database.transaction(() async {
       if (_client.auth.currentUser?.id != userId) return null;
       final syncedSeq = await _saveChat(
@@ -430,6 +453,7 @@ class MessagesRepository {
         peerId,
         peerName,
         unreadCount,
+        peerReadSeq,
       );
       if (syncedSeq > 0) return syncedSeq;
       // Nothing fetched yet: the newest page, older ones being history. A
@@ -477,14 +501,16 @@ class MessagesRepository {
     }
   }
 
-  /// Caches the chat, writing only if it is new or has a new name or unread
-  /// count, and returns how far it has been fetched.
+  /// Caches the chat, writing only if it is new or has a new name, unread
+  /// count or read pointer of the partner, and returns how far it has been
+  /// fetched.
   Future<int> _saveChat(
     String userId,
     String chatId,
     String peerId,
     String? peerName,
     int unreadCount,
+    int peerReadSeq,
   ) async {
     final chats = _database.conversations;
     Expression<bool> isChat($ConversationsTable row) =>
@@ -502,16 +528,21 @@ class MessagesRepository {
               peerId: peerId,
               peerName: Value(peerName),
               unreadCount: Value(unreadCount),
+              peerReadSeq: Value(peerReadSeq),
             ),
           );
       return 0;
     }
     final renamed = peerName != null && peerName != cached.peerName;
-    if (renamed || unreadCount != cached.unreadCount) {
+    // A pointer only advances, so an answer overtaken by a later one can't
+    // lower it.
+    final read = peerReadSeq > cached.peerReadSeq;
+    if (renamed || read || unreadCount != cached.unreadCount) {
       await (_database.update(chats)..where(isChat)).write(
         ConversationsCompanion(
           peerName: renamed ? Value(peerName) : const Value.absent(),
           unreadCount: Value(unreadCount),
+          peerReadSeq: read ? Value(peerReadSeq) : const Value.absent(),
         ),
       );
     }

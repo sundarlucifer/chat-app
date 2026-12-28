@@ -76,6 +76,22 @@ void main() {
     expect(cubit.state.isLoading, isFalse);
   });
 
+  test("follows the other person's read pointer", () async {
+    final pointer = StreamController<int>();
+    addTearDown(pointer.close);
+    when(() => messages.watchPeerReadSeq('sam'))
+        .thenAnswer((_) => pointer.stream);
+    final cubit = create();
+
+    pointer.add(3);
+    await pumpEventQueue();
+    expect(cubit.state.peerReadSeq, 3);
+
+    pointer.add(5);
+    await pumpEventQueue();
+    expect(cubit.state.peerReadSeq, 5);
+  });
+
   test('is not read-only before the cached lists are known', () async {
     final cubit = create();
 
@@ -273,6 +289,7 @@ void main() {
     verify(() => messages.watchMessages('sam')).called(1);
     verify(() => messages.watchPeerName('sam')).called(1);
     verify(() => messages.watchHistory('sam')).called(1);
+    verify(() => messages.watchPeerReadSeq('sam')).called(1);
     verifyNoMoreInteractions(messages);
   });
 

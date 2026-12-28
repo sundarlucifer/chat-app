@@ -89,6 +89,13 @@ void main() {
     await maya.messages.flush();
     await next();
     expect(await received(), ['first']);
+
+    // What dana has read reaches the sender.
+    await maya.messages.refresh();
+    expect(await maya.messages.watchPeerReadSeq(dana.id).first, 0);
+    await dana.messages.markRead(maya.id, 1);
+    await maya.messages.refresh();
+    expect(await maya.messages.watchPeerReadSeq(dana.id).first, 1);
     final chat = (await dana.messages.watchChats().first)!.single;
     expect(
       chat.peerName,

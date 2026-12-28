@@ -47,6 +47,9 @@ class _Server {
   /// The signed-in account's read pointers, by conversation.
   final pointers = <String, int>{};
 
+  /// The other participant's read pointers, by conversation.
+  final peerPointers = <String, int>{};
+
   /// Every `mark_read` sent, as its sequence number.
   final marks = <int>[];
 
@@ -154,6 +157,18 @@ class _Server {
                 (m['seq'] as int) > (pointers[chat['id']] ?? 0),
           )
           .length;
+      // Both participants' rows, as row level security allows.
+      chat['read_pointers'] = [
+        if (pointers[chat['id']] case final seq?)
+          {'user_id': _me, 'last_read_seq': seq},
+        if (peerPointers[chat['id']] case final seq?)
+          {
+            'user_id': chat['lower_user_id'] == _me
+                ? chat['higher_user_id']
+                : chat['lower_user_id'],
+            'last_read_seq': seq,
+          },
+      ];
     }
     final rows = [...table == 'conversations' ? conversations : messages];
     for (final MapEntry(key: column, value: filter) in query.entries) {
@@ -246,6 +261,52 @@ void main() {
   ];
 
   List<int> range(int from, int to) => [for (var i = from; i <= to; i++) i];
+
+  group("the other person's read pointer", () {
+    final chatId = conversationId(_me, _peer);
+
+    Future<int> cached() => messages.watchPeerReadSeq(_peer).first;
+
+    test('is zero until they have read anything', () async {
+      expect(await cached(), 0);
+      server.receive(3, sender: _me);
+      // One's own pointer is not theirs.
+      server.pointers[chatId] = 3;
+
+      await messages.refresh();
+
+      expect(await cached(), 0);
+    });
+
+    test('is cached, and moves with each refresh', () async {
+      server
+        ..receive(3, sender: _me)
+        ..peerPointers[chatId] = 1;
+      await messages.refresh();
+      expect(await cached(), 1);
+
+      final later = expectLater(
+        messages.watchPeerReadSeq(_peer),
+        emitsInOrder([1, 3]),
+      );
+      server.peerPointers[chatId] = 3;
+      await messages.refresh();
+
+      await later;
+    });
+
+    test('is never lowered by a late answer', () async {
+      server
+        ..receive(3, sender: _me)
+        ..peerPointers[chatId] = 3;
+      await messages.refresh();
+
+      server.peerPointers[chatId] = 2;
+      await messages.refresh();
+
+      expect(await cached(), 3);
+    });
+  });
 
   group('refresh', () {
     test('downloads only the latest page of each chat at first', () async {
