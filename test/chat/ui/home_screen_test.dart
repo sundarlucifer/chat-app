@@ -2,7 +2,10 @@ import 'dart:async';
 
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/auth/data/profile.dart';
+import 'package:chat_app/chat/data/chat_message.dart';
+import 'package:chat_app/chat/data/chat_summary.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
+import 'package:chat_app/chat/ui/chat_screen.dart';
 import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/router/app_router.dart';
@@ -91,6 +94,44 @@ void main() {
     expect(title('Friends'), findsOneWidget);
     expect(find.byTooltip('Settings'), findsNothing);
     expect(find.text('Dana Kim'), findsOneWidget);
+  });
+
+  testWidgets('opens the Friends tab from the empty chat list', (tester) async {
+    await pumpHome(tester);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Go to Friends'));
+    await tester.pumpAndSettle();
+
+    expect(title('Friends'), findsOneWidget);
+  });
+
+  testWidgets('opens the chat of a tapped row', (tester) async {
+    final messages = MockMessagesRepository();
+    when(messages.watchChats).thenAnswer(
+      (_) => Stream.value([
+        ChatSummary(
+          peerId: 'id-1',
+          peerName: 'Dana Kim',
+          lastMessage: ChatMessage(
+            id: 'm1',
+            conversationId: 'c',
+            senderId: 'id-1',
+            body: 'hello',
+            status: MessageStatus.sent,
+            createdAt: DateTime(2026, 5, 4),
+          ),
+        ),
+      ]),
+    );
+    await pumpHome(tester, messagesRepository: messages);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('hello'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ChatScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('refreshes on a remote change and when the network returns', (

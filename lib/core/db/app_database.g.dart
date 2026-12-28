@@ -1411,8 +1411,25 @@ class $ConversationsTable extends Conversations
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _peerNameMeta = const VerificationMeta(
+    'peerName',
+  );
   @override
-  List<GeneratedColumn> get $columns => [ownerId, id, peerId, syncedSeq];
+  late final GeneratedColumn<String> peerName = GeneratedColumn<String>(
+    'peer_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    ownerId,
+    id,
+    peerId,
+    syncedSeq,
+    peerName,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1452,6 +1469,12 @@ class $ConversationsTable extends Conversations
         syncedSeq.isAcceptableOrUnknown(data['synced_seq']!, _syncedSeqMeta),
       );
     }
+    if (data.containsKey('peer_name')) {
+      context.handle(
+        _peerNameMeta,
+        peerName.isAcceptableOrUnknown(data['peer_name']!, _peerNameMeta),
+      );
+    }
     return context;
   }
 
@@ -1477,6 +1500,10 @@ class $ConversationsTable extends Conversations
         DriftSqlType.int,
         data['${effectivePrefix}synced_seq'],
       )!,
+      peerName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}peer_name'],
+      ),
     );
   }
 
@@ -1496,11 +1523,15 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
   /// The newest sequence number with everything before it fetched. A message
   /// sent from here may be cached above it, over messages not yet fetched.
   final int syncedSeq;
+
+  /// The partner's display name, kept for someone who is not a friend (Q79).
+  final String? peerName;
   const ConversationRow({
     required this.ownerId,
     required this.id,
     required this.peerId,
     required this.syncedSeq,
+    this.peerName,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1509,6 +1540,9 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     map['id'] = Variable<String>(id);
     map['peer_id'] = Variable<String>(peerId);
     map['synced_seq'] = Variable<int>(syncedSeq);
+    if (!nullToAbsent || peerName != null) {
+      map['peer_name'] = Variable<String>(peerName);
+    }
     return map;
   }
 
@@ -1518,6 +1552,9 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       id: Value(id),
       peerId: Value(peerId),
       syncedSeq: Value(syncedSeq),
+      peerName: peerName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(peerName),
     );
   }
 
@@ -1531,6 +1568,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       id: serializer.fromJson<String>(json['id']),
       peerId: serializer.fromJson<String>(json['peerId']),
       syncedSeq: serializer.fromJson<int>(json['syncedSeq']),
+      peerName: serializer.fromJson<String?>(json['peerName']),
     );
   }
   @override
@@ -1541,6 +1579,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       'id': serializer.toJson<String>(id),
       'peerId': serializer.toJson<String>(peerId),
       'syncedSeq': serializer.toJson<int>(syncedSeq),
+      'peerName': serializer.toJson<String?>(peerName),
     };
   }
 
@@ -1549,11 +1588,13 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     String? id,
     String? peerId,
     int? syncedSeq,
+    Value<String?> peerName = const Value.absent(),
   }) => ConversationRow(
     ownerId: ownerId ?? this.ownerId,
     id: id ?? this.id,
     peerId: peerId ?? this.peerId,
     syncedSeq: syncedSeq ?? this.syncedSeq,
+    peerName: peerName.present ? peerName.value : this.peerName,
   );
   ConversationRow copyWithCompanion(ConversationsCompanion data) {
     return ConversationRow(
@@ -1561,6 +1602,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       id: data.id.present ? data.id.value : this.id,
       peerId: data.peerId.present ? data.peerId.value : this.peerId,
       syncedSeq: data.syncedSeq.present ? data.syncedSeq.value : this.syncedSeq,
+      peerName: data.peerName.present ? data.peerName.value : this.peerName,
     );
   }
 
@@ -1570,13 +1612,14 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
           ..write('ownerId: $ownerId, ')
           ..write('id: $id, ')
           ..write('peerId: $peerId, ')
-          ..write('syncedSeq: $syncedSeq')
+          ..write('syncedSeq: $syncedSeq, ')
+          ..write('peerName: $peerName')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(ownerId, id, peerId, syncedSeq);
+  int get hashCode => Object.hash(ownerId, id, peerId, syncedSeq, peerName);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1584,7 +1627,8 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
           other.ownerId == this.ownerId &&
           other.id == this.id &&
           other.peerId == this.peerId &&
-          other.syncedSeq == this.syncedSeq);
+          other.syncedSeq == this.syncedSeq &&
+          other.peerName == this.peerName);
 }
 
 class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
@@ -1592,12 +1636,14 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
   final Value<String> id;
   final Value<String> peerId;
   final Value<int> syncedSeq;
+  final Value<String?> peerName;
   final Value<int> rowid;
   const ConversationsCompanion({
     this.ownerId = const Value.absent(),
     this.id = const Value.absent(),
     this.peerId = const Value.absent(),
     this.syncedSeq = const Value.absent(),
+    this.peerName = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ConversationsCompanion.insert({
@@ -1605,6 +1651,7 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
     required String id,
     required String peerId,
     this.syncedSeq = const Value.absent(),
+    this.peerName = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : ownerId = Value(ownerId),
        id = Value(id),
@@ -1614,6 +1661,7 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
     Expression<String>? id,
     Expression<String>? peerId,
     Expression<int>? syncedSeq,
+    Expression<String>? peerName,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1621,6 +1669,7 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
       if (id != null) 'id': id,
       if (peerId != null) 'peer_id': peerId,
       if (syncedSeq != null) 'synced_seq': syncedSeq,
+      if (peerName != null) 'peer_name': peerName,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1630,6 +1679,7 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
     Value<String>? id,
     Value<String>? peerId,
     Value<int>? syncedSeq,
+    Value<String?>? peerName,
     Value<int>? rowid,
   }) {
     return ConversationsCompanion(
@@ -1637,6 +1687,7 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
       id: id ?? this.id,
       peerId: peerId ?? this.peerId,
       syncedSeq: syncedSeq ?? this.syncedSeq,
+      peerName: peerName ?? this.peerName,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1656,6 +1707,9 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
     if (syncedSeq.present) {
       map['synced_seq'] = Variable<int>(syncedSeq.value);
     }
+    if (peerName.present) {
+      map['peer_name'] = Variable<String>(peerName.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1669,6 +1723,7 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
           ..write('id: $id, ')
           ..write('peerId: $peerId, ')
           ..write('syncedSeq: $syncedSeq, ')
+          ..write('peerName: $peerName, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2622,6 +2677,168 @@ class OutboxMessagesCompanion extends UpdateCompanion<OutboxRow> {
   }
 }
 
+class $ChatsSyncsTable extends ChatsSyncs
+    with TableInfo<$ChatsSyncsTable, ChatsSync> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ChatsSyncsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerIdMeta = const VerificationMeta(
+    'ownerId',
+  );
+  @override
+  late final GeneratedColumn<String> ownerId = GeneratedColumn<String>(
+    'owner_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [ownerId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'chats_syncs';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ChatsSync> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('owner_id')) {
+      context.handle(
+        _ownerIdMeta,
+        ownerId.isAcceptableOrUnknown(data['owner_id']!, _ownerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {ownerId};
+  @override
+  ChatsSync map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ChatsSync(
+      ownerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_id'],
+      )!,
+    );
+  }
+
+  @override
+  $ChatsSyncsTable createAlias(String alias) {
+    return $ChatsSyncsTable(attachedDatabase, alias);
+  }
+}
+
+class ChatsSync extends DataClass implements Insertable<ChatsSync> {
+  final String ownerId;
+  const ChatsSync({required this.ownerId});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['owner_id'] = Variable<String>(ownerId);
+    return map;
+  }
+
+  ChatsSyncsCompanion toCompanion(bool nullToAbsent) {
+    return ChatsSyncsCompanion(ownerId: Value(ownerId));
+  }
+
+  factory ChatsSync.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ChatsSync(ownerId: serializer.fromJson<String>(json['ownerId']));
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{'ownerId': serializer.toJson<String>(ownerId)};
+  }
+
+  ChatsSync copyWith({String? ownerId}) =>
+      ChatsSync(ownerId: ownerId ?? this.ownerId);
+  ChatsSync copyWithCompanion(ChatsSyncsCompanion data) {
+    return ChatsSync(
+      ownerId: data.ownerId.present ? data.ownerId.value : this.ownerId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ChatsSync(')
+          ..write('ownerId: $ownerId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => ownerId.hashCode;
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ChatsSync && other.ownerId == this.ownerId);
+}
+
+class ChatsSyncsCompanion extends UpdateCompanion<ChatsSync> {
+  final Value<String> ownerId;
+  final Value<int> rowid;
+  const ChatsSyncsCompanion({
+    this.ownerId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ChatsSyncsCompanion.insert({
+    required String ownerId,
+    this.rowid = const Value.absent(),
+  }) : ownerId = Value(ownerId);
+  static Insertable<ChatsSync> custom({
+    Expression<String>? ownerId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (ownerId != null) 'owner_id': ownerId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ChatsSyncsCompanion copyWith({Value<String>? ownerId, Value<int>? rowid}) {
+    return ChatsSyncsCompanion(
+      ownerId: ownerId ?? this.ownerId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (ownerId.present) {
+      map['owner_id'] = Variable<String>(ownerId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ChatsSyncsCompanion(')
+          ..write('ownerId: $ownerId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2635,6 +2852,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ConversationsTable conversations = $ConversationsTable(this);
   late final $MessagesTable messages = $MessagesTable(this);
   late final $OutboxMessagesTable outboxMessages = $OutboxMessagesTable(this);
+  late final $ChatsSyncsTable chatsSyncs = $ChatsSyncsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2648,6 +2866,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     conversations,
     messages,
     outboxMessages,
+    chatsSyncs,
   ];
 }
 
@@ -3531,6 +3750,7 @@ typedef $$ConversationsTableCreateCompanionBuilder =
       required String id,
       required String peerId,
       Value<int> syncedSeq,
+      Value<String?> peerName,
       Value<int> rowid,
     });
 typedef $$ConversationsTableUpdateCompanionBuilder =
@@ -3539,6 +3759,7 @@ typedef $$ConversationsTableUpdateCompanionBuilder =
       Value<String> id,
       Value<String> peerId,
       Value<int> syncedSeq,
+      Value<String?> peerName,
       Value<int> rowid,
     });
 
@@ -3568,6 +3789,11 @@ class $$ConversationsTableFilterComposer
 
   ColumnFilters<int> get syncedSeq => $composableBuilder(
     column: $table.syncedSeq,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get peerName => $composableBuilder(
+    column: $table.peerName,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -3600,6 +3826,11 @@ class $$ConversationsTableOrderingComposer
     column: $table.syncedSeq,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get peerName => $composableBuilder(
+    column: $table.peerName,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ConversationsTableAnnotationComposer
@@ -3622,6 +3853,9 @@ class $$ConversationsTableAnnotationComposer
 
   GeneratedColumn<int> get syncedSeq =>
       $composableBuilder(column: $table.syncedSeq, builder: (column) => column);
+
+  GeneratedColumn<String> get peerName =>
+      $composableBuilder(column: $table.peerName, builder: (column) => column);
 }
 
 class $$ConversationsTableTableManager
@@ -3659,12 +3893,14 @@ class $$ConversationsTableTableManager
                 Value<String> id = const Value.absent(),
                 Value<String> peerId = const Value.absent(),
                 Value<int> syncedSeq = const Value.absent(),
+                Value<String?> peerName = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ConversationsCompanion(
                 ownerId: ownerId,
                 id: id,
                 peerId: peerId,
                 syncedSeq: syncedSeq,
+                peerName: peerName,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3673,12 +3909,14 @@ class $$ConversationsTableTableManager
                 required String id,
                 required String peerId,
                 Value<int> syncedSeq = const Value.absent(),
+                Value<String?> peerName = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ConversationsCompanion.insert(
                 ownerId: ownerId,
                 id: id,
                 peerId: peerId,
                 syncedSeq: syncedSeq,
+                peerName: peerName,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -4208,6 +4446,126 @@ typedef $$OutboxMessagesTableProcessedTableManager =
       OutboxRow,
       PrefetchHooks Function()
     >;
+typedef $$ChatsSyncsTableCreateCompanionBuilder = ChatsSyncsCompanion Function({
+  required String ownerId,
+  Value<int> rowid,
+});
+typedef $$ChatsSyncsTableUpdateCompanionBuilder = ChatsSyncsCompanion Function({
+  Value<String> ownerId,
+  Value<int> rowid,
+});
+
+class $$ChatsSyncsTableFilterComposer
+    extends Composer<_$AppDatabase, $ChatsSyncsTable> {
+  $$ChatsSyncsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get ownerId => $composableBuilder(
+    column: $table.ownerId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ChatsSyncsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ChatsSyncsTable> {
+  $$ChatsSyncsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get ownerId => $composableBuilder(
+    column: $table.ownerId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ChatsSyncsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ChatsSyncsTable> {
+  $$ChatsSyncsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get ownerId =>
+      $composableBuilder(column: $table.ownerId, builder: (column) => column);
+}
+
+class $$ChatsSyncsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ChatsSyncsTable,
+          ChatsSync,
+          $$ChatsSyncsTableFilterComposer,
+          $$ChatsSyncsTableOrderingComposer,
+          $$ChatsSyncsTableAnnotationComposer,
+          $$ChatsSyncsTableCreateCompanionBuilder,
+          $$ChatsSyncsTableUpdateCompanionBuilder,
+          (
+            ChatsSync,
+            BaseReferences<_$AppDatabase, $ChatsSyncsTable, ChatsSync>,
+          ),
+          ChatsSync,
+          PrefetchHooks Function()
+        > {
+  $$ChatsSyncsTableTableManager(_$AppDatabase db, $ChatsSyncsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ChatsSyncsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ChatsSyncsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ChatsSyncsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> ownerId = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) => ChatsSyncsCompanion(ownerId: ownerId, rowid: rowid),
+          createCompanionCallback: ({
+            required String ownerId,
+            Value<int> rowid = const Value.absent(),
+          }) => ChatsSyncsCompanion.insert(ownerId: ownerId, rowid: rowid),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ChatsSyncsTable, ChatsSync>(table),
+                  BaseReferences<_$AppDatabase, $ChatsSyncsTable, ChatsSync>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ChatsSyncsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ChatsSyncsTable,
+      ChatsSync,
+      $$ChatsSyncsTableFilterComposer,
+      $$ChatsSyncsTableOrderingComposer,
+      $$ChatsSyncsTableAnnotationComposer,
+      $$ChatsSyncsTableCreateCompanionBuilder,
+      $$ChatsSyncsTableUpdateCompanionBuilder,
+      (ChatsSync, BaseReferences<_$AppDatabase, $ChatsSyncsTable, ChatsSync>),
+      ChatsSync,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -4228,4 +4586,6 @@ class $AppDatabaseManager {
       $$MessagesTableTableManager(_db, _db.messages);
   $$OutboxMessagesTableTableManager get outboxMessages =>
       $$OutboxMessagesTableTableManager(_db, _db.outboxMessages);
+  $$ChatsSyncsTableTableManager get chatsSyncs =>
+      $$ChatsSyncsTableTableManager(_db, _db.chatsSyncs);
 }

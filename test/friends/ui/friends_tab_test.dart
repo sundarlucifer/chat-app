@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/chat/ui/home_screen.dart';
 import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
@@ -25,6 +26,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../helpers/mock_friends_repository.dart';
+import '../../helpers/mock_messages_repository.dart';
 
 void main() {
   const dana = FriendUser(id: '1', username: 'dana_k', displayName: 'Dana Kim');
@@ -67,6 +69,9 @@ void main() {
         providers: [
           RepositoryProvider.value(value: connectivity),
           RepositoryProvider<FriendsRepository>.value(value: friends),
+          RepositoryProvider<MessagesRepository>(
+            create: (_) => MockMessagesRepository(),
+          ),
         ],
         child: BlocProvider(
           create: (_) => ConnectivityCubit(connectivity),

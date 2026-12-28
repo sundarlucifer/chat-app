@@ -49,6 +49,9 @@ abstract final class AppRadii {
     bottomRight: Radius.circular(20),
   );
 
+  /// The outlined chip for an error inside a thread.
+  static const BorderRadius chip = BorderRadius.all(Radius.circular(16));
+
   /// The selected tab's indicator.
   static const BorderRadius tabIndicator = BorderRadius.only(
     topLeft: Radius.circular(16),

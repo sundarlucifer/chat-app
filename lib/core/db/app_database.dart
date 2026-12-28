@@ -73,8 +73,20 @@ class Conversations extends Table {
   /// sent from here may be cached above it, over messages not yet fetched.
   IntColumn get syncedSeq => integer().withDefault(const Constant(0))();
 
+  /// The partner's display name, kept for someone who is not a friend (Q79).
+  TextColumn get peerName => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {ownerId, id};
+}
+
+/// The accounts [ownerId] whose chats have been fetched in full at least
+/// once, which tells an account with no chats from one not fetched yet.
+class ChatsSyncs extends Table {
+  TextColumn get ownerId => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {ownerId};
 }
 
 /// The messages the server has stored, as seen by the account [ownerId].
@@ -136,6 +148,7 @@ class OutboxMessages extends Table {
     Conversations,
     Messages,
     OutboxMessages,
+    ChatsSyncs,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -156,7 +169,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -177,6 +190,10 @@ class AppDatabase extends _$AppDatabase {
       if (from == 5) {
         await migrator.addColumn(conversations, conversations.syncedSeq);
       }
+      if (from == 5 || from == 6) {
+        await migrator.addColumn(conversations, conversations.peerName);
+      }
+      if (from < 7) await migrator.createTable(chatsSyncs);
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );

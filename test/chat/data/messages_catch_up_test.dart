@@ -1,13 +1,18 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:chat_app/chat/data/chat_history.dart';
 import 'package:chat_app/chat/data/chat_message.dart';
+import 'package:chat_app/chat/data/chat_summary.dart';
 import 'package:chat_app/chat/data/conversation_id.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/connectivity/connectivity_status.dart';
 import 'package:chat_app/core/db/app_database.dart';
+import 'package:chat_app/core/db/wipe.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
+import 'package:clock/clock.dart';
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +26,12 @@ import '../../helpers/fake_realtime_server.dart';
 const _me = '11111111-1111-1111-1111-111111111111';
 const _peer = '22222222-2222-2222-2222-222222222222';
 const _otherPeer = '33333333-3333-3333-3333-333333333333';
+
+const Map<String, String> _names = {
+  _me: 'Me',
+  _peer: 'Maya',
+  _otherPeer: 'Dana',
+};
 
 /// The two tables the catch-up reads, filtered, ordered and limited as
 /// PostgREST does, and `send_message`.
@@ -62,6 +73,8 @@ class _Server {
           'lower_user_id': ids.first,
           'higher_user_id': ids.last,
           'last_seq': 0,
+          'lower': {'display_name': _names[ids.first]},
+          'higher': {'display_name': _names[ids.last]},
         },
       );
     }
@@ -86,14 +99,16 @@ class _Server {
     final table = request.url.pathSegments.last;
     if (table == 'send_message') {
       final send = jsonDecode(request.body) as Map<String, dynamic>;
+      // Sending an ID again answers with what is stored.
       return _json(
         request,
-        _add(
-          send['p_recipient_id'] as String,
-          sender: _me,
-          id: send['p_id'] as String,
-          body: send['p_body'] as String,
-        ),
+        messages.where((m) => m['id'] == send['p_id']).firstOrNull ??
+            _add(
+              send['p_recipient_id'] as String,
+              sender: _me,
+              id: send['p_id'] as String,
+              body: send['p_body'] as String,
+            ),
       );
     }
     if (readsLeft == 0) throw ClientException('offline');
@@ -105,6 +120,9 @@ class _Server {
     for (final MapEntry(key: column, value: filter) in query.entries) {
       if (filter.startsWith('eq.')) {
         rows.retainWhere((row) => '${row[column]}' == filter.substring(3));
+      } else if (filter.startsWith('lt.')) {
+        final bound = int.parse(filter.substring(3));
+        rows.retainWhere((row) => (row[column] as int) < bound);
       } else if (filter.startsWith('gt.')) {
         final bound = filter.substring(3);
         rows.retainWhere((row) {
@@ -350,6 +368,409 @@ void main() {
       await messages.refresh();
 
       await done;
+    });
+  });
+
+  group('loadOlder', () {
+    Future<ChatHistory> history([String peerId = _peer]) =>
+        messages.watchHistory(peerId).first;
+
+    test('fetches the page before the oldest, up to the first one', () async {
+      server
+        ..receive(pageSize * 2 + 10)
+        ..receive(3, peerId: _otherPeer, sender: _otherPeer);
+      await messages.refresh();
+
+      await messages.loadOlder(_peer);
+
+      expect(await seqs(), range(11, pageSize * 2 + 10));
+      expect((await history()).hasOlder, isTrue);
+
+      await messages.loadOlder(_peer);
+
+      expect(await seqs(), range(1, pageSize * 2 + 10));
+      expect((await history()).hasOlder, isFalse);
+      expect(await seqs(_otherPeer), [1, 2, 3]);
+    });
+
+    test('asks for nothing once the first message is cached', () async {
+      server.receive(3);
+      await messages.refresh();
+      server.reads.clear();
+
+      await messages.loadOlder(_peer);
+
+      expect(server.reads, isEmpty);
+    });
+
+    test('asks for nothing before the chat has been fetched', () async {
+      server.receive(3);
+
+      await messages.loadOlder(_peer);
+
+      expect(server.reads, isEmpty);
+    });
+
+    test('reads the older pages from the cache offline', () async {
+      server.receive(pageSize + 10);
+      await messages.refresh();
+      await messages.loadOlder(_peer);
+      server.offline = true;
+
+      final reopened = MessagesRepository(client, connectivity, database);
+      final cached = await reopened.watchMessages(_peer).first;
+
+      expect(cached.map((m) => m.seq), range(1, pageSize + 10));
+    });
+
+    test('fails offline, keeping what is cached', () async {
+      server.receive(pageSize + 10);
+      await messages.refresh();
+      server.offline = true;
+
+      await expectLater(
+        messages.loadOlder(_peer),
+        throwsA(isA<NetworkException>()),
+      );
+
+      expect(await seqs(), range(11, pageSize + 10));
+      expect((await history()).hasOlder, isTrue);
+    });
+
+    // A message whose answer was lost, then buried before the first fetch.
+    test('pages down from the newest block, past a message cached below '
+        'it', () async {
+      server
+        ..receive(10)
+        ..offline = true;
+      await messages.send(_peer, 'mine');
+      await messages.flush();
+      final queued = (await chat()).single;
+      server
+        ..offline = false
+        .._add(_peer, sender: _me, id: queued.id, body: queued.body)
+        ..receive(pageSize + 10);
+      await messages.refresh();
+      await messages.flush();
+
+      // The sent message, at 11, waits for the pages between.
+      expect(await seqs(), range(22, pageSize + 21));
+      expect(await messages.unsentCount(), 0);
+
+      await messages.loadOlder(_peer);
+
+      expect(await seqs(), range(1, pageSize + 21));
+    });
+
+    test('keeps nothing for an account that has signed out', () async {
+      server.receive(pageSize + 10);
+      await messages.refresh();
+      server.beforeRead = () => client.auth.signOut();
+
+      await messages.loadOlder(_peer);
+
+      expect(
+        await database.select(database.messages).get(),
+        hasLength(pageSize),
+      );
+    });
+
+    test('does nothing when signed out', () async {
+      await client.auth.signOut();
+
+      await messages.loadOlder(_peer);
+
+      expect(server.reads, isEmpty);
+    });
+  });
+
+  group('watchHistory', () {
+    Future<ChatHistory> history() => messages.watchHistory(_peer).first;
+
+    const unfetched = ChatHistory(fetched: false, hasOlder: false);
+    const whole = ChatHistory(fetched: true, hasOlder: false);
+
+    test('is unfetched before any refresh has finished', () async {
+      expect(await history(), unfetched);
+    });
+
+    test('is fetched for a friend with no messages', () async {
+      await messages.refresh();
+
+      expect(await history(), whole);
+    });
+
+    test('is unfetched for a chat only written from here', () async {
+      server.offline = true;
+      await messages.send(_peer, 'mine');
+      await messages.flush();
+
+      expect(await history(), unfetched);
+    });
+
+    test('is fetched again once a first message is discarded', () async {
+      await messages.refresh();
+      server.offline = true;
+      await messages.send(_peer, 'mine');
+      await messages.flush();
+      final done = expectLater(
+        messages.watchHistory(_peer),
+        emitsInOrder([unfetched, whole]),
+      );
+      await pumpEventQueue();
+
+      await messages.discard((await chat()).single.id);
+
+      await done;
+    });
+
+    test('is fetched with its page, though the refresh goes on', () async {
+      server
+        ..receive(pageSize + 10)
+        // The conversations and one page.
+        ..readsLeft = 2;
+
+      await messages.refresh();
+
+      expect(await history(), const ChatHistory(fetched: true, hasOlder: true));
+    });
+
+    test('emits the change that a refresh makes', () async {
+      server.receive(1);
+      final done = expectLater(
+        messages.watchHistory(_peer),
+        emitsInOrder([unfetched, whole]),
+      );
+      await pumpEventQueue();
+
+      await messages.refresh();
+
+      await done;
+    });
+  });
+
+  group('watchChats', () {
+    Future<List<ChatSummary>?> chats() => messages.watchChats().first;
+
+    Future<void> queue(
+      String body, {
+      required DateTime at,
+      String peerId = _peer,
+      bool failed = false,
+    }) => withClock(Clock.fixed(at), () async {
+      server.offline = true;
+      await messages.send(peerId, body);
+      await messages.flush();
+      server.offline = false;
+      if (failed) {
+        await (database.update(database.outboxMessages)
+              ..where((row) => row.body.equals(body)))
+            .write(const OutboxMessagesCompanion(failed: Value(true)));
+      }
+    });
+
+    /// The server's messages are all from 2026-03-01T12:00.
+    final before = DateTime.utc(2026, 2);
+    final after = DateTime.utc(2026, 4);
+
+    test('is null until a refresh has finished', () async {
+      expect(await chats(), isNull);
+
+      await messages.refresh();
+
+      expect(await chats(), isEmpty);
+    });
+
+    test('is null again after a wipe', () async {
+      await messages.refresh();
+
+      await database.wipe();
+
+      expect(await chats(), isNull);
+    });
+
+    test('stays null when a refresh is interrupted', () async {
+      server
+        ..receive(1)
+        ..readsLeft = 1;
+
+      await expectLater(messages.refresh(), throwsA(isA<NetworkException>()));
+
+      expect(await chats(), isNull);
+    });
+
+    test('lists what is queued before any refresh has finished', () async {
+      await queue('hello', at: after);
+
+      final chat = (await chats())!.single;
+
+      expect(chat.peerId, _peer);
+      expect(chat.peerName, isNull);
+      expect(chat.lastMessage.body, 'hello');
+      expect(chat.lastMessage.status, MessageStatus.pending);
+      expect(chat.lastMessage.createdAt.isAtSameMomentAs(after), isTrue);
+    });
+
+    test('names each partner and previews their newest message', () async {
+      server
+        ..receive(2)
+        ..receive(1, peerId: _otherPeer, sender: _otherPeer);
+
+      await messages.refresh();
+
+      expect(
+        {for (final c in (await chats())!) c.peerName: c.lastMessage.seq},
+        {'Maya': 2, 'Dana': 1},
+      );
+    });
+
+    test('names a chat that was first written from here', () async {
+      await queue('hello', at: after);
+      server.receive(1);
+
+      await messages.refresh();
+
+      expect((await chats())!.single.peerName, 'Maya');
+    });
+
+    test('keeps the name of a chat the server sends without one', () async {
+      server.receive(1);
+      await messages.refresh();
+      server.conversations.single
+        ..remove('lower')
+        ..remove('higher');
+
+      await messages.refresh();
+
+      expect((await chats())!.single.peerName, 'Maya');
+    });
+
+    test('takes a name that changed on the server', () async {
+      server.receive(1);
+      await messages.refresh();
+      final ids = [_me, _peer]..sort();
+      final side = ids.first == _peer ? 'lower' : 'higher';
+      server.conversations.single[side] = {'display_name': 'Maya L'};
+
+      await messages.refresh();
+
+      expect((await chats())!.single.peerName, 'Maya L');
+    });
+
+    test('emits nothing for a refresh that brings nothing new', () async {
+      server
+        ..receive(1)
+        ..receive(1, peerId: _otherPeer, sender: _otherPeer);
+      await messages.refresh();
+      var emissions = 0;
+      final subscription = messages.watchChats().listen((_) => emissions++);
+      addTearDown(subscription.cancel);
+      await pumpEventQueue();
+      expect(emissions, 1);
+
+      await messages.refresh();
+      await pumpEventQueue();
+
+      expect(emissions, 1);
+    });
+
+    test('takes the name given with the first message', () async {
+      server.offline = true;
+
+      await messages.send(_peer, 'hello', peerName: 'Maya L');
+
+      expect((await chats())!.single.peerName, 'Maya L');
+      expect(await messages.watchPeerName(_peer).first, 'Maya L');
+    });
+
+    test('has no name for a chat never heard of', () async {
+      expect(await messages.watchPeerName(_peer).first, isNull);
+    });
+
+    test('lists the chat with the newest message first', () async {
+      server.receive(1);
+      await messages.refresh();
+      await queue('old', at: before, peerId: _otherPeer);
+
+      expect((await chats())!.map((c) => c.peerId), [_peer, _otherPeer]);
+
+      await queue('new', at: after, peerId: _otherPeer);
+
+      expect((await chats())!.map((c) => c.peerId), [_otherPeer, _peer]);
+    });
+
+    test('puts a pending message after the stored ones, whatever the clock '
+        'says', () async {
+      server.receive(1);
+      await messages.refresh();
+
+      await queue('queued', at: before);
+
+      expect((await chats())!.single.lastMessage.body, 'queued');
+    });
+
+    test('previews a failed message written after the newest stored '
+        'one', () async {
+      server.receive(1);
+      await messages.refresh();
+
+      await queue('rejected', at: after, failed: true);
+
+      final last = (await chats())!.single.lastMessage;
+      expect(last.body, 'rejected');
+      expect(last.status, MessageStatus.failed);
+    });
+
+    test('passes over a failed message older than the newest stored '
+        'one', () async {
+      server.receive(1);
+      await messages.refresh();
+
+      await queue('rejected', at: before, failed: true);
+
+      expect((await chats())!.single.lastMessage.body, '1');
+    });
+
+    test('leaves out a chat whose only message was discarded', () async {
+      await messages.refresh();
+      await queue('hello', at: after);
+
+      await messages.discard((await chats())!.single.lastMessage.id);
+
+      expect(await chats(), isEmpty);
+    });
+
+    test('emits a chat as it arrives', () async {
+      server.receive(1);
+      final lengths = messages.watchChats().map((list) => list?.length);
+      final done = expectLater(lengths, emitsThrough(1));
+
+      await messages.refresh();
+
+      await done;
+    });
+
+    test('is empty when signed out', () async {
+      await client.auth.signOut();
+
+      expect(await chats(), isEmpty);
+      expect(await messages.watchPeerName(_peer).first, isNull);
+    });
+
+    test('has everything checked again for a refresh asked during '
+        'another', () async {
+      server.receive(1);
+      final gate = Completer<void>();
+      server.beforeRead = () => gate.future;
+      final first = messages.refresh();
+      final second = messages.refresh();
+
+      gate.complete();
+      await Future.wait([first, second]);
+
+      final asked = server.reads.where((r) => r.$1 == 'conversations');
+      expect(asked, hasLength(2));
+      expect(await seqs(), [1]);
     });
   });
 

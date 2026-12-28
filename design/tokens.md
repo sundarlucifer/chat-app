@@ -62,7 +62,8 @@ Bricolage Grotesque styles set the optical size (`opsz`) to their font size.
 
 - Own bubble: accent, radii 20 except bottom-right 6. Peer bubble: surface-2, radii 20 except bottom-left 6. Max width 280, 15/21, time 11 / 15 inside the bubble. Peer time is muted. Day label: 16 above, 12 to the first bubble below it.
 - Composer: 8 above and below, 16 left, 12 right, above the system inset; 8 between the message list and it. Field: surface, radius 24, min height 48, padding 18 x 12, input value style, placeholder "Message", grows to 6 lines then scrolls. Counter: inside the field under the text, end-aligned, Figtree 400 11 / 24 muted, 4 below the text. Send: 48x48, shaped like a sent message (radii 24 except bottom-right 6), accent with an on-accent 22 arrow; disabled is surface-2 with a disabled-color arrow.
-- Errors inside a thread are never bubble-shaped (they would read as the peer): load-older error is a centered outlined chip.
+- Errors inside a thread are never bubble-shaped (they would read as the peer): load-older error is a centered outlined chip: 34 high, radius 16, 1 line outline, 14 x 6 inside it, muted 12 / 20 with a 700 accent "Try again" 8 after (wrapping when narrow), 8 above and below; all of it retries.
+- Load-older spinner: 22, 2.5 stroke, peer on a line track, centered at the top of the thread with 8 above and below.
 - Chat app bar: 64 high, 1 surface bottom border; 36x36 avatar with radii 18 except bottom-left 6, initials 13, 12 before the name.
 - Failed: error-colored icon 8 beside the bubble. Pending: clock icon in place of the time.
 - Held message (long press): the screen is dimmed by the scrim; the bubble stays bright, ringed 2 wide in text color, 2 away, following its corners
@@ -70,6 +71,7 @@ Bricolage Grotesque styles set the optical size (`opsz`) to their font size.
 - Menu item: height 48 min, padding 16 horizontal, icon 18, gap 12, 15/w600; "Discard" in error color
 - Avatar: 48x48, initials (first and last word) in Bricolage Grotesque 700 16, avatar fill with peer text, radii 24 except bottom-left 8. Unread badge: peer fill.
 - Banner: 28 high, surface, under the app bar. Tabs: Chats and Friends; Settings icon in the Chats app bar.
+- Chat row: padding 14 x 24 (76 high), 4 above the first and below the last; avatar, 14, then name (16/700, 20 high) over a one-line preview (14/20 muted) 1 below. Time: 12 muted at the end, on the name's baseline, 14 after the text, which both lines stop before; above 1.3x text scale it goes under the preview instead. Its wording: today the time, then "Yesterday", the weekday within a week, else "12 Dec" (with the year if not this one). Before a pending preview: clock 13 muted, 7 gap; before a failed one: "!" 14/700 error, 6 gap. Empty: logo 72.
 
 ## Friends, Add friend, Settings
 

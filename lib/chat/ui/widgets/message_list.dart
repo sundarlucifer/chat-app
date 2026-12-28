@@ -11,6 +11,7 @@ class MessageList extends StatelessWidget {
     required this.peerName,
     required this.onDiscard,
     this.controller,
+    this.header,
     super.key,
   });
 
@@ -24,6 +25,9 @@ class MessageList extends StatelessWidget {
 
   /// Its offset 0 is the newest message.
   final ScrollController? controller;
+
+  /// Scrolls above the oldest message.
+  final Widget? header;
 
   static const double _side = 16;
   static const double _bottom = 8;
@@ -57,8 +61,9 @@ class MessageList extends StatelessWidget {
       controller: controller,
       reverse: true,
       padding: const EdgeInsets.fromLTRB(_side, 0, _side, _bottom),
-      itemCount: messages.length,
+      itemCount: messages.length + (header == null ? 0 : 1),
       itemBuilder: (context, index) {
+        if (index == messages.length) return header;
         final at = messages.length - 1 - index;
         final message = messages[at];
         final newDay = dayStarts.contains(at);
