@@ -17,6 +17,7 @@ class AppTextField extends StatelessWidget {
     this.errorText,
     this.suffixIcon,
     this.obscureText = false,
+    this.enableSuggestions = true,
     this.enabled = true,
     this.readOnly = false,
     this.hasError = false,
@@ -43,6 +44,9 @@ class AppTextField extends StatelessWidget {
 
   final Widget? suffixIcon;
   final bool obscureText;
+
+  /// Whether the keyboard may suggest words from what was typed.
+  final bool enableSuggestions;
   final bool enabled;
 
   /// Keeps the enabled look but takes no input.
@@ -85,6 +89,7 @@ class AppTextField extends StatelessWidget {
       textInputAction: textInputAction,
       autofillHints: autofillHints,
       autocorrect: false,
+      enableSuggestions: enableSuggestions,
       onChanged: onChanged,
       onSubmitted: onSubmitted,
       cursorErrorColor: Theme.of(context).colorScheme.primary,
