@@ -1,5 +1,6 @@
 import 'package:chat_app/app.dart';
 import 'package:chat_app/auth/data/auth_repository.dart';
+import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/core/config/app_config.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/connectivity/os_network.dart';
@@ -30,6 +31,7 @@ Future<void> main() async {
       connectivity: connectivity,
       auth: AuthRepository(supabase, connectivity, database),
       friends: FriendsRepository(supabase, connectivity, database),
+      messages: MessagesRepository(supabase, connectivity, database),
     ),
   );
 }

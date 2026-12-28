@@ -11,11 +11,11 @@ void main() {
   setUp(() => db = AppDatabase(NativeDatabase.memory()));
   tearDown(() => db.close());
 
-  test('creates schema version 4 with foreign keys enforced', () async {
+  test('creates schema version 5 with foreign keys enforced', () async {
     final version = await db.customSelect('PRAGMA user_version').getSingle();
     final keys = await db.customSelect('PRAGMA foreign_keys').getSingle();
 
-    expect(version.read<int>('user_version'), 4);
+    expect(version.read<int>('user_version'), 5);
     expect(keys.read<int>('foreign_keys'), 1);
   });
 
@@ -58,6 +58,19 @@ void main() {
     expect(await db.select(db.cachedFriends).get(), isEmpty);
     expect(await db.select(db.cachedFriendRequests).get(), isEmpty);
     expect(await db.select(db.friendsSyncs).get(), isEmpty);
+  });
+
+  test('upgrades a version 4 database', () async {
+    await db.close();
+    db = AppDatabase(
+      NativeDatabase.memory(
+        setup: (raw) => raw.execute('PRAGMA user_version = 4'),
+      ),
+    );
+
+    expect(await db.select(db.conversations).get(), isEmpty);
+    expect(await db.select(db.messages).get(), isEmpty);
+    expect(await db.select(db.outboxMessages).get(), isEmpty);
   });
 
   // Seeds whatever tables exist, so a table a later story adds outside the

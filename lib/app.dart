@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:chat_app/auth/data/auth_repository.dart';
+import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/core/config/app_config.dart';
 import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
@@ -19,6 +20,7 @@ class ChatApp extends StatefulWidget {
     required this.connectivity,
     required this.auth,
     required this.friends,
+    required this.messages,
     super.key,
   });
 
@@ -27,6 +29,7 @@ class ChatApp extends StatefulWidget {
   final ConnectivityRepository connectivity;
   final AuthRepository auth;
   final FriendsRepository friends;
+  final MessagesRepository messages;
 
   @override
   State<ChatApp> createState() => _ChatAppState();
@@ -61,6 +64,7 @@ class _ChatAppState extends State<ChatApp> {
         RepositoryProvider.value(value: widget.connectivity),
         RepositoryProvider.value(value: widget.auth),
         RepositoryProvider.value(value: widget.friends),
+        RepositoryProvider.value(value: widget.messages),
       ],
       child: BlocProvider(
         create: (_) => ConnectivityCubit(widget.connectivity),
