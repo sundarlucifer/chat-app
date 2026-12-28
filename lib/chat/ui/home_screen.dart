@@ -1,12 +1,13 @@
 import 'dart:async';
 
+import 'package:chat_app/chat/ui/chats_tab.dart';
 import 'package:chat_app/core/router/app_routes.dart';
 import 'package:chat_app/core/theme/app_metrics.dart';
 import 'package:chat_app/core/widgets/connection_banner.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The signed-in app: the Chats tab, still empty, and the Friends tab.
+/// The signed-in app: the Chats tab and the Friends tab.
 class HomeScreen extends StatefulWidget {
   const new({required this.friendsTab, required this.friendsIcon, super.key});
 
@@ -23,6 +24,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   static const _chats = 0;
+  static const _friends = 1;
 
   int _tab = _chats;
 
@@ -54,7 +56,9 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           const ConnectionBanner(),
           Expanded(
-            child: _tab == _chats ? const SizedBox.expand() : widget.friendsTab,
+            child: _tab == _chats
+                ? ChatsTab(onFindFriends: () => setState(() => _tab = _friends))
+                : widget.friendsTab,
           ),
         ],
       ),

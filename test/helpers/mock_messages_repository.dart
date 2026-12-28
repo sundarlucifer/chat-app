@@ -8,5 +8,7 @@ class MockMessagesRepository extends Mock implements MessagesRepository {
     when(flush).thenAnswer((_) async {});
     when(refresh).thenAnswer((_) async {});
     when(watchRemoteChanges).thenAnswer((_) => const Stream.empty());
+    when(watchChats).thenAnswer((_) => Stream.value(const []));
+    when(() => watchPeerName(any())).thenAnswer((_) => Stream.value(null));
   }
 }
