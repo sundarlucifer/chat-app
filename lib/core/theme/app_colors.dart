@@ -7,6 +7,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.disabled,
     required this.placeholder,
     required this.avatar,
+    required this.onAccentMuted,
   });
 
   final Color success;
@@ -19,17 +20,22 @@ class AppColors extends ThemeExtension<AppColors> {
   /// Fill of the initials avatar.
   final Color avatar;
 
+  /// Supporting text on accent, such as the time in a sent message.
+  final Color onAccentMuted;
+
   @override
   AppColors copyWith({
     Color? success,
     Color? disabled,
     Color? placeholder,
     Color? avatar,
+    Color? onAccentMuted,
   }) => AppColors(
     success: success ?? this.success,
     disabled: disabled ?? this.disabled,
     placeholder: placeholder ?? this.placeholder,
     avatar: avatar ?? this.avatar,
+    onAccentMuted: onAccentMuted ?? this.onAccentMuted,
   );
 
   @override
@@ -40,6 +46,7 @@ class AppColors extends ThemeExtension<AppColors> {
       disabled: Color.lerp(disabled, other.disabled, t)!,
       placeholder: Color.lerp(placeholder, other.placeholder, t)!,
       avatar: Color.lerp(avatar, other.avatar, t)!,
+      onAccentMuted: Color.lerp(onAccentMuted, other.onAccentMuted, t)!,
     );
   }
 }

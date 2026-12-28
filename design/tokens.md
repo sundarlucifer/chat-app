@@ -20,6 +20,7 @@ Source of truth: `mockups.html` (Q33). Run `./render.sh` to regenerate `png/` an
 | disabled | `#7b809d` | Disabled button and link text |
 | placeholder | `#6d7290` | Input placeholder |
 | avatar | `#2c2e52` | Avatar fill |
+| on-accent-muted | `#7a4a26` | Time and pending clock in an own bubble |
 
 ## Typography
 
@@ -34,6 +35,8 @@ Fonts are bundled in `fonts/` (OFL); the app's `pubspec.yaml` loads them from th
 | Empty state title | Bricolage Grotesque | 700 | 22 / 28 |
 | Code digit | Bricolage Grotesque | 600 | 26 |
 | Avatar initials | Bricolage Grotesque | 700 | 16 |
+| Chat app bar name | Figtree | 700 | 17 |
+| Chat day label (muted) | Figtree | 600 | 12 / 16 |
 | Button | Figtree | 700 | 16 |
 | Small button | Figtree | 700 | 13 |
 | Input value | Figtree | 400 | 16 / 24 |
@@ -57,9 +60,10 @@ Bricolage Grotesque styles set the optical size (`opsz`) to their font size.
 
 ## Chats and Chat
 
-- Own bubble: accent, radii 20 except bottom-right 6. Peer bubble: surface-2, radii 20 except bottom-left 6. Max width 280, 15/21, time 11 inside the bubble.
+- Own bubble: accent, radii 20 except bottom-right 6. Peer bubble: surface-2, radii 20 except bottom-left 6. Max width 280, 15/21, time 11 / 15 inside the bubble. Peer time is muted. Day label: 16 above, 12 to the first bubble below it.
 - Errors inside a thread are never bubble-shaped (they would read as the peer): load-older error is a centered outlined chip.
-- Failed: error-colored icon beside the bubble. Pending: clock icon in place of the time.
+- Chat app bar: 64 high, 1 surface bottom border; 36x36 avatar with radii 18 except bottom-left 6, initials 13, 12 before the name.
+- Failed: error-colored icon 8 beside the bubble. Pending: clock icon in place of the time.
 - Avatar: 48x48, initials (first and last word) in Bricolage Grotesque 700 16, avatar fill with peer text, radii 24 except bottom-left 8. Unread badge: peer fill.
 - Banner: 28 high, surface, under the app bar. Tabs: Chats and Friends; Settings icon in the Chats app bar.
 

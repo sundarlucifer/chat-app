@@ -30,6 +30,7 @@ abstract final class AppTheme {
     disabled: Color(0xff7b809d),
     placeholder: Color(0xff6d7290),
     avatar: Color(0xff2c2e52),
+    onAccentMuted: Color(0xff7a4a26),
   );
 
   static const _scheme = ColorScheme.dark(
@@ -69,7 +70,7 @@ abstract final class AppTheme {
         scrolledUnderElevation: 0,
         centerTitle: false,
         titleSpacing: AppSpacing.screen,
-        toolbarHeight: 64,
+        toolbarHeight: AppSizes.toolbar,
         titleTextStyle: text.titleLarge,
         iconTheme: const IconThemeData(color: _text),
         actionsIconTheme: const IconThemeData(color: _muted),

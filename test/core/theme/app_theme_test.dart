@@ -39,6 +39,7 @@ void main() {
       'disabled': extra.disabled,
       'placeholder': extra.placeholder,
       'avatar': extra.avatar,
+      'on-accent-muted': extra.onAccentMuted,
     }, _documentedColors());
   });
 

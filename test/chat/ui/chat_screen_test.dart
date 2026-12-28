@@ -171,6 +171,98 @@ void main() {
     }
   });
 
+  for (final status in [MessageStatus.pending, MessageStatus.failed]) {
+    testWidgets('never goes back a day below a ${status.name} message', (
+      tester,
+    ) async {
+      await pumpChat(
+        tester,
+        messages: [
+          message('before', DateTime(2026, 5, 14, 9)),
+          message('received', DateTime(2026, 5, 15, 9)),
+          message(
+            'unsent',
+            DateTime(2026, 5, 14, 22),
+            mine: true,
+            status: status,
+          ),
+          message(
+            'later',
+            DateTime(2026, 5, 15, 10),
+            mine: true,
+            status: MessageStatus.pending,
+          ),
+        ],
+      );
+
+      expect(find.text('Yesterday'), findsOneWidget);
+      expect(find.text('Today'), findsOneWidget);
+      expect(
+        top(tester, find.text('Yesterday')),
+        lessThan(top(tester, find.text('Today'))),
+      );
+    });
+  }
+
+  TextStyle styleOf(WidgetTester tester, Finder text) => tester
+      .widget<RichText>(
+        find.descendant(of: text, matching: find.byType(RichText)),
+      )
+      .text
+      .style!;
+
+  testWidgets('styles the app bar as designed', (tester) async {
+    await pumpChat(tester, messages: const []);
+
+    final name = styleOf(
+      tester,
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text('Sam Rivera'),
+      ),
+    );
+    expect(name.fontFamily, 'Figtree');
+    expect(name.fontSize, 17);
+    expect(name.fontWeight, FontWeight.w700);
+    final shape = tester.widget<AppBar>(find.byType(AppBar)).shape! as Border;
+    expect(shape.bottom.color, const Color(0xff1c1e2b));
+    expect(tester.getSize(find.byType(AppBar)).height, 64);
+  });
+
+  testWidgets('styles the day labels and bubbles as designed', (tester) async {
+    await pumpChat(
+      tester,
+      messages: [
+        message('hello', DateTime(2026, 5, 15, 9), mine: true),
+        message(
+          'refused',
+          DateTime(2026, 5, 15, 10),
+          mine: true,
+          status: MessageStatus.failed,
+        ),
+      ],
+    );
+
+    expect(styleOf(tester, find.text('Today')).fontWeight, FontWeight.w600);
+    Finder bubble(String text) =>
+        find.ancestor(of: body(text), matching: find.byType(Container)).first;
+    expect(
+      top(tester, bubble('hello')) -
+          tester.getBottomLeft(find.text('Today')).dy,
+      12,
+    );
+    final text = styleOf(tester, body('hello'));
+    expect(text.fontSize! * text.height!, 21);
+    final time = styleOf(tester, find.text('09:00'));
+    expect(time.fontSize! * time.height!, closeTo(15, 0.001));
+    expect(time.color, const Color(0xff7a4a26));
+    expect(
+      tester.getTopLeft(find.byIcon(Icons.error_outline)).dx -
+          tester.getTopRight(bubble('refused')).dx,
+      8,
+    );
+  });
+
   testWidgets('shows times in 24 hours as HH:mm', (tester) async {
     await pumpChat(
       tester,

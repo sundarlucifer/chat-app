@@ -28,7 +28,7 @@ class ChatScreen extends StatelessWidget {
         final name = state.peerName;
         final messages = state.messages;
         return Scaffold(
-          appBar: _appBar(context, name),
+          appBar: _ChatAppBar(name: name),
           body: SafeArea(
             top: false,
             child: Column(
@@ -55,13 +55,28 @@ class ChatScreen extends StatelessWidget {
       },
     ),
   );
+}
 
-  PreferredSizeWidget _appBar(BuildContext context, String? name) {
+/// The friend's avatar and display name, once known.
+class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const new({required this.name});
+
+  final String? name;
+
+  static const double _nameSize = 17;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(AppSizes.toolbar);
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    const nameSize = 18.0;
+    final name = this.name;
     return AppBar(
       titleSpacing: 0,
-      shape: Border(bottom: BorderSide(color: theme.colorScheme.outline)),
+      shape: Border(
+        bottom: BorderSide(color: theme.colorScheme.surfaceContainer),
+      ),
       title: name == null
           ? null
           : Row(
@@ -75,9 +90,8 @@ class ChatScreen extends StatelessWidget {
                   child: Text(
                     name,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.headlineMedium!.copyWith(
-                      fontSize: nameSize,
-                      fontVariations: const [FontVariation('opsz', nameSize)],
+                    style: theme.textTheme.labelLarge!.copyWith(
+                      fontSize: _nameSize,
                     ),
                   ),
                 ),

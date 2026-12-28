@@ -21,13 +21,28 @@ class MessageList extends StatelessWidget {
   static const double _sameSenderGap = 4;
   static const double _senderGap = 12;
   static const double _aboveDay = 16;
-  static const double _belowDay = 14;
+  static const double _belowDay = 12;
 
-  static bool _sameDay(DateTime a, DateTime b) => DateUtils.isSameDay(a, b);
+  /// The indexes of [messages] that start a day. Unsent messages are last and
+  /// keep the time they were written, so an earlier day can follow a later one
+  /// and gets no separator.
+  Set<int> _dayStarts() {
+    final starts = <int>{};
+    DateTime? latest;
+    for (final (index, message) in messages.indexed) {
+      final day = DateUtils.dateOnly(message.createdAt);
+      if (latest == null || day.isAfter(latest)) {
+        starts.add(index);
+        latest = day;
+      }
+    }
+    return starts;
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final dayStarts = _dayStarts();
     // Reversed, so that it starts at the newest and a short chat sits low.
     return ListView.builder(
       reverse: true,
@@ -36,14 +51,11 @@ class MessageList extends StatelessWidget {
       itemBuilder: (context, index) {
         final at = messages.length - 1 - index;
         final message = messages[at];
-        final previous = at == 0 ? null : messages[at - 1];
-        final newDay =
-            previous == null ||
-            !_sameDay(previous.createdAt, message.createdAt);
+        final newDay = dayStarts.contains(at);
         final mine = message.senderId != peerId;
         final gap = newDay
             ? _belowDay
-            : previous.senderId == message.senderId
+            : messages[at - 1].senderId == message.senderId
             ? _sameSenderGap
             : _senderGap;
         return Column(
@@ -57,7 +69,7 @@ class MessageList extends StatelessWidget {
                   dayLabel(context, message.createdAt),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.labelSmall!.copyWith(
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),

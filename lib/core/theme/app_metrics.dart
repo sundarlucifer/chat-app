@@ -12,6 +12,12 @@ abstract final class AppSpacing {
   static const double buttonTop = 24;
 }
 
+/// Shared sizes from `design/tokens.md`, in dp.
+abstract final class AppSizes {
+  /// Height of an app bar.
+  static const double toolbar = 64;
+}
+
 /// Shared shapes from `design/tokens.md`.
 abstract final class AppRadii {
   static const double input = 16;

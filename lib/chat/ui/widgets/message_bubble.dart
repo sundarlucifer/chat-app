@@ -1,5 +1,6 @@
 import 'package:chat_app/chat/data/chat_message.dart';
 import 'package:chat_app/chat/ui/message_times.dart';
+import 'package:chat_app/core/theme/app_colors.dart';
 import 'package:chat_app/core/theme/app_metrics.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,9 +22,11 @@ class MessageBubble extends StatelessWidget {
   static const double _maxWidth = 280;
   static const double _metaGap = 10;
   static const double _metaSize = 11;
-  static const double _metaLineHeight = 16;
+  static const double _metaLineHeight = 15;
+  static const double _textSize = 15;
+  static const double _textLineHeight = 21;
   static const double _iconSize = 13;
-  static const double _failedGap = 12;
+  static const double _failedGap = 8;
 
   @override
   Widget build(BuildContext context) {
@@ -31,10 +34,11 @@ class MessageBubble extends StatelessWidget {
     final scheme = theme.colorScheme;
     final text = theme.textTheme.titleSmall!.copyWith(
       fontWeight: FontWeight.w400,
+      height: _textLineHeight / _textSize,
       color: mine ? scheme.onPrimary : scheme.onSurface,
     );
     final metaColor = mine
-        ? scheme.onPrimary.withValues(alpha: 0.7)
+        ? theme.extension<AppColors>()!.onAccentMuted
         : scheme.onSurfaceVariant;
     final metaStyle = theme.textTheme.labelSmall!.copyWith(
       fontWeight: FontWeight.w400,
