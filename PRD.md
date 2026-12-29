@@ -384,7 +384,7 @@ Recorded in `ALIGNMENT.md`: pointer mechanics and unread count (Q66), "Seen" lab
 Rules that apply to every feature. Stories (Step 3) should reference this section instead of repeating it, and the agent review (Q39) checks them on every PR.
 
 ### 4.1 Platform and environments (Q2, Q3, Q4, Q42)
-- Android 10 (API 29) and up, portrait use. Development and QA run on two API 34 Google Play emulators against local Supabase (Docker), reached at `10.0.2.2`.
+- Android 10 (API 29) and up, portrait use. QA runs on two API 34 Google Play emulators, and the automated milestone test on one, against local Supabase (Docker), reached at `10.0.2.2`.
 - A local/hosted environment switch exists from the first ticket (build flavor or `--dart-define`), covering the Supabase URL and anon key and the Firebase config. Secrets and the release signing key are never committed.
 - The deploy milestone is part of v1: hosted Supabase project, SMTP for codes (Q6), signed release APK, then the real-phone checklist (Q4), including background push, before the friend is invited. The signing key is reused so updates install over the old version.
 - The hosted project's `auth.email.otp_expiry` is verified at deploy (3.1).
@@ -426,7 +426,7 @@ Rules that apply to every feature. Stories (Step 3) should reference this sectio
 ### 4.8 Testing and delivery (Q37-Q41)
 - TDD is the working method: a failing test comes first. CI runs tests and an 80% line coverage gate on hand-written Dart, with generated files excluded.
 - Every RLS policy and DB function has a pgTAP test, and the Edge Function has Deno tests (Q38).
-- One ticket per session, one branch and PR per ticket, tickets are GitHub Issues closed by their PR. The agent opens the PR and stops. An advisory review runs in a separate session, and the user merges (Q39-Q41).
+- One branch and PR per ticket, tickets are GitHub Issues closed by their PR. A milestone run takes them one at a time: fresh agents implement and review, and the PR is merged automatically once the review approves it and CI is green (Q39-Q41).
 - Anything that can't be checked on an emulator (killed-app push, OEM battery behavior, real network switching, API 29 and pre-13 permission paths) belongs on the real-phone checklist (Q3, Q4), not in a ticket's acceptance criteria.
 
 ### Acceptance criteria

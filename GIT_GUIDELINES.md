@@ -37,6 +37,8 @@ Refs: S-12
 ## Merging
 
 - Open a PR per branch and **squash merge** into `main`.
+- `main` requires the `flutter` and `database` checks.
+- In a milestone run, only the orchestrator merges, and only with `dart run tool/merge_pr.dart <n>`, which checks the review verdict and CI. Never merge another way if it refuses. The user merges everything else.
 - The PR title must be a valid Conventional Commit subject, since it becomes the commit on `main`.
 - The squash commit subject must end with the PR number, e.g. `feat(auth): add email verification (#12)`. Merge with GitHub's default title, which appends it; if overriding with `gh pr merge --subject`, add ` (#<n>)` yourself.
 - The PR description lists assumptions made for ambiguous specs (see `CLAUDE.md`).
