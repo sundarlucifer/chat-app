@@ -13,4 +13,5 @@ Edit and Write are only for throwaway probes under `$TMPDIR`.
 The machine has 7.6 GB of RAM: run one heavy task at a time and stop what you
 started.
 
-Report the verdict and the comment link, briefly.
+Report only the verdict line, the comment link, and one line per blocking
+finding.

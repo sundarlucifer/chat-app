@@ -43,7 +43,7 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Considered:** local + Tailscale (machine on all week), same Wi-Fi only (push/mobile data untested), cloud from day one (contradicts stack), making the deploy a separate optional release.
 
 ### Q3. QA devices
-**Decision:** Two emulators during development and QA. Minimum supported Android is 10 (API 29). Both emulators run API 34 (Google Play images) and reach local Supabase at 10.0.2.2 through a local/hosted environment switch.
+**Decision:** Two emulators for the user's QA. The automated test at the end of a milestone run uses one, with the second user scripted through the API, because of the machine's memory. Minimum supported Android is 10 (API 29). The emulators run API 34 (Google Play images) and reach local Supabase at 10.0.2.2 through a local/hosted environment switch.
 **Implications:** push testing needs Google Play system images; OEM battery optimizations and real network switching won't be exercised; neither will the API 29 minimum or the pre-Android-13 path without a notification permission.
 **Considered:** phone + emulator, two physical phones.
 
@@ -213,14 +213,14 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Considered:** gating logic layers only, Dart coverage without backend tests.
 
 ### Q39. Git and review flow
-**Decision:** Public GitHub repo (changed from private during step 3). One branch and PR per ticket; CI runs tests and the coverage gate; an advisory agent code review, started by the user in a separate fresh session, with findings as PR comments; the user decides and merges.
-**Implications:** the user does git init and creates the repo (with `gh` access) before step 3, since tickets are GitHub Issues (Q41). Code, docs and issues are publicly readable, so secrets, keys and Firebase config files stay out of git. CI and the coverage gate belong in the first tickets.
-**Considered:** a private repo, auto-merge, local branches only, committing to main.
+**Decision:** Public GitHub repo (changed from private during step 3). One branch and PR per ticket; CI runs tests and the coverage gate; an agent reviews the code in a fresh session, with findings and a fixed verdict line as a PR comment. In a milestone run, a PR is squash-merged automatically by `tool/merge_pr.dart` once the latest review from the user's account approves its head commit and the required `flutter` and `database` checks are green. The user merges PRs made outside a run and PRs that change the merge gate itself.
+**Implications:** the user does git init and creates the repo (with `gh` access) before step 3, since tickets are GitHub Issues (Q41). Code, docs and issues are publicly readable, so secrets, keys and Firebase config files stay out of git. CI and the coverage gate belong in the first tickets. Agents post from the user's account, so the verdict shows that a review happened, not that the user did it.
+**Considered:** a private repo, the user merging every PR, local branches only, committing to main.
 
 ### Q40. Agent autonomy during implementation
-**Decision:** One ticket per session. The agent does one ticket, opens the PR and stops; the user merges and starts the next.
-**Implications:** each ticket must be self-contained enough for a fresh session to pick up.
-**Considered:** working only unblocked tickets, stacked PRs.
+**Decision:** The user starts a milestone run; it takes the milestone's tickets one at a time, each implemented and reviewed by fresh agents and merged before the next is branched from `main`. A major design choice the spec leaves open is made by a decision agent, recorded on the ticket as unapproved, and listed for the user in the milestone's follow-up issue. A choice that contradicts this file, needs secrets, accounts or money, or destroys data waits for the user. The run ends with the follow-up issue and an emulator test of `main`.
+**Implications:** each ticket must be self-contained enough for a fresh session to pick up. A rejected decision is changed in a later ticket, which is cheap for the schema only until the hosted deploy (Q2).
+**Considered:** the user merging and starting every ticket, stacked PRs, skipping tickets with open decisions.
 
 ### Q41. Where tickets live
 **Decision:** GitHub Issues, one per ticket, closed by its PR.

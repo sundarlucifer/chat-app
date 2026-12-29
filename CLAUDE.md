@@ -33,7 +33,7 @@ review or re-review a PR.
 - Step 2. PRD (user + agent): write down what we're building, including every screen and its states
 - Step 2.5. Design (user + agent): agent builds HTML mockups in `design/`, renders PNGs and writes `design/tokens.md`; user reviews
 - Step 3. Stories (user + agent): split the PRD into small tasks; needs the designs first
-- Step 4. Implement (agent, AFK): write code with tests
+- Step 4. Implement (agent, AFK): write code with tests. `/milestone` runs a whole milestone: implement, review, merge, follow-up issue, emulator test
 - Step 5. QA (user): manual testing
 
 The user starts each step with their own prompt. Don't move to the next step unprompted.
@@ -55,7 +55,8 @@ Applies to implementation sessions (Step 4).
 ## Handling ambiguity
 If the spec is ambiguous, pick the simplest option consistent with
 `ALIGNMENT.md`, state the assumption in the PR description, and don't stop to
-ask unless the choice affects the database schema or is hard to reverse.
+ask. If the choice affects the database schema or is hard to reverse, ask the
+user; in a milestone run, use the `decision-maker` agent instead.
 
 ## Stack
 - Flutter, Android first; web build for development only (Q78)
