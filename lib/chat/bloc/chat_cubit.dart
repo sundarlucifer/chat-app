@@ -6,6 +6,7 @@ import 'package:chat_app/chat/data/chat_message.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
+import 'package:chat_app/push/data/notification_repository.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 /// The chat with one friend. Opening it only reads the cache: the server has no
@@ -14,10 +15,14 @@ class ChatCubit extends Cubit<ChatState> {
   new({
     required MessagesRepository messages,
     required FriendsRepository friends,
+    required this._notifications,
     required String peerId,
+    String? peerName,
   }) : _repository = messages,
+       _friends = friends,
        _peerId = peerId,
-       super(const ChatState()) {
+       _openedByNotification = peerName != null,
+       super(ChatState(peerName: peerName)) {
     _messages = messages.watchMessages(peerId).listen(_onMessages);
     _lists = friends.watchLists().listen((lists) => _onLists(lists, peerId));
     _name = messages.watchPeerName(peerId).listen(_onCachedName);
@@ -26,6 +31,8 @@ class ChatCubit extends Cubit<ChatState> {
   }
 
   final MessagesRepository _repository;
+  final FriendsRepository _friends;
+  final NotificationRepository _notifications;
   final String _peerId;
   late final StreamSubscription<List<ChatMessage>> _messages;
   late final StreamSubscription<FriendLists?> _lists;
@@ -40,7 +47,13 @@ class ChatCubit extends Cubit<ChatState> {
 
   /// The newest message's sequence number while the list is at the bottom.
   int? _bottomSeq;
+
+  /// Only a notification's route names the partner. They were a friend when it
+  /// was sent, so the lists cached on opening may just be behind.
+  final bool _openedByNotification;
+  bool _listsSeen = false;
   bool _inView = false;
+  bool _onScreen = false;
 
   /// [seq] is the highest one on screen while the list is at the bottom, and
   /// null while it is scrolled up.
@@ -48,6 +61,16 @@ class ChatCubit extends Cubit<ChatState> {
     if (seq == _bottomSeq) return;
     _bottomSeq = seq;
     _markRead();
+  }
+
+  /// Whether the chat is on screen and the app in the foreground, online or
+  /// not. Coming to be so cancels its notification (Q28).
+  void setOnScreen({required bool value}) {
+    if (value == _onScreen) return;
+    _onScreen = value;
+    if (!value) return;
+    final chatId = _repository.conversationIdWith(_peerId);
+    if (chatId != null) unawaited(_notifications.cancelChat(chatId));
   }
 
   /// Whether the chat is on screen, the app in the foreground and online.
@@ -132,11 +155,18 @@ class ChatCubit extends Cubit<ChatState> {
       emit(state.copyWith(peerName: _friendName ?? _cachedName));
 
   void _onLists(FriendLists? lists, String peerId) {
+    final first = !_listsSeen;
+    _listsSeen = true;
     // Nothing cached says nothing about the friendship.
     if (lists == null) return;
     final friend = lists.friends
         .where((friend) => friend.id == peerId)
         .firstOrNull;
+    if (friend == null && first && _openedByNotification) {
+      // The lists this caches say for certain.
+      unawaited(_refreshFriends());
+      return;
+    }
     _friendName = friend?.displayName ?? _friendName;
     emit(
       state.copyWith(
@@ -145,6 +175,15 @@ class ChatCubit extends Cubit<ChatState> {
         isFriend: friend != null,
       ),
     );
+  }
+
+  Future<void> _refreshFriends() async {
+    try {
+      await _friends.refresh();
+    } on Object catch (error, stackTrace) {
+      // Offline, or refused by the server; the catch-up tries again.
+      if (!isClosed) addError(error, stackTrace);
+    }
   }
 
   @override

@@ -7,8 +7,10 @@ import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/db/app_database.dart';
 import 'package:chat_app/core/router/app_router.dart';
+import 'package:chat_app/core/router/notification_tap_router.dart';
 import 'package:chat_app/core/theme/app_theme.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
+import 'package:chat_app/push/data/notification_repository.dart';
 import 'package:chat_app/push/data/push_repository.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -23,6 +25,7 @@ class ChatApp extends StatefulWidget {
     required this.friends,
     required this.messages,
     required this.push,
+    required this.notifications,
     super.key,
   });
 
@@ -33,6 +36,7 @@ class ChatApp extends StatefulWidget {
   final FriendsRepository friends;
   final MessagesRepository messages;
   final PushRepository push;
+  final NotificationRepository notifications;
 
   @override
   State<ChatApp> createState() => _ChatAppState();
@@ -41,6 +45,7 @@ class ChatApp extends StatefulWidget {
 class _ChatAppState extends State<ChatApp> {
   late final GoRouter _router = createRouter(auth: widget.auth);
   late final StreamSubscription<void> _sessionExpired;
+  late final NotificationTapRouter _taps;
 
   @override
   void initState() {
@@ -49,11 +54,17 @@ class _ChatAppState extends State<ChatApp> {
     _sessionExpired = widget.auth.sessionExpired.listen(
       (_) => _router.refresh(),
     );
+    _taps = NotificationTapRouter(
+      router: _router,
+      auth: widget.auth,
+      taps: widget.notifications.watchTaps(),
+    );
   }
 
   @override
   void dispose() {
     unawaited(_sessionExpired.cancel());
+    unawaited(_taps.dispose());
     _router.dispose();
     super.dispose();
   }
@@ -69,6 +80,7 @@ class _ChatAppState extends State<ChatApp> {
         RepositoryProvider.value(value: widget.friends),
         RepositoryProvider.value(value: widget.messages),
         RepositoryProvider.value(value: widget.push),
+        RepositoryProvider.value(value: widget.notifications),
       ],
       child: BlocProvider(
         create: (_) => ConnectivityCubit(widget.connectivity),

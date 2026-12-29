@@ -11,6 +11,7 @@ import 'package:mocktail/mocktail.dart';
 
 import '../../helpers/mock_friends_repository.dart';
 import '../../helpers/mock_messages_repository.dart';
+import '../../helpers/mock_notification_repository.dart';
 
 void main() {
   const sam = FriendUser(id: 'sam', username: 'sam_r', displayName: 'Sam Rio');
@@ -28,6 +29,7 @@ void main() {
 
   late MockMessagesRepository messages;
   late MockFriendsRepository friends;
+  late MockNotificationRepository notifications;
   late StreamController<List<ChatMessage>> chat;
   late StreamController<FriendLists?> lists;
   late StreamController<ChatHistory> history;
@@ -35,6 +37,7 @@ void main() {
   setUp(() {
     messages = MockMessagesRepository();
     friends = MockFriendsRepository();
+    notifications = MockNotificationRepository();
     chat = StreamController();
     lists = StreamController();
     history = StreamController();
@@ -47,6 +50,7 @@ void main() {
     final cubit = ChatCubit(
       messages: messages,
       friends: friends,
+      notifications: notifications,
       peerId: 'sam',
     );
     addTearDown(cubit.close);
@@ -335,10 +339,44 @@ void main() {
     await expectLater(create().discard('m1'), completes);
   });
 
+  test('starts with the name it was opened with', () {
+    final cubit = ChatCubit(
+      messages: messages,
+      friends: friends,
+      notifications: notifications,
+      peerId: 'sam',
+      peerName: 'Sam Rio',
+    );
+    addTearDown(cubit.close);
+
+    expect(cubit.state.peerName, 'Sam Rio');
+  });
+
+  test('cancels the notification each time the chat comes on screen', () {
+    when(() => messages.conversationIdWith('sam')).thenReturn('c');
+    final cubit = create()
+      ..setOnScreen(value: true)
+      ..setOnScreen(value: true);
+    verify(() => notifications.cancelChat('c')).called(1);
+
+    cubit
+      ..setOnScreen(value: false)
+      ..setOnScreen(value: true);
+
+    verify(() => notifications.cancelChat('c')).called(1);
+  });
+
+  test('cancels nothing for a friend with no conversation', () {
+    create().setOnScreen(value: true);
+
+    verifyNever(() => notifications.cancelChat(any()));
+  });
+
   test('stops listening when closed', () async {
     final cubit = ChatCubit(
       messages: messages,
       friends: friends,
+      notifications: notifications,
       peerId: 'sam',
     );
 
@@ -347,5 +385,78 @@ void main() {
     expect(chat.hasListener, isFalse);
     expect(history.hasListener, isFalse);
     expect(lists.hasListener, isFalse);
+  });
+
+  group('opened with a name, by a notification', () {
+    ChatCubit fromNotification() {
+      final cubit = ChatCubit(
+        messages: messages,
+        friends: friends,
+        notifications: notifications,
+        peerId: 'sam',
+        peerName: 'Sam Rio',
+      );
+      addTearDown(cubit.close);
+      return cubit;
+    }
+
+    setUp(() => when(friends.refresh).thenAnswer((_) async {}));
+
+    test('fetches the lists when the cached ones lack them', () async {
+      final cubit = fromNotification();
+
+      lists.add(const FriendLists());
+      await pumpEventQueue();
+      expect(cubit.state.isFriend, isNull);
+      verify(friends.refresh).called(1);
+
+      lists.add(const FriendLists(friends: [sam]));
+      await pumpEventQueue();
+      expect(cubit.state.isFriend, isTrue);
+    });
+
+    test('turns read-only if later lists lack them too', () async {
+      final cubit = fromNotification();
+
+      lists
+        ..add(const FriendLists())
+        ..add(const FriendLists());
+      await pumpEventQueue();
+
+      expect(cubit.state.isReadOnly, isTrue);
+      verify(friends.refresh).called(1);
+    });
+
+    test('takes the first lists after none were cached', () async {
+      final cubit = fromNotification();
+
+      lists
+        ..add(null)
+        ..add(const FriendLists());
+      await pumpEventQueue();
+
+      expect(cubit.state.isReadOnly, isTrue);
+    });
+
+    test('stays writable when the lists cannot be fetched', () async {
+      when(friends.refresh)
+          .thenAnswer((_) async => throw const NetworkException());
+      final cubit = fromNotification();
+
+      lists.add(const FriendLists());
+      await pumpEventQueue();
+
+      expect(cubit.state.isReadOnly, isFalse);
+    });
+
+    test('fetches nothing when the cached lists have them', () async {
+      final cubit = fromNotification();
+
+      lists.add(const FriendLists(friends: [sam]));
+      await pumpEventQueue();
+
+      expect(cubit.state.isFriend, isTrue);
+      verifyNever(friends.refresh);
+    });
   });
 }

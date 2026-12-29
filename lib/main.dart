@@ -38,6 +38,7 @@ Future<void> main() async {
       friends: FriendsRepository(supabase, connectivity, database),
       messages: MessagesRepository(supabase, connectivity, database),
       push: push,
+      notifications: createNotificationRepository(),
     ),
   );
 }

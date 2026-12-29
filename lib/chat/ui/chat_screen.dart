@@ -14,14 +14,23 @@ import 'package:chat_app/core/widgets/initials_avatar.dart';
 import 'package:chat_app/core/widgets/loading_view.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
+import 'package:chat_app/push/data/notification_repository.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The chat with one friend.
 class ChatScreen extends StatelessWidget {
-  const new({required this.peerId, required this.onUnfriend, super.key});
+  const new({
+    required this.peerId,
+    required this.onUnfriend,
+    this.peerName,
+    super.key,
+  });
 
   final String peerId;
+
+  /// Their name from a tapped notification, shown until the cache has one.
+  final String? peerName;
 
   /// Asks before unfriending, from the app bar's menu. Comes from the router,
   /// as it belongs to the friends feature.
@@ -32,7 +41,9 @@ class ChatScreen extends StatelessWidget {
     create: (context) => ChatCubit(
       messages: context.read<MessagesRepository>(),
       friends: context.read<FriendsRepository>(),
+      notifications: context.read<NotificationRepository>(),
       peerId: peerId,
+      peerName: peerName,
     ),
     child: _InViewReporter(
       child: BlocBuilder<ChatCubit, ChatState>(
@@ -96,13 +107,15 @@ class _InViewReporterState extends State<_InViewReporter> {
 
   void _report() {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
-    context.read<ChatCubit>().setInView(
-      value:
-          (ModalRoute.isCurrentOf(context) ?? true) &&
-          EnclosingRoute.isCurrentOf(context) &&
-          (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
-          context.read<SyncCubit>().state == SyncStatus.online,
-    );
+    final onScreen =
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        EnclosingRoute.isCurrentOf(context) &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed);
+    context.read<ChatCubit>()
+      ..setOnScreen(value: onScreen)
+      ..setInView(
+        value: onScreen && context.read<SyncCubit>().state == SyncStatus.online,
+      );
   }
 
   @override

@@ -83,6 +83,13 @@ class MessagesRepository {
         .asyncMap((_) => _database.transaction(() => _readChats(userId)));
   }
 
+  /// The ID of the signed-in account's chat with [peerId], or null without a
+  /// session.
+  String? conversationIdWith(String peerId) {
+    final userId = _client.auth.currentUser?.id;
+    return userId == null ? null : conversationId(userId, peerId);
+  }
+
   /// The cached display name of [peerId], a friend or not, or null.
   Stream<String?> watchPeerName(String peerId) {
     final userId = _client.auth.currentUser?.id;

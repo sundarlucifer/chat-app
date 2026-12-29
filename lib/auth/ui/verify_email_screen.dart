@@ -119,45 +119,48 @@ class _VerifyEmailFormState extends State<_VerifyEmailForm> {
           _ => null,
         };
 
-        return AuthScaffold(
-          step: 'Step 2 of 3',
-          onBack: _back,
-          title: 'Check your email',
-          subtitle: 'Enter the 6-digit code we sent to',
-          highlight: _cubit.email,
-          children: [
-            if (notice != null) AuthNotice(child: notice),
-            CodeInput(
-              controller: _code,
-              focusNode: _focus,
-              length: VerifyEmailCubit.codeLength,
-              enabled: !offline,
-              readOnly: state.busy,
-              hasError: rejected,
-              onChanged: (_) => _cubit.codeChanged(),
-              onSubmitted: _submit,
-            ),
-            const SizedBox(height: 2),
-            ResendRow(
-              secondsLeft: state.resendIn,
-              onResend: offline || state.busy ? null : _resend,
-            ),
-            const SizedBox(height: AppSpacing.buttonTop - 14),
-            ValueListenableBuilder(
-              valueListenable: _code,
-              builder: (context, value, _) => AppButton.primary(
-                label: 'Verify',
-                inProgress: status == VerifyEmailStatus.submitting,
-                onPressed:
-                    offline ||
-                        rejected ||
-                        state.busy ||
-                        value.text.length < VerifyEmailCubit.codeLength
-                    ? null
-                    : _submit,
+        return PopScope(
+          canPop: !state.busy,
+          child: AuthScaffold(
+            step: 'Step 2 of 3',
+            onBack: _back,
+            title: 'Check your email',
+            subtitle: 'Enter the 6-digit code we sent to',
+            highlight: _cubit.email,
+            children: [
+              if (notice != null) AuthNotice(child: notice),
+              CodeInput(
+                controller: _code,
+                focusNode: _focus,
+                length: VerifyEmailCubit.codeLength,
+                enabled: !offline,
+                readOnly: state.busy,
+                hasError: rejected,
+                onChanged: (_) => _cubit.codeChanged(),
+                onSubmitted: _submit,
               ),
-            ),
-          ],
+              const SizedBox(height: 2),
+              ResendRow(
+                secondsLeft: state.resendIn,
+                onResend: offline || state.busy ? null : _resend,
+              ),
+              const SizedBox(height: AppSpacing.buttonTop - 14),
+              ValueListenableBuilder(
+                valueListenable: _code,
+                builder: (context, value, _) => AppButton.primary(
+                  label: 'Verify',
+                  inProgress: status == VerifyEmailStatus.submitting,
+                  onPressed:
+                      offline ||
+                          rejected ||
+                          state.busy ||
+                          value.text.length < VerifyEmailCubit.codeLength
+                      ? null
+                      : _submit,
+                ),
+              ),
+            ],
+          ),
         );
       },
     );

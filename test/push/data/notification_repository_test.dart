@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:chat_app/core/logging/app_logger.dart';
 import 'package:chat_app/core/theme/app_theme.dart';
 import 'package:chat_app/push/data/notification_repository.dart';
+import 'package:chat_app/push/data/notification_tap.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -32,6 +33,7 @@ void main() {
 
   setUpAll(() {
     registerFallbackValue(const AndroidNotificationChannel('id', 'name'));
+    registerFallbackValue(const AndroidInitializationSettings('icon'));
   });
 
   setUp(() {
@@ -63,13 +65,14 @@ void main() {
     ),
   ).thenAnswer((_) => answer());
 
-  NotificationRepository repository() {
+  NotificationRepository repository({bool supported = true}) {
     return NotificationRepository(
       plugin,
       lockScreen,
       signedInUserId: () async => signedIn,
       wait: (duration) async => waits.add(duration),
       logger: AppLogger(sink: (message, _) => logged.add(message)),
+      supported: supported,
     );
   }
 
@@ -328,5 +331,110 @@ void main() {
 
     expect(logged, ['pushNotificationFailed: PlatformException']);
     verifyZeroInteractions(lockScreen);
+  });
+
+  group('taps', () {
+    final payload = jsonEncode({
+      'type': 'friend_request',
+      'recipient_id': 'me',
+      'sender_id': 'sam',
+      'sender_name': 'Sam Rio',
+    });
+    NotificationResponse response(String? payload) => NotificationResponse(
+      notificationResponseType: NotificationResponseType.selectedNotification,
+      payload: payload,
+    );
+
+    late DidReceiveNotificationResponseCallback onResponse;
+
+    setUp(() {
+      when(
+        () => plugin.initialize(
+          settings: any(named: 'settings'),
+          onDidReceiveNotificationResponse: any(
+            named: 'onDidReceiveNotificationResponse',
+          ),
+        ),
+      ).thenAnswer((invocation) async {
+        onResponse =
+            invocation.namedArguments[#onDidReceiveNotificationResponse]
+                as DidReceiveNotificationResponseCallback;
+        return true;
+      });
+      when(plugin.getNotificationAppLaunchDetails)
+          .thenAnswer((_) async => null);
+    });
+
+    Future<List<NotificationTap>> listen(
+      NotificationRepository repository,
+    ) async {
+      final taps = <NotificationTap>[];
+      final subscription = repository.watchTaps().listen(taps.add);
+      addTearDown(subscription.cancel);
+      await pumpEventQueue();
+      return taps;
+    }
+
+    test('come through while the app runs, unreadable ones not', () async {
+      final taps = await listen(repository());
+
+      onResponse(response(payload));
+      onResponse(response('not json'));
+      onResponse(response(null));
+      await pumpEventQueue();
+
+      expect(taps, const [FriendTap(recipientId: 'me')]);
+    });
+
+    test('start with the one that launched the app', () async {
+      when(plugin.getNotificationAppLaunchDetails).thenAnswer(
+        (_) async => NotificationAppLaunchDetails(
+          true,
+          notificationResponse: response(payload),
+        ),
+      );
+
+      expect(await listen(repository()), const [FriendTap(recipientId: 'me')]);
+    });
+
+    test('leave out a launch that no notification caused', () async {
+      when(plugin.getNotificationAppLaunchDetails).thenAnswer(
+        (_) async => NotificationAppLaunchDetails(
+          false,
+          notificationResponse: response(payload),
+        ),
+      );
+
+      expect(await listen(repository()), isEmpty);
+    });
+
+    test('log a plugin that fails', () async {
+      when(plugin.getNotificationAppLaunchDetails)
+          .thenThrow(PlatformException(code: 'no'));
+
+      expect(await listen(repository()), isEmpty);
+      expect(logged, hasLength(1));
+    });
+
+    test('are none in a browser', () async {
+      expect(await listen(repository(supported: false)), isEmpty);
+      await repository(supported: false).cancelChat('c');
+
+      verifyZeroInteractions(plugin);
+    });
+  });
+
+  test('cancels the notification of a chat', () async {
+    when(
+      () => plugin.cancel(
+        id: any(named: 'id'),
+        tag: any(named: 'tag'),
+      ),
+    ).thenAnswer((_) async {});
+
+    await repository().cancelChat('c');
+
+    verify(() => plugin.cancel(id: NotificationRepository.idFor('c'), tag: 'c'))
+        .called(1);
   });
 }

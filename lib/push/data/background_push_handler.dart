@@ -15,18 +15,20 @@ Future<void> startNotifications() async {
   // A browser build has no push (Q78).
   if (kIsWeb) return;
   FirebaseMessaging.onBackgroundMessage(showBackgroundPush);
-  await _notifications().createChannels();
+  await createNotificationRepository().createChannels();
 }
 
 /// Runs in an isolate of its own, which shares nothing with the app's.
 @pragma('vm:entry-point')
 Future<void> showBackgroundPush(RemoteMessage message) async {
   DartPluginRegistrant.ensureInitialized();
-  await _notifications().show(message.data);
+  await createNotificationRepository().show(message.data);
 }
 
-NotificationRepository _notifications() => NotificationRepository(
+/// The notifications of this device, in the app or in the background isolate.
+NotificationRepository createNotificationRepository() => NotificationRepository(
   AndroidFlutterLocalNotificationsPlugin(),
   const LockScreenVersion(),
   signedInUserId: () => storedUserId(AppConfig.fromEnvironment().supabaseUrl),
+  supported: !kIsWeb,
 );

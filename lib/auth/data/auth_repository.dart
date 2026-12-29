@@ -114,6 +114,9 @@ class AuthRepository {
   /// The address of the signed-in account, or null when signed out.
   String? get signedInEmail => _client.auth.currentUser?.email;
 
+  /// The ID of the signed-in account, or null without a session.
+  String? get signedInUserId => _client.auth.currentUser?.id;
+
   /// Whether the signed-in account has finished signup.
   ///
   /// Once it is known to have, the answer comes from this device and needs no
