@@ -22,6 +22,9 @@ import 'package:chat_app/friends/ui/friends_tab.dart';
 import 'package:chat_app/friends/ui/friends_tab_icon.dart';
 import 'package:chat_app/friends/ui/unfriend_dialog.dart';
 import 'package:chat_app/push/data/push_repository.dart';
+import 'package:chat_app/push/ui/notification_permission_ask.dart';
+import 'package:chat_app/push/ui/notification_permission_screen.dart';
+import 'package:chat_app/push/ui/notifications_off_row.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -122,15 +125,21 @@ GoRouter createRouter({
       routes: [
         GoRoute(
           path: AppRoutes.home,
-          builder: (context, state) => FriendActionsScope(
-            child: HomeScreen(
-              showsFriends:
-                  state.uri.queryParameters[AppRoutes.tabParameter] ==
-                  AppRoutes.friendsTab,
-              friendsTab: const FriendsTab(),
-              friendsIcon: const FriendsTabIcon(),
-            ),
-          ),
+          builder: (context, state) {
+            final showsFriends =
+                state.uri.queryParameters[AppRoutes.tabParameter] ==
+                AppRoutes.friendsTab;
+            return FriendActionsScope(
+              child: NotificationPermissionAsk(
+                onChats: !showsFriends,
+                child: HomeScreen(
+                  showsFriends: showsFriends,
+                  friendsTab: const FriendsTab(),
+                  friendsIcon: const FriendsTabIcon(),
+                ),
+              ),
+            );
+          },
         ),
         GoRoute(
           path: AppRoutes.chat,
@@ -144,7 +153,12 @@ GoRouter createRouter({
     ),
     GoRoute(
       path: AppRoutes.settings,
-      builder: (context, state) => const SettingsScreen(),
+      builder: (context, state) =>
+          const SettingsScreen(notificationsRow: NotificationsOffRow()),
+    ),
+    GoRoute(
+      path: AppRoutes.notificationPermission,
+      builder: (context, state) => const NotificationPermissionScreen(),
     ),
     GoRoute(
       path: AppRoutes.addFriend,

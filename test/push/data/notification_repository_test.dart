@@ -10,6 +10,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lock_screen_version/lock_screen_version.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockPlugin extends Mock
     implements AndroidFlutterLocalNotificationsPlugin;
@@ -65,11 +66,12 @@ void main() {
     ),
   ).thenAnswer((_) => answer());
 
-  NotificationRepository repository({bool supported = true}) {
+  NotificationRepository repository({bool supported = true, int sdk = 34}) {
     return NotificationRepository(
       plugin,
       lockScreen,
       signedInUserId: () async => signedIn,
+      sdkVersion: () async => sdk,
       wait: (duration) async => waits.add(duration),
       logger: AppLogger(sink: (message, _) => logged.add(message)),
       supported: supported,
@@ -436,5 +438,85 @@ void main() {
 
     verify(() => plugin.cancel(id: NotificationRepository.idFor('c'), tag: 'c'))
         .called(1);
+  });
+
+  group('the permission', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    void enabled({required bool value}) =>
+        when(plugin.areNotificationsEnabled).thenAnswer((_) async => value);
+
+    test('is explained on Android 13 while notifications are off', () async {
+      enabled(value: false);
+
+      expect(await repository(sdk: 33).shouldExplain(), isTrue);
+    });
+
+    test('is not explained before Android 13', () async {
+      enabled(value: false);
+
+      expect(await repository(sdk: 32).shouldExplain(), isFalse);
+    });
+
+    test('is not explained again once marked', () async {
+      enabled(value: false);
+      await repository().markExplained();
+
+      // A new instance, as after a restart.
+      expect(await repository().shouldExplain(), isFalse);
+    });
+
+    test('is never explained once it has been seen allowed', () async {
+      enabled(value: true);
+      expect(await repository().shouldExplain(), isFalse);
+
+      enabled(value: false);
+      expect(await repository().shouldExplain(), isFalse);
+    });
+
+    test('is asked for with the system prompt', () async {
+      when(plugin.requestNotificationsPermission)
+          .thenAnswer((_) async => false);
+
+      await repository().requestPermission();
+
+      verify(plugin.requestNotificationsPermission).called(1);
+    });
+
+    test('is off when notifications are disabled, on any version', () async {
+      enabled(value: false);
+      expect(await repository(sdk: 29).areOff(), isTrue);
+
+      enabled(value: true);
+      expect(await repository(sdk: 29).areOff(), isFalse);
+    });
+
+    test('opens the system notification settings', () async {
+      when(plugin.openAppNotificationSettings).thenAnswer((_) async => true);
+
+      await repository().openSettings();
+
+      verify(plugin.openAppNotificationSettings).called(1);
+    });
+
+    test('logs a failure, and then leaves the user alone', () async {
+      when(plugin.areNotificationsEnabled)
+          .thenThrow(PlatformException(code: 'no'));
+
+      expect(await repository().shouldExplain(), isFalse);
+      expect(await repository().areOff(), isFalse);
+      expect(logged, hasLength(2));
+    });
+
+    test('is left alone in a browser', () async {
+      final web = repository(supported: false);
+
+      expect(await web.shouldExplain(), isFalse);
+      expect(await web.areOff(), isFalse);
+      await web.requestPermission();
+      await web.openSettings();
+
+      verifyZeroInteractions(plugin);
+    });
   });
 }

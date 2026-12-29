@@ -8,13 +8,16 @@ import 'package:chat_app/push/data/notification_tap.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:lock_screen_version/lock_screen_version.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-/// The notifications that pushes become (PRD 3.5). Android only.
+/// The notifications that pushes become, and the permission to show them
+/// (PRD 3.5). Android only.
 class NotificationRepository {
   new(
     this._plugin,
     this._lockScreen, {
     required this._signedInUserId,
+    required this._sdkVersion,
     this._wait = Future<void>.delayed,
     this._logger = const AppLogger(),
     this._supported = true,
@@ -34,12 +37,19 @@ class NotificationRepository {
     'Friend requests',
   );
 
+  /// Device-wide, as the permission is: a log out keeps it.
+  static const _explainedKey = 'notification_permission_explained';
+
+  /// Android 13, the first version that asks for the permission.
+  static const _askingSdkVersion = 33;
+
   static const _publicAttempts = 10;
   static const _publicRetryDelay = Duration(milliseconds: 100);
 
   final AndroidFlutterLocalNotificationsPlugin _plugin;
   final LockScreenVersion _lockScreen;
   final Future<String?> Function() _signedInUserId;
+  final Future<int> Function() _sdkVersion;
   final Future<void> Function(Duration) _wait;
   final AppLogger _logger;
 
@@ -96,6 +106,52 @@ class NotificationRepository {
   Future<void> createChannels() => _logFailure(() async {
     await _plugin.createNotificationChannel(_messages);
     await _plugin.createNotificationChannel(_friendRequests);
+  });
+
+  /// Whether to explain the permission before asking for it: on Android 13+,
+  /// with notifications off, and only until [markExplained] (Q26, Q64).
+  Future<bool> shouldExplain() async {
+    var explain = false;
+    await _logFailure(() async {
+      if (!_supported || await _sdkVersion() < _askingSdkVersion) return;
+      final preferences = await SharedPreferences.getInstance();
+      if (preferences.getBool(_explainedKey) ?? false) return;
+      if (await _plugin.areNotificationsEnabled() ?? true) {
+        // Allowed already, so turning them off later is not a reason to ask.
+        await preferences.setBool(_explainedKey, true);
+        return;
+      }
+      explain = true;
+    });
+    return explain;
+  }
+
+  /// Ends the one ask: [shouldExplain] is false from now on.
+  Future<void> markExplained() => _logFailure(() async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool(_explainedKey, true);
+  });
+
+  /// Shows the system's permission prompt, and waits for the answer.
+  Future<void> requestPermission() => _logFailure(() async {
+    if (!_supported) return;
+    await _plugin.requestNotificationsPermission();
+  });
+
+  /// Whether notifications are off for the app, on any Android version.
+  Future<bool> areOff() async {
+    var off = false;
+    await _logFailure(() async {
+      if (!_supported) return;
+      off = !(await _plugin.areNotificationsEnabled() ?? true);
+    });
+    return off;
+  }
+
+  /// Opens the system's notification settings of the app.
+  Future<void> openSettings() => _logFailure(() async {
+    if (!_supported) return;
+    await _plugin.openAppNotificationSettings();
   });
 
   /// Shows the notification for a push's [data], if it is for the signed-in
