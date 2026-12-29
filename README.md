@@ -66,6 +66,7 @@ After upgrading `drift` or `sqlite3`, replace `web/drift_worker.js` and
 ```sh
 ./tool/check.sh      # format, analyze, Dart tests, coverage gate
 supabase test db     # pgTAP tests in supabase/tests, needs the stack running
+./tool/functions_test.sh  # Edge Function checks and tests, needs Deno 2.1.4
 ```
 
 `supabase db reset` rebuilds the local database from the migrations.
