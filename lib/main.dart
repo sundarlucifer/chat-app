@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:chat_app/app.dart';
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
@@ -8,6 +10,7 @@ import 'package:chat_app/core/data/supabase_backend.dart';
 import 'package:chat_app/core/db/app_database.dart';
 import 'package:chat_app/core/logging/app_logger.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
+import 'package:chat_app/push/data/push_repository.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,6 +27,8 @@ Future<void> main() async {
     hasNetwork: osHasNetwork(Connectivity()),
   );
   final database = AppDatabase.open();
+  // Not awaited: the app never waits for FCM to start.
+  if (!kIsWeb) unawaited(PushRepository.firebase().token());
   runApp(
     ChatApp(
       config: config,
