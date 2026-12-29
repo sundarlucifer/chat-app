@@ -9,6 +9,7 @@ import 'package:chat_app/core/db/app_database.dart';
 import 'package:chat_app/core/router/app_router.dart';
 import 'package:chat_app/core/theme/app_theme.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
+import 'package:chat_app/push/data/push_repository.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,6 +22,7 @@ class ChatApp extends StatefulWidget {
     required this.auth,
     required this.friends,
     required this.messages,
+    required this.push,
     super.key,
   });
 
@@ -30,6 +32,7 @@ class ChatApp extends StatefulWidget {
   final AuthRepository auth;
   final FriendsRepository friends;
   final MessagesRepository messages;
+  final PushRepository push;
 
   @override
   State<ChatApp> createState() => _ChatAppState();
@@ -65,6 +68,7 @@ class _ChatAppState extends State<ChatApp> {
         RepositoryProvider.value(value: widget.auth),
         RepositoryProvider.value(value: widget.friends),
         RepositoryProvider.value(value: widget.messages),
+        RepositoryProvider.value(value: widget.push),
       ],
       child: BlocProvider(
         create: (_) => ConnectivityCubit(widget.connectivity),

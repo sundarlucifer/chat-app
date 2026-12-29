@@ -4,7 +4,12 @@ import 'package:flutter/foundation.dart';
 ///
 /// The logger takes no free-form text, so message text, passwords and codes
 /// can't be passed to it (Q68). Add a value for each new thing to log.
-enum LogEvent { uncaughtError, pushTokenObtained, pushUnavailable }
+enum LogEvent {
+  uncaughtError,
+  pushTokenObtained,
+  pushUnavailable,
+  pushRegistrationFailed,
+}
 
 typedef LogSink = void Function(String message, StackTrace? stackTrace);
 

@@ -9,6 +9,7 @@ import 'package:chat_app/core/router/app_router.dart';
 import 'package:chat_app/core/router/app_routes.dart';
 import 'package:chat_app/core/theme/app_theme.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
+import 'package:chat_app/push/data/push_repository.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +18,7 @@ import 'package:mocktail/mocktail.dart';
 import '../../helpers/mock_auth_repository.dart';
 import '../../helpers/mock_friends_repository.dart';
 import '../../helpers/mock_messages_repository.dart';
+import '../../helpers/mock_push_repository.dart';
 
 void main() {
   const email = 'maya@example.com';
@@ -53,6 +55,7 @@ void main() {
           RepositoryProvider<MessagesRepository>.value(
             value: MockMessagesRepository(),
           ),
+          RepositoryProvider<PushRepository>.value(value: MockPushRepository()),
         ],
         child: MaterialApp.router(theme: AppTheme.dark(), routerConfig: router),
       ),

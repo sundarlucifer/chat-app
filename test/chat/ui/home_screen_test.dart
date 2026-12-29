@@ -13,6 +13,7 @@ import 'package:chat_app/core/router/app_routes.dart';
 import 'package:chat_app/core/theme/app_theme.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
+import 'package:chat_app/push/data/push_repository.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,6 +22,7 @@ import 'package:mocktail/mocktail.dart';
 import '../../helpers/mock_auth_repository.dart';
 import '../../helpers/mock_friends_repository.dart';
 import '../../helpers/mock_messages_repository.dart';
+import '../../helpers/mock_push_repository.dart';
 
 void main() {
   Future<void> pumpHome(
@@ -29,6 +31,7 @@ void main() {
     Stream<bool> hasNetwork = const Stream.empty(),
     MockFriendsRepository? friendsRepository,
     MockMessagesRepository? messagesRepository,
+    MockPushRepository? pushRepository,
   }) async {
     final auth = MockAuthRepository();
     when(() => auth.signedInEmail).thenReturn('maya@example.com');
@@ -70,6 +73,9 @@ void main() {
           RepositoryProvider.value(value: connectivity),
           RepositoryProvider<FriendsRepository>.value(value: friends),
           RepositoryProvider<MessagesRepository>.value(value: messages),
+          RepositoryProvider<PushRepository>.value(
+            value: pushRepository ?? MockPushRepository(),
+          ),
         ],
         child: BlocProvider(
           create: (_) => ConnectivityCubit(connectivity),
@@ -182,6 +188,25 @@ void main() {
     changes.add(null);
     await tester.pump();
     verifyInOrder([messages.flush, friends.refresh, messages.refresh]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('registers for push on open and on a new token', (tester) async {
+    final push = MockPushRepository();
+    var runs = 0;
+    when(push.registration).thenReturn(() async => runs++);
+    final refreshes = StreamController<void>.broadcast();
+    addTearDown(refreshes.close);
+    when(push.watchTokenRefresh).thenAnswer((_) => refreshes.stream);
+    await pumpHome(tester, pushRepository: push);
+    await tester.pump();
+    expect(runs, 1);
+
+    refreshes.add(null);
+    await tester.pump();
+    expect(runs, 2);
+    // One step for the whole session, so that it remembers its token.
+    verify(push.registration).called(1);
     await tester.pumpWidget(const SizedBox());
   });
 
