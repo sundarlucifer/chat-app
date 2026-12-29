@@ -6,6 +6,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 shopt -s nullglob
 
+# Deno's default cache is in ~/.cache, which the agents' sandbox can't write to.
+export DENO_DIR="${DENO_DIR:-$PWD/build/deno}"
+
 folders=(supabase/functions/*/)
 if ((${#folders[@]} == 0)); then
   echo 'ok   no Edge Functions yet'
