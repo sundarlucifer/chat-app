@@ -21,7 +21,11 @@ import 'package:material_ui/material_ui.dart';
 /// The profile, with an editable display name, log out, and the app version
 /// (Q9).
 class SettingsScreen extends StatelessWidget {
-  const new({super.key});
+  const new({this.notificationsRow, super.key});
+
+  /// Below the profile: the push feature's row for notifications that are
+  /// off, which takes no space otherwise.
+  final Widget? notificationsRow;
 
   /// Puts the back arrow and title where the design has them.
   static const double _backInset = 12;
@@ -63,7 +67,7 @@ class SettingsScreen extends StatelessWidget {
                           unawaited(context.read<SettingsCubit>().retry()),
                     ),
                   ),
-                  SettingsLoaded() => const _ProfileView(),
+                  SettingsLoaded() => _ProfileView(footer: notificationsRow),
                 },
               ),
             ),
@@ -109,7 +113,9 @@ class SettingsScreen extends StatelessWidget {
 }
 
 class _ProfileView extends StatefulWidget {
-  const new();
+  const new({this.footer});
+
+  final Widget? footer;
 
   @override
   State<_ProfileView> createState() => _ProfileViewState();
@@ -196,6 +202,7 @@ class _ProfileViewState extends State<_ProfileView> {
             ),
             const SizedBox(height: AppSpacing.fieldGap),
             _ReadOnlyValue(label: 'Email', value: _cubit.email),
+            ?widget.footer,
           ],
         );
       },

@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:chat_app/core/config/app_config.dart';
 import 'package:chat_app/core/data/supabase_backend.dart';
 import 'package:chat_app/push/data/notification_repository.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -30,5 +31,6 @@ NotificationRepository createNotificationRepository() => NotificationRepository(
   AndroidFlutterLocalNotificationsPlugin(),
   const LockScreenVersion(),
   signedInUserId: () => storedUserId(AppConfig.fromEnvironment().supabaseUrl),
+  sdkVersion: () async => (await DeviceInfoPlugin().androidInfo).version.sdkInt,
   supported: !kIsWeb,
 );
