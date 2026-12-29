@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:chat_app/app.dart';
 import 'package:chat_app/auth/data/auth_repository.dart';
 import 'package:chat_app/auth/data/profile.dart';
+import 'package:chat_app/auth/ui/widgets/code_input.dart';
 import 'package:chat_app/chat/data/chat_message.dart';
 import 'package:chat_app/chat/data/chat_summary.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
@@ -506,6 +507,204 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Unfriend Ana Diaz?'), findsOneWidget);
+      });
+    });
+
+    group('while a screen waits for its own request', () {
+      setUp(() {
+        when(chats.unsentCount).thenAnswer((_) async => 0);
+      });
+
+      // Not `pumpAndSettle`: a button in progress never stops animating.
+      Future<void> wait(WidgetTester tester) async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+
+      Future<void> tapDuringRequest(WidgetTester tester) async {
+        taps.add(message);
+        await wait(tester);
+      }
+
+      Future<void> press(WidgetTester tester, String label) async {
+        await tester.tap(find.text(label));
+        await wait(tester);
+      }
+
+      Future<void> openSettings(WidgetTester tester) async {
+        await start(tester);
+        await tester.tap(find.byTooltip('Settings'));
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('a log out still ends on Login', (tester) async {
+        final request = Completer<void>();
+        when(auth.logOut).thenAnswer((_) async {
+          await request.future;
+          email = null;
+        });
+        await openSettings(tester);
+        await press(tester, 'Log out');
+
+        await tapDuringRequest(tester);
+        request.complete();
+        await tester.pumpAndSettle();
+
+        expect(find.text('Welcome back'), findsOneWidget);
+      });
+
+      testWidgets('a log out that fails signed out is still finished', (
+        tester,
+      ) async {
+        final request = Completer<void>();
+        when(auth.logOut).thenAnswer((_) async {
+          await request.future;
+          email = null;
+          throw const NetworkException();
+        });
+        await openSettings(tester);
+        await press(tester, 'Log out');
+
+        await tapDuringRequest(tester);
+        request.complete();
+        await tester.pumpAndSettle();
+
+        expect(find.text('Log out anyway'), findsOneWidget);
+      });
+
+      testWidgets('a log out still counting what is unsent goes on', (
+        tester,
+      ) async {
+        final count = Completer<int>();
+        when(chats.unsentCount).thenAnswer((_) => count.future);
+        when(auth.logOut).thenAnswer((_) async => email = null);
+        await openSettings(tester);
+        await press(tester, 'Log out');
+
+        await tapDuringRequest(tester);
+        count.complete(0);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Welcome back'), findsOneWidget);
+      });
+
+      testWidgets('"Log out anyway" still ends on Login', (tester) async {
+        final request = Completer<void>();
+        when(auth.logOut).thenThrow(const NetworkException());
+        when(auth.logOutAnyway).thenAnswer((_) async {
+          await request.future;
+          email = null;
+        });
+        await openSettings(tester);
+        await press(tester, 'Log out');
+        await press(tester, 'Log out anyway');
+
+        await tapDuringRequest(tester);
+        request.complete();
+        await tester.pumpAndSettle();
+
+        expect(find.text('Welcome back'), findsOneWidget);
+      });
+
+      testWidgets('a log in still opens Chats', (tester) async {
+        final request = Completer<void>();
+        email = null;
+        when(() => auth.logIn(any(), any())).thenAnswer((_) async {
+          await request.future;
+          email = 'maya@example.com';
+          return true;
+        });
+        await start(tester);
+        // Login pushed over signup, which going to Login would replace.
+        await press(tester, 'Create account');
+        await press(tester, 'Log in');
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Email'),
+          'maya@example.com',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Password'),
+          'password1',
+        );
+        await tester.pump();
+        await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
+        await wait(tester);
+
+        await tapDuringRequest(tester);
+        request.complete();
+        await tester.pumpAndSettle();
+
+        expect(title('Chats'), findsOneWidget);
+      });
+
+      testWidgets('a password reset still opens Chats', (tester) async {
+        final request = Completer<void>();
+        email = null;
+        when(() => auth.requestResetCode(any())).thenAnswer((_) async {});
+        when(() => auth.verifyResetCode(any(), any())).thenAnswer((_) async {
+          await request.future;
+          email = 'maya@example.com';
+          return true;
+        });
+        when(() => auth.setPassword(any())).thenAnswer((_) async {});
+        await start(tester);
+        await press(tester, 'Forgot password?');
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Email'),
+          'maya@example.com',
+        );
+        await tester.pump();
+        await press(tester, 'Send code');
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(CodeInput),
+            matching: find.byType(TextField),
+          ),
+          '482913',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'New password'),
+          'new-password',
+        );
+        await tester.pump();
+        await press(tester, 'Save password');
+
+        await tapDuringRequest(tester);
+        request.complete();
+        await tester.pumpAndSettle();
+
+        expect(title('Chats'), findsOneWidget);
+      });
+
+      testWidgets('an email verification still opens Chats', (tester) async {
+        final request = Completer<void>();
+        email = null;
+        when(() => auth.isEmailRegistered(any()))
+            .thenAnswer((_) async => false);
+        when(() => auth.requestCode(any())).thenAnswer((_) async {});
+        when(() => auth.verifyCode(any(), any())).thenAnswer((_) async {
+          await request.future;
+          email = 'maya@example.com';
+          return true;
+        });
+        await start(tester);
+        await press(tester, 'Create account');
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Email'),
+          'maya@example.com',
+        );
+        await tester.pump();
+        await press(tester, 'Send code');
+        await tester.enterText(find.byType(TextField), '482913');
+        await tester.pump();
+        await press(tester, 'Verify');
+
+        await tapDuringRequest(tester);
+        request.complete();
+        await tester.pumpAndSettle();
+
+        expect(title('Chats'), findsOneWidget);
       });
     });
 

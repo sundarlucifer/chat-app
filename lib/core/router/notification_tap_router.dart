@@ -47,6 +47,7 @@ class NotificationTapRouter {
     final path = _router.state.uri.path;
     if (path == AppRoutes.splash) return;
     _pending = null;
+    if (_screenIsBusy) return;
 
     if (_auth.signedInEmail == null) {
       // A logout that failed after signing out still has to wipe, and goes to
@@ -74,6 +75,27 @@ class NotificationTapRouter {
 
   /// Closes the dialogs and menus, which routing leaves over its destination.
   /// An unfriend request under way goes on without its dialog.
+  /// Whether the screen on show blocks back while a request of its own runs, as
+  /// Settings does while logging out. Leaving it would drop the result.
+  bool get _screenIsBusy {
+    final delegate = _router.routerDelegate;
+    // The shell's page also blocks back, whenever a chat is stacked in it.
+    if (delegate.currentConfiguration.matches.last is ShellRouteMatch) {
+      return false;
+    }
+    Route<Object?>? top;
+    // Only reads the top route, as nothing is popped.
+    delegate.navigatorKey.currentState?.popUntil((route) {
+      top = route;
+      return true;
+    });
+    // A dialog is not a screen: a tap closes it.
+    final route = top;
+    return route is ModalRoute &&
+        route.settings is Page &&
+        route.popDisposition == RoutePopDisposition.doNotPop;
+  }
+
   void _closeOverlays() {
     final delegate = _router.routerDelegate;
     final navigators = [
