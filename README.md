@@ -47,6 +47,42 @@ FCM needs an emulator with a Google Play system image. To check that the app
 gets a token, run it, log in and look for `chat_app: pushTokenObtained` in the
 log.
 
+### Sending pushes
+
+A new message makes the database call the `push` Edge Function
+(`supabase/functions/push/`), which sends through FCM. Each environment needs
+a shared secret (any long random string) and the function's URL. Without them
+everything else works and nothing is pushed.
+
+Locally, put the function's secrets in `supabase/functions/.env` (untracked),
+with the key file's JSON on one line:
+
+```sh
+(umask 077
+  printf 'PUSH_FUNCTION_SECRET=%s\n' "<secret>"
+  printf "FCM_SERVICE_ACCOUNT='%s'\n" "$(jq -c . config/fcm-service-account.json)"
+) > supabase/functions/.env
+```
+
+Restart the stack, then tell the database (SQL editor of Studio, or `psql`):
+
+```sql
+select vault.create_secret('http://kong:8000/functions/v1/push', 'push_function_url');
+select vault.create_secret('<secret>', 'push_function_secret');
+```
+
+`supabase db reset` removes both, so run these again after it. A dropped push
+shows in the logs of the `supabase_edge_runtime_chat-app` container.
+
+On a hosted project, deploy the function, set the same two secrets for it with
+`supabase secrets set`, and run the SQL with the URL
+`https://<project-ref>.supabase.co/functions/v1/push`:
+
+```sh
+supabase functions deploy push
+supabase secrets set --env-file supabase/functions/.env
+```
+
 ## Web (development only)
 
 Android is the target (Q78). The browser build is for quick manual testing
