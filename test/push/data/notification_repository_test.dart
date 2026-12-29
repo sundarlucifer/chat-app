@@ -1,0 +1,332 @@
+import 'dart:convert';
+
+import 'package:chat_app/core/logging/app_logger.dart';
+import 'package:chat_app/core/theme/app_theme.dart';
+import 'package:chat_app/push/data/notification_repository.dart';
+import 'package:clock/clock.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lock_screen_version/lock_screen_version.dart';
+import 'package:mocktail/mocktail.dart';
+
+class _MockPlugin extends Mock
+    implements AndroidFlutterLocalNotificationsPlugin;
+
+class _MockLockScreen extends Mock implements LockScreenVersion;
+
+typedef _Shown = ({
+  int id,
+  String? title,
+  String? body,
+  AndroidNotificationDetails details,
+  Map<String, dynamic> payload,
+});
+
+void main() {
+  late _MockPlugin plugin;
+  late _MockLockScreen lockScreen;
+  late List<String> logged;
+  late List<Duration> waits;
+  late String? signedIn;
+
+  setUpAll(() {
+    registerFallbackValue(const AndroidNotificationChannel('id', 'name'));
+  });
+
+  setUp(() {
+    plugin = _MockPlugin();
+    lockScreen = _MockLockScreen();
+    logged = [];
+    waits = [];
+    signedIn = 'me';
+    when(
+      () => plugin.show(
+        id: any(named: 'id'),
+        title: any(named: 'title'),
+        body: any(named: 'body'),
+        notificationDetails: any(named: 'notificationDetails'),
+        payload: any(named: 'payload'),
+      ),
+    ).thenAnswer((_) async {});
+    when(() => plugin.createNotificationChannel(any()))
+        .thenAnswer((_) async {});
+  });
+
+  void whenApplied(Future<bool> Function() answer) => when(
+    () => lockScreen.apply(
+      id: any(named: 'id'),
+      tag: any(named: 'tag'),
+      title: any(named: 'title'),
+      text: any(named: 'text'),
+      publicTitle: any(named: 'publicTitle'),
+    ),
+  ).thenAnswer((_) => answer());
+
+  NotificationRepository repository() {
+    return NotificationRepository(
+      plugin,
+      lockScreen,
+      signedInUserId: () async => signedIn,
+      wait: (duration) async => waits.add(duration),
+      logger: AppLogger(sink: (message, _) => logged.add(message)),
+    );
+  }
+
+  List<_Shown> shown() {
+    final calls = verify(
+      () => plugin.show(
+        id: captureAny(named: 'id'),
+        title: captureAny(named: 'title'),
+        body: captureAny(named: 'body'),
+        notificationDetails: captureAny(named: 'notificationDetails'),
+        payload: captureAny(named: 'payload'),
+      ),
+    ).captured;
+    return [
+      for (var i = 0; i < calls.length; i += 5)
+        (
+          id: calls[i] as int,
+          title: calls[i + 1] as String?,
+          body: calls[i + 2] as String?,
+          details: calls[i + 3] as AndroidNotificationDetails,
+          payload: jsonDecode(calls[i + 4] as String) as Map<String, dynamic>,
+        ),
+    ];
+  }
+
+  void verifyNothingShown() {
+    verifyZeroInteractions(plugin);
+    verifyZeroInteractions(lockScreen);
+  }
+
+  Map<String, dynamic> message({
+    String conversation = 'chat-1',
+    String text = 'See you there',
+    String name = 'Dana Kim',
+  }) => {
+    'type': 'message',
+    'recipient_id': 'me',
+    'sender_id': 'dana',
+    'sender_name': name,
+    'conversation_id': conversation,
+    'text': text,
+  };
+
+  Map<String, dynamic> friend(String type, {String name = 'Dana Kim'}) => {
+    'type': type,
+    'recipient_id': 'me',
+    'sender_id': 'dana',
+    'sender_name': name,
+  };
+
+  test('creates the Messages and Friend requests channels', () async {
+    await repository().createChannels();
+
+    final channels = verify(
+      () => plugin.createNotificationChannel(captureAny()),
+    ).captured.cast<AndroidNotificationChannel>();
+    expect(
+      [for (final c in channels) (c.id, c.name, c.importance)],
+      [
+        ('messages', 'Messages', Importance.high),
+        ('friend_requests', 'Friend requests', Importance.defaultImportance),
+      ],
+    );
+  });
+
+  test('a channel that cannot be created is logged, not thrown', () async {
+    when(() => plugin.createNotificationChannel(any()))
+        .thenThrow(PlatformException(code: 'no'));
+
+    await repository().createChannels();
+
+    expect(logged, ['pushNotificationFailed: PlatformException']);
+  });
+
+  test('a message shows its sender and text in Messages', () async {
+    whenApplied(() async => true);
+
+    await repository().show(message());
+
+    final notification = shown().single;
+    expect(notification.title, 'Dana Kim');
+    expect(notification.body, 'See you there');
+    expect(notification.details.channelId, 'messages');
+    expect(notification.details.channelName, 'Messages');
+    expect(notification.details.tag, 'chat-1');
+    expect(notification.details.icon, 'ic_notification');
+    expect(notification.details.color, AppTheme.notification);
+    expect(notification.details.visibility, NotificationVisibility.private);
+    expect(notification.payload, {
+      'type': 'message',
+      'recipient_id': 'me',
+      'sender_id': 'dana',
+      'sender_name': 'Dana Kim',
+      'conversation_id': 'chat-1',
+    });
+    verify(
+      () => lockScreen.apply(
+        id: notification.id,
+        tag: 'chat-1',
+        title: 'Dana Kim',
+        text: 'See you there',
+        publicTitle: 'New message',
+      ),
+    ).called(1);
+  });
+
+  for (final (type, title) in [
+    ('friend_request', 'Dana Kim sent you a friend request'),
+    ('friend_accepted', 'Dana Kim accepted your friend request'),
+  ]) {
+    test('$type shows in Friend requests', () async {
+      whenApplied(() async => true);
+
+      await repository().show(friend(type));
+
+      final notification = shown().single;
+      expect(notification.title, title);
+      expect(notification.body, isNull);
+      expect(notification.details.channelId, 'friend_requests');
+      expect(notification.details.channelName, 'Friend requests');
+      expect(notification.details.visibility, NotificationVisibility.private);
+      expect(notification.payload['type'], type);
+      verify(
+        () => lockScreen.apply(
+          id: notification.id,
+          tag: notification.details.tag!,
+          title: title,
+          text: null,
+          publicTitle: 'Friend request',
+        ),
+      ).called(1);
+    });
+  }
+
+  test('messages of one chat replace each other, other chats not', () async {
+    whenApplied(() async => true);
+    final notifications = repository();
+
+    await notifications.show(message(text: 'one'));
+    await notifications.show(message(text: 'two'));
+    await notifications.show(message(conversation: 'chat-2'));
+
+    final [first, second, other] = shown();
+    expect((second.id, second.details.tag), (first.id, first.details.tag));
+    expect(other.id, isNot(first.id));
+    expect(other.details.tag, isNot(first.details.tag));
+  });
+
+  test('friend notifications never replace each other', () async {
+    whenApplied(() async => true);
+    final notifications = repository();
+
+    for (final second in [1, 2]) {
+      await withClock(
+        Clock.fixed(DateTime.utc(2026, 1, 1, 0, 0, second)),
+        () => notifications.show(friend('friend_request')),
+      );
+    }
+
+    final [first, second] = shown();
+    expect(second.id, isNot(first.id));
+    expect(second.details.tag, isNot(first.details.tag));
+  });
+
+  test('a chat keeps its notification ID between runs', () {
+    // Fixed values: cancelling and tap routing rely on them.
+    expect(NotificationRepository.idFor(''), 0x011c9dc5);
+    expect(NotificationRepository.idFor('a'), 0x640c292c);
+  });
+
+  test('a sender without a name shows as Someone', () async {
+    whenApplied(() async => true);
+    final notifications = repository();
+
+    await notifications.show(message(name: ''));
+    await notifications.show(friend('friend_request', name: ''));
+
+    final [first, second] = shown();
+    expect(first.title, 'Someone');
+    expect(second.title, 'Someone sent you a friend request');
+  });
+
+  for (final (name, user) in [
+    ('another account is signed in', 'you'),
+    ('nobody is signed in', null),
+  ]) {
+    test('shows nothing when $name', () async {
+      signedIn = user;
+
+      await repository().show(message());
+      await repository().show(friend('friend_request'));
+
+      verifyNothingShown();
+    });
+  }
+
+  for (final (name, data) in [
+    ('an unknown type', friend('poke')),
+    ('no type', friend('message')..remove('type')),
+    ('no recipient', friend('friend_request')..remove('recipient_id')),
+    ('no sender', friend('friend_request')..remove('sender_id')),
+    ('a message without a chat', message()..remove('conversation_id')),
+    ('a message without text', message()..remove('text')),
+  ]) {
+    test('shows nothing for $name', () async {
+      await repository().show(data);
+
+      verifyNothingShown();
+    });
+  }
+
+  test('waits for the posted notification before changing it', () async {
+    var attempts = 0;
+    whenApplied(() async => ++attempts == 3);
+
+    await repository().show(message());
+
+    expect(attempts, 3);
+    expect(waits, hasLength(2));
+  });
+
+  test('gives up on the lock-screen version after a while', () async {
+    var attempts = 0;
+    whenApplied(() async {
+      attempts++;
+      return false;
+    });
+
+    await repository().show(message());
+
+    expect(attempts, 10);
+    expect(shown(), hasLength(1));
+  });
+
+  test('a failed lock-screen version is logged, not thrown', () async {
+    whenApplied(() async => throw MissingPluginException());
+
+    await repository().show(message());
+
+    expect(logged, ['pushNotificationFailed: MissingPluginException']);
+    expect(shown(), hasLength(1));
+  });
+
+  test('a notification that cannot be shown is logged, not thrown', () async {
+    when(
+      () => plugin.show(
+        id: any(named: 'id'),
+        title: any(named: 'title'),
+        body: any(named: 'body'),
+        notificationDetails: any(named: 'notificationDetails'),
+        payload: any(named: 'payload'),
+      ),
+    ).thenThrow(PlatformException(code: 'no'));
+
+    await repository().show(message());
+
+    expect(logged, ['pushNotificationFailed: PlatformException']);
+    verifyZeroInteractions(lockScreen);
+  });
+}

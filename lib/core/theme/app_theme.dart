@@ -20,6 +20,9 @@ abstract final class AppTheme {
   /// Opacity of a disabled input; its helper text stays at full strength.
   static const disabledOpacity = 0.55;
 
+  /// The accent of the app's Android notifications, which the system draws.
+  static const Color notification = _peer;
+
   static Color _dimmed(Color color, Set<WidgetState> states) =>
       states.contains(WidgetState.disabled)
       ? color.withValues(alpha: disabledOpacity)
