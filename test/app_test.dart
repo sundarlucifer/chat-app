@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:chat_app/app.dart';
 import 'package:chat_app/auth/data/auth_repository.dart';
+import 'package:chat_app/auth/data/profile.dart';
 import 'package:chat_app/chat/data/chat_message.dart';
 import 'package:chat_app/chat/data/chat_summary.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
@@ -12,6 +13,8 @@ import 'package:chat_app/core/connectivity/connectivity_status.dart';
 import 'package:chat_app/core/db/app_database.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
+import 'package:chat_app/push/data/notification_repository.dart';
+import 'package:chat_app/push/data/notification_tap.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +24,7 @@ import 'package:mocktail/mocktail.dart';
 import 'helpers/mock_auth_repository.dart';
 import 'helpers/mock_friends_repository.dart';
 import 'helpers/mock_messages_repository.dart';
+import 'helpers/mock_notification_repository.dart';
 import 'helpers/mock_push_repository.dart';
 
 void main() {
@@ -58,14 +62,19 @@ void main() {
 
   tearDown(() => expired.close());
 
-  Widget app() => ChatApp(
+  Widget app({
+    NotificationRepository? notifications,
+    MessagesRepository? messagesRepository,
+    FriendsRepository? friendsRepository,
+  }) => ChatApp(
     config: config,
     database: database,
     connectivity: connectivity,
     auth: auth,
-    friends: friends,
-    messages: messages,
+    friends: friendsRepository ?? friends,
+    messages: messagesRepository ?? messages,
     push: MockPushRepository(),
+    notifications: notifications ?? MockNotificationRepository(),
   );
 
   testWidgets('provides the app-wide objects to the tree', (tester) async {
@@ -179,6 +188,7 @@ void main() {
         friends: friends,
         messages: messages,
         push: MockPushRepository(),
+        notifications: MockNotificationRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -199,5 +209,162 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     verify(() => messages.markRead('sam', 2)).called(1);
+  });
+
+  group('a notification tap', () {
+    const message = MessageTap(
+      recipientId: 'me',
+      senderId: 'sam',
+      senderName: 'Sam Rivera',
+    );
+    const friend = FriendTap(recipientId: 'me');
+
+    late StreamController<NotificationTap> taps;
+    late MockNotificationRepository notifications;
+    late MockMessagesRepository chats;
+    late MockFriendsRepository people;
+
+    setUp(() {
+      email = 'maya@example.com';
+      when(() => auth.signedInUserId).thenReturn('me');
+      when(auth.watchProfile).thenAnswer(
+        (_) => Stream.value(
+          const Profile(username: 'maya_p', displayName: 'Maya Patel'),
+        ),
+      );
+      when(auth.refreshProfile).thenAnswer((_) async {});
+      taps = StreamController();
+      notifications = MockNotificationRepository();
+      when(notifications.watchTaps).thenAnswer((_) => taps.stream);
+      people = MockFriendsRepository();
+      when(people.watchLists)
+          .thenAnswer((_) => Stream.value(const FriendLists()));
+      chats = MockMessagesRepository();
+      when(() => chats.watchMessages('sam'))
+          .thenAnswer((_) => Stream.value(const []));
+    });
+
+    tearDown(() => taps.close());
+
+    Future<void> start(WidgetTester tester) async {
+      await tester.pumpWidget(
+        app(
+          notifications: notifications,
+          messagesRepository: chats,
+          friendsRepository: people,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Finder title(String text) => find.widgetWithText(AppBar, text);
+
+    testWidgets('opens the chat of a message', (tester) async {
+      await start(tester);
+
+      taps.add(message);
+      await tester.pumpAndSettle();
+
+      expect(title('Sam Rivera'), findsOneWidget);
+    });
+
+    testWidgets('that started the app waits for the splash', (tester) async {
+      taps.add(message);
+
+      await start(tester);
+
+      expect(title('Sam Rivera'), findsOneWidget);
+    });
+
+    testWidgets('leaves Chats under the chat, whatever was open', (
+      tester,
+    ) async {
+      await start(tester);
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+
+      taps.add(message);
+      await tester.pumpAndSettle();
+      expect(title('Sam Rivera'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(title('Chats'), findsOneWidget);
+    });
+
+    testWidgets('for the chat already open adds no second one', (tester) async {
+      await start(tester);
+      taps.add(message);
+      await tester.pumpAndSettle();
+
+      taps.add(message);
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(title('Chats'), findsOneWidget);
+    });
+
+    testWidgets('on a friend push opens the Friends tab', (tester) async {
+      await start(tester);
+      taps.add(message);
+      await tester.pumpAndSettle();
+
+      taps.add(friend);
+      await tester.pumpAndSettle();
+
+      expect(title('Friends'), findsOneWidget);
+    });
+
+    testWidgets('that started the app can open the Friends tab', (
+      tester,
+    ) async {
+      taps.add(friend);
+
+      await start(tester);
+
+      expect(title('Friends'), findsOneWidget);
+    });
+
+    testWidgets('without a session lands on Login and is dropped', (
+      tester,
+    ) async {
+      email = null;
+      taps.add(message);
+
+      await start(tester);
+
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(title('Sam Rivera'), findsNothing);
+    });
+
+    testWidgets('after the session ended goes to Login', (tester) async {
+      await start(tester);
+      email = null;
+
+      taps.add(friend);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Welcome back'), findsOneWidget);
+    });
+
+    testWidgets('for another account is dropped', (tester) async {
+      await start(tester);
+
+      taps.add(const FriendTap(recipientId: 'someone else'));
+      await tester.pumpAndSettle();
+
+      expect(title('Chats'), findsOneWidget);
+    });
+
+    testWidgets('during an unfinished signup is dropped', (tester) async {
+      when(auth.hasProfile).thenAnswer((_) async => false);
+      await start(tester);
+
+      taps.add(message);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Almost there'), findsOneWidget);
+    });
   });
 }

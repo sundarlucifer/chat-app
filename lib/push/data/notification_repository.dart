@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:chat_app/core/logging/app_logger.dart';
 import 'package:chat_app/core/theme/app_theme.dart';
 import 'package:chat_app/push/data/incoming_push.dart';
+import 'package:chat_app/push/data/notification_tap.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:lock_screen_version/lock_screen_version.dart';
@@ -15,6 +17,7 @@ class NotificationRepository {
     required this._signedInUserId,
     this._wait = Future<void>.delayed,
     this._logger = const AppLogger(),
+    this._supported = true,
   });
 
   /// A drawable of the Android app, kept from resource shrinking by
@@ -40,6 +43,9 @@ class NotificationRepository {
   final Future<void> Function(Duration) _wait;
   final AppLogger _logger;
 
+  /// False in a browser build, which has no notifications (Q78).
+  final bool _supported;
+
   /// The Android ID of the notification under [tag]. A chat's tag is its
   /// conversation ID, which gives the ID to cancel it by.
   ///
@@ -52,6 +58,39 @@ class NotificationRepository {
     }
     return hash & 0x7fffffff;
   }
+
+  /// The taps on notifications, starting with the one that started the app.
+  /// Listen once: a later listener takes the taps over from the first.
+  Stream<NotificationTap> watchTaps() {
+    final taps = StreamController<NotificationTap>();
+    void add(NotificationResponse? response) {
+      final tap = NotificationTap.tryParse(response?.payload);
+      if (tap != null && !taps.isClosed) taps.add(tap);
+    }
+
+    taps.onListen = () {
+      if (!_supported) return;
+      unawaited(
+        _logFailure(() async {
+          await _plugin.initialize(
+            settings: const AndroidInitializationSettings(_icon),
+            onDidReceiveNotificationResponse: add,
+          );
+          final launch = await _plugin.getNotificationAppLaunchDetails();
+          if (launch?.didNotificationLaunchApp ?? false) {
+            add(launch!.notificationResponse);
+          }
+        }),
+      );
+    };
+    return taps.stream;
+  }
+
+  /// Cancels the notification of the chat [conversationId], if one is up.
+  Future<void> cancelChat(String conversationId) => _logFailure(() async {
+    if (!_supported) return;
+    await _plugin.cancel(id: idFor(conversationId), tag: conversationId);
+  });
 
   /// Creates the channels, which the system settings list from then on.
   Future<void> createChannels() => _logFailure(() async {

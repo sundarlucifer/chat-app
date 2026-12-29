@@ -122,10 +122,13 @@ GoRouter createRouter({
       routes: [
         GoRoute(
           path: AppRoutes.home,
-          builder: (context, state) => const FriendActionsScope(
+          builder: (context, state) => FriendActionsScope(
             child: HomeScreen(
-              friendsTab: FriendsTab(),
-              friendsIcon: FriendsTabIcon(),
+              showsFriends:
+                  state.uri.queryParameters[AppRoutes.tabParameter] ==
+                  AppRoutes.friendsTab,
+              friendsTab: const FriendsTab(),
+              friendsIcon: const FriendsTabIcon(),
             ),
           ),
         ),
@@ -133,6 +136,7 @@ GoRouter createRouter({
           path: AppRoutes.chat,
           builder: (context, state) => ChatScreen(
             peerId: state.pathParameters[AppRoutes.peerParameter]!,
+            peerName: state.uri.queryParameters[AppRoutes.nameParameter],
             onUnfriend: showUnfriendDialog,
           ),
         ),

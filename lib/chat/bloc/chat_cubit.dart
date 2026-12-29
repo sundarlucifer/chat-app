@@ -6,6 +6,7 @@ import 'package:chat_app/chat/data/chat_message.dart';
 import 'package:chat_app/chat/data/messages_repository.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
+import 'package:chat_app/push/data/notification_repository.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 /// The chat with one friend. Opening it only reads the cache: the server has no
@@ -14,10 +15,12 @@ class ChatCubit extends Cubit<ChatState> {
   new({
     required MessagesRepository messages,
     required FriendsRepository friends,
+    required this._notifications,
     required String peerId,
+    String? peerName,
   }) : _repository = messages,
        _peerId = peerId,
-       super(const ChatState()) {
+       super(ChatState(peerName: peerName)) {
     _messages = messages.watchMessages(peerId).listen(_onMessages);
     _lists = friends.watchLists().listen((lists) => _onLists(lists, peerId));
     _name = messages.watchPeerName(peerId).listen(_onCachedName);
@@ -26,6 +29,7 @@ class ChatCubit extends Cubit<ChatState> {
   }
 
   final MessagesRepository _repository;
+  final NotificationRepository _notifications;
   final String _peerId;
   late final StreamSubscription<List<ChatMessage>> _messages;
   late final StreamSubscription<FriendLists?> _lists;
@@ -41,6 +45,7 @@ class ChatCubit extends Cubit<ChatState> {
   /// The newest message's sequence number while the list is at the bottom.
   int? _bottomSeq;
   bool _inView = false;
+  bool _onScreen = false;
 
   /// [seq] is the highest one on screen while the list is at the bottom, and
   /// null while it is scrolled up.
@@ -48,6 +53,16 @@ class ChatCubit extends Cubit<ChatState> {
     if (seq == _bottomSeq) return;
     _bottomSeq = seq;
     _markRead();
+  }
+
+  /// Whether the chat is on screen and the app in the foreground, online or
+  /// not. Coming to be so cancels its notification (Q28).
+  void setOnScreen({required bool value}) {
+    if (value == _onScreen) return;
+    _onScreen = value;
+    if (!value) return;
+    final chatId = _repository.conversationIdWith(_peerId);
+    if (chatId != null) unawaited(_notifications.cancelChat(chatId));
   }
 
   /// Whether the chat is on screen, the app in the foreground and online.

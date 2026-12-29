@@ -49,14 +49,24 @@ void main() {
     WidgetTester tester,
     Stream<FriendLists?> lists, {
     bool settle = true,
+    Widget Function(bool showsFriends)? home,
     Widget screen = const FriendActionsScope(
       child: Scaffold(body: FriendsTab()),
     ),
   }) async {
     when(friends.watchLists).thenAnswer((_) => lists);
     final router = GoRouter(
+      initialLocation: home == null ? '/' : AppRoutes.home,
       routes: [
         GoRoute(path: '/', builder: (_, _) => screen),
+        if (home != null)
+          GoRoute(
+            path: AppRoutes.home,
+            builder: (_, state) => home(
+              state.uri.queryParameters[AppRoutes.tabParameter] ==
+                  AppRoutes.friendsTab,
+            ),
+          ),
         GoRoute(
           path: AppRoutes.addFriend,
           builder: (_, _) => const Text('add friend screen'),
@@ -308,13 +318,14 @@ void main() {
           tester,
           // The tab listens again each time it is opened.
           Stream.multi((controller) => controller.add(lists)),
-          screen: SyncScope(
+          home: (showsFriends) => SyncScope(
             create: (_) =>
                 SyncCubit(steps: const [], connectivity: connectivity),
-            child: const FriendActionsScope(
+            child: FriendActionsScope(
               child: HomeScreen(
-                friendsTab: FriendsTab(),
-                friendsIcon: Icon(Icons.group_outlined),
+                showsFriends: showsFriends,
+                friendsTab: const FriendsTab(),
+                friendsIcon: const Icon(Icons.group_outlined),
               ),
             ),
           ),

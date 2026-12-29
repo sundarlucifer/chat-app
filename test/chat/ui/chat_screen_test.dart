@@ -14,6 +14,7 @@ import 'package:chat_app/core/theme/app_theme.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
 import 'package:chat_app/friends/ui/unfriend_dialog.dart';
+import 'package:chat_app/push/data/notification_repository.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -24,6 +25,7 @@ import 'package:mocktail/mocktail.dart';
 
 import '../../helpers/mock_friends_repository.dart';
 import '../../helpers/mock_messages_repository.dart';
+import '../../helpers/mock_notification_repository.dart';
 
 class _MockSyncCubit extends Mock implements SyncCubit;
 
@@ -67,6 +69,7 @@ void main() {
     Stream<SyncStatus>? syncChanges,
     Stream<FriendLists?>? lists,
     MockFriendsRepository? friendsMock,
+    MockNotificationRepository? notificationsMock,
   }) async {
     final repository = mock ?? MockMessagesRepository();
     when(() => repository.watchMessages('sam')).thenAnswer(
@@ -92,6 +95,9 @@ void main() {
           providers: [
             RepositoryProvider<MessagesRepository>.value(value: repository),
             RepositoryProvider<FriendsRepository>.value(value: friends),
+            RepositoryProvider<NotificationRepository>.value(
+              value: notificationsMock ?? MockNotificationRepository(),
+            ),
           ],
           child: MultiBlocProvider(
             providers: [
@@ -1743,6 +1749,31 @@ void main() {
 
     const away = [AppLifecycleState.inactive, AppLifecycleState.hidden];
     const back = [AppLifecycleState.inactive, AppLifecycleState.resumed];
+
+    testWidgets('cancels the notification on opening and coming back', (
+      tester,
+    ) async {
+      final mock = MockMessagesRepository();
+      when(() => mock.conversationIdWith('sam')).thenReturn('c');
+      final notifications = MockNotificationRepository();
+      await pumpChat(
+        tester,
+        messages: history,
+        mock: mock,
+        status: SyncStatus.offline,
+        notificationsMock: notifications,
+      );
+      await tester.pumpAndSettle();
+      verify(() => notifications.cancelChat('c')).called(1);
+
+      lifecycle(tester, away);
+      await tester.pump();
+      verifyNever(() => notifications.cancelChat(any()));
+      lifecycle(tester, back);
+      await tester.pumpAndSettle();
+
+      verify(() => notifications.cancelChat('c')).called(1);
+    });
 
     testWidgets('marks the newest message on opening', (tester) async {
       final mock = MockMessagesRepository();

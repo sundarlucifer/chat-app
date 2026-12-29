@@ -13,6 +13,7 @@ import 'package:chat_app/core/router/app_routes.dart';
 import 'package:chat_app/core/theme/app_theme.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
+import 'package:chat_app/push/data/notification_repository.dart';
 import 'package:chat_app/push/data/push_repository.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +23,7 @@ import 'package:mocktail/mocktail.dart';
 import '../../helpers/mock_auth_repository.dart';
 import '../../helpers/mock_friends_repository.dart';
 import '../../helpers/mock_messages_repository.dart';
+import '../../helpers/mock_notification_repository.dart';
 import '../../helpers/mock_push_repository.dart';
 
 void main() {
@@ -75,6 +77,9 @@ void main() {
           RepositoryProvider<MessagesRepository>.value(value: messages),
           RepositoryProvider<PushRepository>.value(
             value: pushRepository ?? MockPushRepository(),
+          ),
+          RepositoryProvider<NotificationRepository>.value(
+            value: MockNotificationRepository(),
           ),
         ],
         child: BlocProvider(
