@@ -30,6 +30,22 @@ arrive in the mail catcher at <http://127.0.0.1:54324>.
 Settings and email templates are in `supabase/`. After changing them, run
 `supabase stop` and `supabase start`.
 
+## Push notifications (Firebase)
+
+Both files below are untracked. Neither is needed to run the tests, and a build
+without them works with push off.
+
+| File | Where to get it | Used by |
+|---|---|---|
+| `android/app/google-services.json` | Firebase console: add an Android app with package `com.sundarlucifer.chat_app` | the Android build |
+| `config/fcm-service-account.json` | Firebase console: Project settings, Service accounts, Generate new private key | the server only, never the app |
+
+Both come from the same Firebase project. Local and hosted builds share it: the
+`--dart-define-from-file` switch does not change the Firebase config.
+
+FCM needs an emulator with a Google Play system image. To check that the app
+gets a token, run it and look for `chat_app: pushTokenObtained` in the log.
+
 ## Web (development only)
 
 Android is the target (Q78). The browser build is for quick manual testing
