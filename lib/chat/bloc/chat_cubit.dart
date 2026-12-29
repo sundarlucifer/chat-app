@@ -19,7 +19,9 @@ class ChatCubit extends Cubit<ChatState> {
     required String peerId,
     String? peerName,
   }) : _repository = messages,
+       _friends = friends,
        _peerId = peerId,
+       _openedByNotification = peerName != null,
        super(ChatState(peerName: peerName)) {
     _messages = messages.watchMessages(peerId).listen(_onMessages);
     _lists = friends.watchLists().listen((lists) => _onLists(lists, peerId));
@@ -29,6 +31,7 @@ class ChatCubit extends Cubit<ChatState> {
   }
 
   final MessagesRepository _repository;
+  final FriendsRepository _friends;
   final NotificationRepository _notifications;
   final String _peerId;
   late final StreamSubscription<List<ChatMessage>> _messages;
@@ -44,6 +47,11 @@ class ChatCubit extends Cubit<ChatState> {
 
   /// The newest message's sequence number while the list is at the bottom.
   int? _bottomSeq;
+
+  /// Only a notification's route names the partner. They were a friend when it
+  /// was sent, so the lists cached on opening may just be behind.
+  final bool _openedByNotification;
+  bool _listsSeen = false;
   bool _inView = false;
   bool _onScreen = false;
 
@@ -147,11 +155,18 @@ class ChatCubit extends Cubit<ChatState> {
       emit(state.copyWith(peerName: _friendName ?? _cachedName));
 
   void _onLists(FriendLists? lists, String peerId) {
+    final first = !_listsSeen;
+    _listsSeen = true;
     // Nothing cached says nothing about the friendship.
     if (lists == null) return;
     final friend = lists.friends
         .where((friend) => friend.id == peerId)
         .firstOrNull;
+    if (friend == null && first && _openedByNotification) {
+      // The lists this caches say for certain.
+      unawaited(_refreshFriends());
+      return;
+    }
     _friendName = friend?.displayName ?? _friendName;
     emit(
       state.copyWith(
@@ -160,6 +175,15 @@ class ChatCubit extends Cubit<ChatState> {
         isFriend: friend != null,
       ),
     );
+  }
+
+  Future<void> _refreshFriends() async {
+    try {
+      await _friends.refresh();
+    } on Object catch (error, stackTrace) {
+      // Offline, or refused by the server; the catch-up tries again.
+      if (!isClosed) addError(error, stackTrace);
+    }
   }
 
   @override

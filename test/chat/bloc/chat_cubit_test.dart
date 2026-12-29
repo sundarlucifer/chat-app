@@ -386,4 +386,77 @@ void main() {
     expect(history.hasListener, isFalse);
     expect(lists.hasListener, isFalse);
   });
+
+  group('opened with a name, by a notification', () {
+    ChatCubit fromNotification() {
+      final cubit = ChatCubit(
+        messages: messages,
+        friends: friends,
+        notifications: notifications,
+        peerId: 'sam',
+        peerName: 'Sam Rio',
+      );
+      addTearDown(cubit.close);
+      return cubit;
+    }
+
+    setUp(() => when(friends.refresh).thenAnswer((_) async {}));
+
+    test('fetches the lists when the cached ones lack them', () async {
+      final cubit = fromNotification();
+
+      lists.add(const FriendLists());
+      await pumpEventQueue();
+      expect(cubit.state.isFriend, isNull);
+      verify(friends.refresh).called(1);
+
+      lists.add(const FriendLists(friends: [sam]));
+      await pumpEventQueue();
+      expect(cubit.state.isFriend, isTrue);
+    });
+
+    test('turns read-only if later lists lack them too', () async {
+      final cubit = fromNotification();
+
+      lists
+        ..add(const FriendLists())
+        ..add(const FriendLists());
+      await pumpEventQueue();
+
+      expect(cubit.state.isReadOnly, isTrue);
+      verify(friends.refresh).called(1);
+    });
+
+    test('takes the first lists after none were cached', () async {
+      final cubit = fromNotification();
+
+      lists
+        ..add(null)
+        ..add(const FriendLists());
+      await pumpEventQueue();
+
+      expect(cubit.state.isReadOnly, isTrue);
+    });
+
+    test('stays writable when the lists cannot be fetched', () async {
+      when(friends.refresh)
+          .thenAnswer((_) async => throw const NetworkException());
+      final cubit = fromNotification();
+
+      lists.add(const FriendLists());
+      await pumpEventQueue();
+
+      expect(cubit.state.isReadOnly, isFalse);
+    });
+
+    test('fetches nothing when the cached lists have them', () async {
+      final cubit = fromNotification();
+
+      lists.add(const FriendLists(friends: [sam]));
+      await pumpEventQueue();
+
+      expect(cubit.state.isFriend, isTrue);
+      verifyNever(friends.refresh);
+    });
+  });
 }

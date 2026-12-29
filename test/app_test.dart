@@ -11,6 +11,7 @@ import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/connectivity/connectivity_status.dart';
 import 'package:chat_app/core/db/app_database.dart';
+import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
 import 'package:chat_app/push/data/notification_repository.dart';
@@ -239,6 +240,7 @@ void main() {
       people = MockFriendsRepository();
       when(people.watchLists)
           .thenAnswer((_) => Stream.value(const FriendLists()));
+      when(people.refresh).thenAnswer((_) async {});
       chats = MockMessagesRepository();
       when(() => chats.watchMessages('sam'))
           .thenAnswer((_) => Stream.value(const []));
@@ -365,6 +367,166 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Almost there'), findsOneWidget);
+    });
+
+    testWidgets('for another chat leaves only Chats under it', (tester) async {
+      when(() => chats.watchMessages('ana'))
+          .thenAnswer((_) => Stream.value(const []));
+      await start(tester);
+      taps.add(message);
+      await tester.pumpAndSettle();
+
+      taps.add(
+        const MessageTap(
+          recipientId: 'me',
+          senderId: 'ana',
+          senderName: 'Ana Diaz',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(title('Ana Diaz'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(title('Chats'), findsOneWidget);
+    });
+
+    group('with a dialog or menu open', () {
+      const ana = FriendUser(
+        id: 'ana',
+        username: 'ana_d',
+        displayName: 'Ana Diaz',
+      );
+
+      setUp(() {
+        when(people.watchLists)
+            .thenAnswer((_) => Stream.value(const FriendLists(friends: [ana])));
+        when(() => chats.watchMessages('ana'))
+            .thenAnswer((_) => Stream.value(const []));
+      });
+
+      Future<void> openUnfriend(WidgetTester tester) async {
+        await start(tester);
+        taps.add(
+          const MessageTap(
+            recipientId: 'me',
+            senderId: 'ana',
+            senderName: 'Ana Diaz',
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('More options'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Unfriend'));
+        await tester.pumpAndSettle();
+        expect(find.text('Unfriend Ana Diaz?'), findsOneWidget);
+      }
+
+      testWidgets('a message tap opens its chat without it', (tester) async {
+        await openUnfriend(tester);
+
+        taps.add(message);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Unfriend Ana Diaz?'), findsNothing);
+        expect(title('Sam Rivera'), findsOneWidget);
+      });
+
+      testWidgets('a tap for the chat under it uncovers the chat', (
+        tester,
+      ) async {
+        await openUnfriend(tester);
+
+        taps.add(
+          const MessageTap(
+            recipientId: 'me',
+            senderId: 'ana',
+            senderName: 'Ana Diaz',
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Unfriend Ana Diaz?'), findsNothing);
+        expect(title('Ana Diaz'), findsOneWidget);
+      });
+
+      testWidgets('a friend tap opens the Friends tab without it', (
+        tester,
+      ) async {
+        await openUnfriend(tester);
+
+        taps.add(friend);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Unfriend Ana Diaz?'), findsNothing);
+        expect(title('Friends'), findsOneWidget);
+      });
+
+      testWidgets('a tap closes it while the request runs', (tester) async {
+        final request = Completer<void>();
+        when(() => people.unfriend(ana)).thenAnswer((_) => request.future);
+        await openUnfriend(tester);
+        await tester.tap(find.widgetWithText(FilledButton, 'Unfriend'));
+        await tester.pump();
+
+        taps.add(message);
+        await tester.pumpAndSettle();
+        request.completeError(const NetworkException());
+        await tester.pumpAndSettle();
+
+        verify(() => people.unfriend(ana)).called(1);
+        expect(find.text('Unfriend Ana Diaz?'), findsNothing);
+        expect(title('Sam Rivera'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('a menu is closed by a tap for its chat', (tester) async {
+        await start(tester);
+        const tap = MessageTap(
+          recipientId: 'me',
+          senderId: 'ana',
+          senderName: 'Ana Diaz',
+        );
+        taps.add(tap);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('More options'));
+        await tester.pumpAndSettle();
+
+        taps.add(tap);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Unfriend'), findsNothing);
+        expect(title('Ana Diaz'), findsOneWidget);
+      });
+
+      testWidgets('a dropped tap leaves it open', (tester) async {
+        await openUnfriend(tester);
+
+        taps.add(const FriendTap(recipientId: 'someone else'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Unfriend Ana Diaz?'), findsOneWidget);
+      });
+    });
+
+    testWidgets('leaves a failed logout that has to be finished', (
+      tester,
+    ) async {
+      when(chats.unsentCount).thenAnswer((_) async => 0);
+      when(auth.logOut).thenAnswer((_) async {
+        email = null;
+        throw const NetworkException();
+      });
+      await start(tester);
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Log out'));
+      await tester.pumpAndSettle();
+
+      taps.add(message);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Log out anyway'), findsOneWidget);
     });
   });
 }
