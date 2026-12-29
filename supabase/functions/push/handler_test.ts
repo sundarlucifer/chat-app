@@ -106,6 +106,35 @@ Deno.test("does nothing for a recipient with no token", async () => {
   deepStrictEqual(deleted, []);
 });
 
+for (const type of ["friend_request", "friend_accepted"]) {
+  const event = { type, sender_id: sender, recipient_id: recipient };
+
+  Deno.test(`${type} pushes the recipient, naming the actor`, async () => {
+    const { handle, sent } = setUp();
+
+    const response = await handle(call(event));
+
+    strictEqual(response.status, 200);
+    deepStrictEqual(sent, [["recipient-token", {
+      type,
+      recipient_id: recipient,
+      sender_id: sender,
+      sender_name: "Alex",
+    }]]);
+  });
+
+  Deno.test(`${type} rejects an event missing a user`, async () => {
+    const { handle, sent } = setUp();
+
+    for (const field of ["sender_id", "recipient_id"]) {
+      const response = await handle(call({ ...event, [field]: undefined }));
+
+      strictEqual(response.status, 400);
+    }
+    deepStrictEqual(sent, []);
+  });
+}
+
 Deno.test("cuts text over 100 characters and adds an ellipsis", async () => {
   const { handle, sent } = setUp();
 
