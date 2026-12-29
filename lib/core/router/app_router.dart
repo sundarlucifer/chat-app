@@ -45,7 +45,7 @@ SyncCubit _createSync(BuildContext context) {
   return SyncCubit(
     connectivity: connectivity,
     // In the order of PRD 3.4: the queue goes out before anything comes in.
-    // Push registration comes last, so that messaging never waits on FCM.
+    // The push step only starts its work, so messaging never waits on FCM.
     steps: [
       messages.flush,
       friends.refresh,

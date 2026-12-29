@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/logging/app_logger.dart';
+import 'package:chat_app/core/sync/sync_cubit.dart';
 import 'package:chat_app/push/data/push_repository.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,7 @@ void main() {
   late List<String> logged;
   late List<(String, Object?)> requests;
   late bool offline;
+  late bool refused;
   late String? fcmToken;
 
   setUp(() {
@@ -23,6 +25,7 @@ void main() {
     logged = [];
     requests = [];
     offline = false;
+    refused = false;
     fcmToken = 'fcm-token';
   });
 
@@ -31,6 +34,7 @@ void main() {
     Future<String?> Function()? fetchToken,
     Stream<String> Function()? tokenRefreshes,
     bool supported = true,
+    ConnectivityRepository? connectivity,
   }) {
     final client = SupabaseClient(
       'http://localhost:54321',
@@ -42,17 +46,21 @@ void main() {
       httpClient: MockClient((request) async {
         if (offline) throw http.ClientException('offline');
         requests.add((request.url.pathSegments.last, jsonDecode(request.body)));
+        if (refused) {
+          return http.Response('{"message":"no"}', 403, request: request);
+        }
         return http.Response('', 204, request: request);
       }),
     );
     addTearDown(client.dispose);
-    final connectivity = ConnectivityRepository(
-      hasNetwork: const Stream.empty(),
-    );
-    addTearDown(connectivity.dispose);
+    var tracker = connectivity;
+    if (tracker == null) {
+      tracker = ConnectivityRepository(hasNetwork: const Stream.empty());
+      addTearDown(tracker.dispose);
+    }
     return PushRepository(
       client,
-      connectivity,
+      tracker,
       initialize: initialize ?? () async => calls.add('initialize'),
       fetchToken:
           fetchToken ??
@@ -114,7 +122,18 @@ void main() {
     });
   });
 
-  group('token, when FCM never answers', () {
+  test('logs a token once, until it changes', () async {
+    final push = repository();
+
+    await push.token();
+    await push.token();
+    fcmToken = 'new-token';
+    await push.token();
+
+    expect(logged, ['pushTokenObtained', 'pushTokenObtained']);
+  });
+
+  group('when FCM never answers', () {
     late PushRepository push;
 
     // Built outside the fake clock of the test, so that disposing ends.
@@ -122,11 +141,11 @@ void main() {
       push = repository(fetchToken: () => Completer<String?>().future);
     });
 
-    testWidgets('gives up with null', (tester) async {
+    testWidgets('token gives up with null', (tester) async {
       String? result = 'pending';
       unawaited(push.token().then((token) => result = token));
 
-      await tester.pump(PushRepository.requestTimeout);
+      await tester.pump(PushRepository.tokenTimeout);
 
       expect(result, isNull);
       expect(logged, ['pushUnavailable: TimeoutException']);
@@ -134,11 +153,17 @@ void main() {
   });
 
   group('registration', () {
+    /// Runs the step and waits for the work it started.
+    Future<void> run(Future<void> Function() step) async {
+      await step();
+      await pumpEventQueue();
+    }
+
     test('registers the token once while it stays the same', () async {
       final register = repository().registration();
 
-      await register();
-      await register();
+      await run(register);
+      await run(register);
 
       expect(requests, [sent('register_push_token', 'fcm-token')]);
     });
@@ -146,9 +171,9 @@ void main() {
     test('registers again when the token has changed', () async {
       final register = repository().registration();
 
-      await register();
+      await run(register);
       fcmToken = 'new-token';
-      await register();
+      await run(register);
 
       expect(requests, [
         sent('register_push_token', 'fcm-token'),
@@ -159,8 +184,8 @@ void main() {
     test('registers again for the next session', () async {
       final push = repository();
 
-      await push.registration()();
-      await push.registration()();
+      await run(push.registration());
+      await run(push.registration());
 
       expect(requests, hasLength(2));
     });
@@ -168,7 +193,7 @@ void main() {
     test('sends nothing without a token', () async {
       fcmToken = null;
 
-      await repository().registration()();
+      await run(repository().registration());
 
       expect(requests, isEmpty);
     });
@@ -176,12 +201,96 @@ void main() {
     test('tries again after a failure', () async {
       final register = repository().registration();
       offline = true;
-      await expectLater(register(), throwsA(isA<NetworkException>()));
+      await run(register);
+      expect(requests, isEmpty);
 
       offline = false;
-      await register();
+      await run(register);
 
       expect(requests, [sent('register_push_token', 'fcm-token')]);
+    });
+
+    test('registers a token that changed while it was running', () async {
+      final answers = [Completer<String?>(), Completer<String?>()];
+      var asked = 0;
+      final register = repository(fetchToken: () => answers[asked++].future)
+          .registration();
+
+      await run(register);
+      await run(register);
+      answers[0].complete('old-token');
+      answers[1].complete('new-token');
+      await pumpEventQueue();
+
+      expect(requests, [
+        sent('register_push_token', 'old-token'),
+        sent('register_push_token', 'new-token'),
+      ]);
+    });
+
+    test('does not register after unregister has started', () async {
+      final answer = Completer<String?>();
+      final push = repository(fetchToken: () => answer.future);
+
+      await run(push.registration());
+      final removal = push.unregister();
+      answer.complete('fcm-token');
+      await removal;
+      await pumpEventQueue();
+
+      expect(requests, [sent('remove_push_token', 'fcm-token')]);
+    });
+
+    test('logs a refusal by the server', () async {
+      refused = true;
+
+      await run(repository().registration());
+
+      expect(logged, [
+        'pushTokenObtained',
+        'pushRegistrationFailed: ServerException',
+      ]);
+    });
+
+    test('does not hold up a sync while FCM hangs', () async {
+      final connectivity = ConnectivityRepository(
+        hasNetwork: const Stream.empty(),
+      );
+      final push = repository(
+        fetchToken: () => Completer<String?>().future,
+        connectivity: connectivity,
+      );
+      final messages = StreamController<void>();
+      var refreshes = 0;
+      final sync = SyncCubit(
+        connectivity: connectivity,
+        steps: [
+          () => connectivity.track(() async => refreshes++),
+          push.registration(),
+        ],
+        triggers: [() => messages.stream],
+      );
+      addTearDown(() async {
+        await sync.close();
+        await messages.close();
+        await connectivity.dispose();
+      });
+      await pumpEventQueue();
+
+      messages.add(null);
+      await pumpEventQueue();
+      expect(refreshes, 2);
+
+      await expectLater(
+        connectivity.track(() async => throw const NetworkException()),
+        throwsA(isA<NetworkException>()),
+      );
+      await pumpEventQueue();
+      expect(sync.state, SyncStatus.offline);
+      sync.resume();
+      await pumpEventQueue();
+      expect(sync.state, SyncStatus.online);
+      expect(refreshes, 3);
     });
   });
 

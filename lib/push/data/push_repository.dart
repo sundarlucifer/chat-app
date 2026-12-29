@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/data/supabase_request.dart';
+import 'package:chat_app/core/errors/network_exception.dart';
+import 'package:chat_app/core/errors/server_exception.dart';
 import 'package:chat_app/core/logging/app_logger.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -39,7 +43,11 @@ class PushRepository {
     supported: !kIsWeb,
   );
 
-  /// How long FCM or the server may go without answering.
+  /// How long FCM may take to give the token. Well inside [requestTimeout],
+  /// which log out allows for [unregister] as a whole, request included.
+  static const tokenTimeout = Duration(seconds: 10);
+
+  /// How long the server may go without answering.
   static const requestTimeout = Duration(seconds: 30);
 
   final SupabaseClient _client;
@@ -49,6 +57,11 @@ class PushRepository {
   final Stream<String> Function() _tokenRefreshes;
   final bool _supported;
   final AppLogger _logger;
+  String? _loggedToken;
+
+  /// How many times [unregister] has run, so that a registration still waiting
+  /// on FCM doesn't undo it.
+  int _removals = 0;
 
   /// The token a push to this device is addressed to, or null when there is
   /// none: a browser, a build without a Firebase config, no Google Play
@@ -57,11 +70,14 @@ class PushRepository {
     if (!_supported) return null;
     try {
       await _initialize();
-      // A sync waits on this, so it must end.
-      final token = await _fetchToken().timeout(requestTimeout);
-      _logger.log(
-        token == null ? LogEvent.pushUnavailable : LogEvent.pushTokenObtained,
-      );
+      // Log out waits on this, so it must end.
+      final token = await _fetchToken().timeout(tokenTimeout);
+      if (token == null) {
+        _logger.log(LogEvent.pushUnavailable);
+      } else if (token != _loggedToken) {
+        _logger.log(LogEvent.pushTokenObtained);
+        _loggedToken = token;
+      }
       return token;
     } on Exception catch (error, stackTrace) {
       _logUnavailable(error, stackTrace);
@@ -72,17 +88,49 @@ class PushRepository {
   /// Makes the sync step of one signed-in session, which registers this
   /// device's [token] for the account.
   ///
-  /// It registers on its first run, and again only when the token has changed:
-  /// repeating it would take pushes back from a device opened since (Q8).
-  /// Throws `NetworkException` or `ServerException`, and then tries again on
-  /// its next run.
+  /// The step only starts the registration, so that a sync never waits on FCM.
+  /// It registers once, and again only when the token has changed: repeating it
+  /// would take pushes back from a device opened since (Q8). After a failure,
+  /// the next run tries again.
   Future<void> Function() registration() {
     String? registered;
+    var running = false;
+    var again = false;
+
+    Future<void> register() async {
+      running = true;
+      try {
+        do {
+          again = false;
+          final removals = _removals;
+          final current = await token();
+          if (current == null ||
+              current == registered ||
+              removals != _removals) {
+            continue;
+          }
+          await _call('register_push_token', current);
+          registered = current;
+        } while (again);
+      } on NetworkException {
+        // Already reported to the connectivity repository.
+      } on ServerException catch (error, stackTrace) {
+        _logger.log(
+          LogEvent.pushRegistrationFailed,
+          error: error,
+          stackTrace: stackTrace,
+        );
+      } finally {
+        running = false;
+      }
+    }
+
     return () async {
-      final current = await token();
-      if (current == null || current == registered) return;
-      await _call('register_push_token', current);
-      registered = current;
+      if (running) {
+        again = true;
+      } else {
+        unawaited(register());
+      }
     };
   }
 
@@ -103,6 +151,7 @@ class PushRepository {
   ///
   /// Throws `NetworkException` or `ServerException`.
   Future<void> unregister() async {
+    _removals++;
     final current = await token();
     if (current != null) await _call('remove_push_token', current);
   }

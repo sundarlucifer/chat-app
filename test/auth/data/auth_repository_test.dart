@@ -10,6 +10,8 @@ import 'package:chat_app/core/db/app_database.dart';
 import 'package:chat_app/core/db/wipe.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
+import 'package:chat_app/core/logging/app_logger.dart';
+import 'package:chat_app/push/data/push_repository.dart';
 import 'package:drift/native.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -864,6 +866,41 @@ void main() {
         expect(laterStep, isFalse);
         expect(requests, isEmpty);
         await expectStillLoggedIn(auth);
+      });
+
+      test('goes ahead when FCM does not answer the push step', () async {
+        final push = PushRepository(
+          SupabaseClient(
+            'http://localhost:54321',
+            'key',
+            authOptions: const AuthClientOptions(
+              autoRefreshToken: false,
+              authFlowType: AuthFlowType.implicit,
+            ),
+          ),
+          connectivity,
+          initialize: () async {},
+          fetchToken: () => Completer<String?>().future,
+          tokenRefreshes: () => const Stream.empty(),
+          logger: AppLogger(sink: (_, _) {}),
+        );
+        final auth = repository(
+          reply(204, null),
+          beforeSignOut: [push.unregister],
+        );
+        await restore();
+
+        fakeAsync((async) {
+          unawaited(auth.logOut());
+          async
+            ..elapse(PushRepository.tokenTimeout)
+            ..flushMicrotasks();
+          expect(auth.signedInEmail, isNull);
+        });
+        await pumpEventQueue();
+
+        expect(connectivity.status, ConnectivityStatus.online);
+        await expectLoggedOut(auth);
       });
 
       test('anyway wipes and signs out with no network', () async {
