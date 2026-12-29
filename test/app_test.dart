@@ -21,6 +21,7 @@ import 'package:mocktail/mocktail.dart';
 import 'helpers/mock_auth_repository.dart';
 import 'helpers/mock_friends_repository.dart';
 import 'helpers/mock_messages_repository.dart';
+import 'helpers/mock_push_repository.dart';
 
 void main() {
   final config = AppConfig.fromValues(
@@ -64,6 +65,7 @@ void main() {
     auth: auth,
     friends: friends,
     messages: messages,
+    push: MockPushRepository(),
   );
 
   testWidgets('provides the app-wide objects to the tree', (tester) async {
@@ -176,6 +178,7 @@ void main() {
         auth: auth,
         friends: friends,
         messages: messages,
+        push: MockPushRepository(),
       ),
     );
     await tester.pumpAndSettle();

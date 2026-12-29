@@ -21,6 +21,7 @@ import 'package:chat_app/friends/ui/friend_actions_scope.dart';
 import 'package:chat_app/friends/ui/friends_tab.dart';
 import 'package:chat_app/friends/ui/friends_tab_icon.dart';
 import 'package:chat_app/friends/ui/unfriend_dialog.dart';
+import 'package:chat_app/push/data/push_repository.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -40,13 +41,21 @@ SyncCubit _createSync(BuildContext context) {
   final friends = context.read<FriendsRepository>();
   final messages = context.read<MessagesRepository>();
   final connectivity = context.read<ConnectivityRepository>();
+  final push = context.read<PushRepository>();
   return SyncCubit(
     connectivity: connectivity,
     // In the order of PRD 3.4: the queue goes out before anything comes in.
-    steps: [messages.flush, friends.refresh, messages.refresh],
+    // Push registration comes last, so that messaging never waits on FCM.
+    steps: [
+      messages.flush,
+      friends.refresh,
+      messages.refresh,
+      push.registration(),
+    ],
     triggers: [
       friends.watchRemoteChanges,
       messages.watchRemoteChanges,
+      push.watchTokenRefresh,
       () => connectivity.networkRestored,
     ],
   );

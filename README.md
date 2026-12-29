@@ -44,7 +44,8 @@ Both come from the same Firebase project. Local and hosted builds share it: the
 `--dart-define-from-file` switch does not change the Firebase config.
 
 FCM needs an emulator with a Google Play system image. To check that the app
-gets a token, run it and look for `chat_app: pushTokenObtained` in the log.
+gets a token, run it, log in and look for `chat_app: pushTokenObtained` in the
+log.
 
 ## Web (development only)
 
