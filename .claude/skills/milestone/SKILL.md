@@ -109,8 +109,9 @@ if stories are blocked.
 2. Blockers: file one issue per blocker, without a milestone, labeled
    `emulator-blocker` and with the line `Found in: <full milestone title>` in
    its body, so that Plan finds it. Put it through the loop above. Then have
-   one fresh `emulator-tester` retest only the failed cases. Do this once; what
-   still fails stays open.
+   one fresh `emulator-tester` retest only the failed cases. Do this once. The
+   merge closed the issue, so if its case still fails, reopen it and handle it
+   as under Blocked stories.
 3. Spawn `milestone-summary` again to work the results into the issue.
 4. Check that no emulator or Supabase container from the run is still running.
 
