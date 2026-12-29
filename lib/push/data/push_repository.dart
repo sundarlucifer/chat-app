@@ -59,8 +59,8 @@ class PushRepository {
   final AppLogger _logger;
   String? _loggedToken;
 
-  /// How many times [unregister] has run, so that a registration still waiting
-  /// on FCM doesn't undo it.
+  /// How many times [unregister] has run, which ends the [registration] steps
+  /// made before it.
   int _removals = 0;
 
   /// The token a push to this device is addressed to, or null when there is
@@ -91,8 +91,10 @@ class PushRepository {
   /// The step only starts the registration, so that a sync never waits on FCM.
   /// It registers once, and again only when the token has changed: repeating it
   /// would take pushes back from a device opened since (Q8). After a failure,
-  /// the next run tries again.
+  /// the next run tries again. Once [unregister] has started, the step
+  /// registers nothing more, so that log out isn't undone.
   Future<void> Function() registration() {
+    final removalsBefore = _removals;
     String? registered;
     var running = false;
     var again = false;
@@ -102,13 +104,9 @@ class PushRepository {
       try {
         do {
           again = false;
-          final removals = _removals;
           final current = await token();
-          if (current == null ||
-              current == registered ||
-              removals != _removals) {
-            continue;
-          }
+          if (_removals != removalsBefore) return;
+          if (current == null || current == registered) continue;
           await _call('register_push_token', current);
           registered = current;
         } while (again);

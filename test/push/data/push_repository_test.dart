@@ -231,12 +231,25 @@ void main() {
     test('does not register after unregister has started', () async {
       final answer = Completer<String?>();
       final push = repository(fetchToken: () => answer.future);
+      final register = push.registration();
 
-      await run(push.registration());
+      await run(register);
+      // A sync run while FCM is still working asks for another pass.
+      await run(register);
       final removal = push.unregister();
       answer.complete('fcm-token');
       await removal;
       await pumpEventQueue();
+
+      expect(requests, [sent('remove_push_token', 'fcm-token')]);
+    });
+
+    test('does not register after unregister has completed', () async {
+      final push = repository();
+      final register = push.registration();
+
+      await push.unregister();
+      await run(register);
 
       expect(requests, [sent('remove_push_token', 'fcm-token')]);
     });

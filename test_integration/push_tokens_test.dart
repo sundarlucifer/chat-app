@@ -30,24 +30,31 @@ void main() {
     return row?['token'] as String?;
   }
 
+  /// Runs a session's registration step and waits for the request it starts,
+  /// which the step itself doesn't.
+  Future<void> register(SupabaseClient account, String token) async {
+    await device(account, token).registration()();
+    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    while (await tokenOf(account) != token &&
+        DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(await tokenOf(account), token);
+  }
+
   test('a token follows the latest account, and log out removes only the '
       'current one', () async {
     final run = DateTime.now().microsecondsSinceEpoch;
     final alice = await newAccount('alice');
     final bob = await newAccount('bob');
-    final phone = device(alice, 'phone-$run');
-    final tablet = device(alice, 'tablet-$run');
+    await register(alice, 'phone-$run');
+    await register(alice, 'tablet-$run');
 
-    await phone.registration()();
-    await tablet.registration()();
+    await device(alice, 'phone-$run').unregister();
     expect(await tokenOf(alice), 'tablet-$run');
 
-    await phone.unregister();
-    expect(await tokenOf(alice), 'tablet-$run');
-
-    await device(bob, 'tablet-$run').registration()();
+    await register(bob, 'tablet-$run');
     expect(await tokenOf(alice), isNull);
-    expect(await tokenOf(bob), 'tablet-$run');
 
     await device(bob, 'tablet-$run').unregister();
     expect(await tokenOf(bob), isNull);
