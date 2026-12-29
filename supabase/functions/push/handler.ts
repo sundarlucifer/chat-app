@@ -1,14 +1,32 @@
 import type { FcmClient } from "./fcm.ts";
 import type { Store } from "./store.ts";
 
-/** The body a database trigger sends (see the message_push migration). */
-interface MessageEvent {
-  type: "message";
+/** `sender_id` is whoever acted. */
+interface Users {
   sender_id: string;
   recipient_id: string;
+}
+
+interface MessageEvent extends Users {
+  type: "message";
   conversation_id: string;
   text: string;
 }
+
+interface FriendEvent extends Users {
+  type: "friend_request" | "friend_accepted";
+}
+
+/** The body a database trigger sends (see the *_push migrations). */
+type PushEvent = MessageEvent | FriendEvent;
+
+/** The string fields each type of event must have. */
+const userFields = ["sender_id", "recipient_id"];
+const requiredFields: Record<PushEvent["type"], string[]> = {
+  message: [...userFields, "conversation_id", "text"],
+  friend_request: userFields,
+  friend_accepted: userFields,
+};
 
 const maxTextLength = 100;
 
@@ -30,7 +48,7 @@ export function createHandler(
     log?: (line: string) => void;
   },
 ): (request: Request) => Promise<Response> {
-  async function push(event: MessageEvent): Promise<void> {
+  async function push(event: PushEvent): Promise<void> {
     const token = await store.pushToken(event.recipient_id);
     if (token === undefined) return;
     const result = await fcm.send(token, {
@@ -38,8 +56,10 @@ export function createHandler(
       recipient_id: event.recipient_id,
       sender_id: event.sender_id,
       sender_name: await store.displayName(event.sender_id) ?? "",
-      conversation_id: event.conversation_id,
-      text: truncate(event.text),
+      ...event.type === "message" && {
+        conversation_id: event.conversation_id,
+        text: truncate(event.text),
+      },
     });
     if (result === "invalid-token") {
       await store.deletePushToken(event.recipient_id, token);
@@ -53,7 +73,7 @@ export function createHandler(
     }
     if (request.method !== "POST") return reply(405);
     const event = await request.json().catch(() => undefined);
-    if (!isMessageEvent(event)) return reply(400);
+    if (!isPushEvent(event)) return reply(400);
     try {
       await push(event);
     } catch (error) {
@@ -65,10 +85,11 @@ export function createHandler(
   };
 }
 
-function isMessageEvent(event: unknown): event is MessageEvent {
+function isPushEvent(event: unknown): event is PushEvent {
   const fields = event as Record<string, unknown> | null | undefined;
-  return fields?.type === "message" &&
-    ["sender_id", "recipient_id", "conversation_id", "text"].every(
-      (name) => typeof fields[name] === "string",
+  const type = fields?.type;
+  return typeof type === "string" && Object.hasOwn(requiredFields, type) &&
+    requiredFields[type as PushEvent["type"]].every(
+      (name) => typeof fields?.[name] === "string",
     );
 }

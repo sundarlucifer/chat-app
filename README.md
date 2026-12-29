@@ -49,10 +49,10 @@ log.
 
 ### Sending pushes
 
-A new message makes the database call the `push` Edge Function
-(`supabase/functions/push/`), which sends through FCM. Each environment needs
-a shared secret (any long random string) and the function's URL. Without them
-everything else works and nothing is pushed.
+A new message, friend request or acceptance makes the database call the `push`
+Edge Function (`supabase/functions/push/`), which sends through FCM. Each
+environment needs a shared secret (any long random string) and the function's
+URL. Without them everything else works and nothing is pushed.
 
 Locally, put the function's secrets in `supabase/functions/.env` (untracked),
 with the key file's JSON on one line:
