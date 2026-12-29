@@ -8,6 +8,7 @@ import 'package:chat_app/core/data/supabase_backend.dart';
 import 'package:chat_app/core/db/app_database.dart';
 import 'package:chat_app/core/logging/app_logger.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
+import 'package:chat_app/push/data/background_push_handler.dart';
 import 'package:chat_app/push/data/push_repository.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
@@ -21,6 +22,7 @@ Future<void> main() async {
   final config = AppConfig.fromEnvironment();
   // Plugins used before runApp need the binding.
   WidgetsFlutterBinding.ensureInitialized();
+  await startNotifications();
   final supabase = await connectSupabase(config);
   final connectivity = ConnectivityRepository(
     hasNetwork: osHasNetwork(Connectivity()),

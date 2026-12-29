@@ -9,6 +9,7 @@ enum LogEvent {
   pushTokenObtained,
   pushUnavailable,
   pushRegistrationFailed,
+  pushNotificationFailed,
 }
 
 typedef LogSink = void Function(String message, StackTrace? stackTrace);

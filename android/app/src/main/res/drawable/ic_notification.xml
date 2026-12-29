@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The two-bubble logo in one color, with a gap between the bubbles. Android
+     uses only the alpha and tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path
+        android:fillColor="#ffffff"
+        android:pathData="M30,8H46A22,22 0,0 1,68 30.07A28,28 0,0 0,66 30H50A32,32 0,0 0,19.6 52H14A6,6 0,0 1,8 46V30A22,22 0,0 1,30 8Z" />
+    <path
+        android:fillColor="#ffffff"
+        android:pathData="M50,36H66A22,22 0,0 1,88 58V82A6,6 0,0 1,82 88H50A26,26 0,0 1,50 36Z" />
+</vector>

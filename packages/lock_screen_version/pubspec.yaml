@@ -1,0 +1,17 @@
+name: lock_screen_version
+description: Gives a posted Android notification its lock-screen (public) version.
+publish_to: none
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.sundarlucifer.lock_screen_version
+        pluginClass: LockScreenVersionPlugin
