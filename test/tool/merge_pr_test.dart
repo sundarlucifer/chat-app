@@ -24,6 +24,7 @@ String? refusal({
   List<Map<String, dynamic>>? comments,
   List<Map<String, dynamic>>? checks,
   List<String> files = const ['lib/a.dart'],
+  Map<String, dynamic>? renamed,
   int behindBy = 0,
 }) => mergeRefusal(
   pr: {
@@ -32,13 +33,14 @@ String? refusal({
     'isCrossRepository': false,
     'baseRefName': 'main',
     'headRefOid': head,
-    'changedFiles': files.length,
-    'files': [
-      for (final path in files) {'path': path},
-    ],
+    'changedFiles': files.length + (renamed == null ? 0 : 1),
     'comments': comments ?? [review('APPROVED $head')],
     ...pr,
   },
+  files: [
+    for (final path in files) {'filename': path},
+    ?renamed,
+  ],
   checkRuns:
       checks ?? [check('flutter', 'success'), check('database', 'success')],
   behindBy: behindBy,
@@ -128,9 +130,30 @@ void main() {
       'REVIEW_GUIDELINES.md',
       '.claude/agents/pr-reviewer.md',
       'CLAUDE.md',
+      '.github/workflows/ci.yml',
+      'tool/check.sh',
+      'tool/coverage_gate.dart',
+      'tool/integration_test.sh',
+      'analysis_options.yaml',
     ]) {
       expect(refusal(files: ['lib/a.dart', path]), contains('merge gate'));
     }
     expect(refusal(pr: {'changedFiles': 101}), contains('incomplete'));
+  });
+
+  test('checks both paths of a renamed file', () {
+    Map<String, dynamic> rename(String from, String to) => {
+      'filename': to,
+      'previous_filename': from,
+    };
+    expect(
+      refusal(renamed: rename('REVIEW_GUIDELINES.md', 'docs/review.md')),
+      contains('REVIEW_GUIDELINES.md is part of the merge gate'),
+    );
+    expect(
+      refusal(renamed: rename('lib/a.sh', 'tool/a.sh')),
+      contains('tool/a.sh is part of the merge gate'),
+    );
+    expect(refusal(renamed: rename('lib/b.dart', 'lib/c.dart')), isNull);
   });
 }

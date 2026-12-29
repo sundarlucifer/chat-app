@@ -26,19 +26,27 @@ only when it is clean. On a rerun, skip what clearly still holds.
 - For each open story with the `needs-user` label or a `Needs user:` line, ask
   the user to confirm that it is ready. Check only that files exist; never read
   keys.
+- The labels `blocked` and `emulator-blocker` exist; create them if not.
+- For each open issue of this run labeled `blocked`, tell the user what is
+  missing and ask whether it is settled. If so, remove the label.
 - Send a test with PushNotification and ask whether it reached the phone. If
   not: `/remote-control` in this session, and "Push when Claude decides" in
   `/config`.
 
 ## Plan
 1. List the milestone's issues (`gh issue list --milestone "<full title>" --state all`).
+   Add the emulator blockers that this run filed: `gh issue list --label
+   emulator-blocker --state all --json number,title,state,labels,body`, only
+   those with the line `Found in: <full milestone title>`.
 2. Order them by ID, respecting each issue's `Blocked by` line. A blocker is
    met when its issue is closed.
 3. Find where each open story stands, so that a rerun resumes. Take the verdict
-   from the `Verdict:` line of the latest review by the repo owner:
+   from the `Verdict:` line of the latest review by the repo owner. The first
+   row that matches applies:
 
 | State | Next step |
 |---|---|
+| Issue labeled `blocked` | Skip, with every story it blocks |
 | No PR | Implement (reuse its branch if one exists) |
 | PR with no review | Review |
 | Changes requested, no newer commit | Fix |
@@ -76,12 +84,17 @@ one.
 ## Blocked stories
 A story is blocked after 3 reviews without approval, when `story-dev` reports
 `WAIT FOR USER`, or when its fresh agent fails too. Re-reviews that only follow
-a merge of `main` don't count. Then:
-1. Leave the PR open and comment on the issue what is missing.
+a merge of `main` don't count, nor do reviews from before the `blocked` label
+was last removed. Then:
+1. Label the issue `blocked`, comment on it what is missing, and leave the PR
+   open.
 2. Notify the user with PushNotification: the story, the reason and what they
    can do, in one line under 200 characters.
 3. Skip it and every story it blocks, and go on with the rest. Don't wait for
    an answer. If the user replies, act on it once the current agent finishes.
+
+Only the user unblocks a story: they remove the label, or you do when their
+reply settles it. The story then resumes at its row in the Plan table.
 
 Also notify when the run has finished. Nothing else.
 
@@ -93,8 +106,9 @@ if stories are blocked.
 1. Split the merged stories into areas of at most about 4 stories. For each
    area, one after the other, spawn a fresh `emulator-tester` with the area, its
    stories and the follow-up issue number. Tell it whether another area follows.
-2. Blockers: file one issue per blocker, without a milestone, and put it
-   through the loop above. Then have one fresh `emulator-tester` retest only the
+2. Blockers: file one issue per blocker, without a milestone, labeled
+   `emulator-blocker` and with the line `Found in: <full milestone title>` in
+   its body, so that Plan finds it. Put it through the loop above. Then have one fresh `emulator-tester` retest only the
    failed cases. Do this once; what still fails stays open.
 3. Spawn `milestone-summary` again to work the results into the issue.
 4. Check that no emulator or Supabase container from the run is still running.

@@ -9,8 +9,13 @@ typedef Json = Map<String, dynamic>;
 const requiredChecks = ['flutter', 'database'];
 
 /// The files that decide what gets merged. The user merges changes to them.
+///
+/// CI runs a PR's own version of its workflow and scripts, so green checks
+/// prove nothing about a PR that changes those.
 const _gateFiles = [
-  'tool/merge_pr.dart',
+  '.github/',
+  'tool/',
+  'analysis_options.yaml',
   'REVIEW_GUIDELINES.md',
   '.claude/',
   'CLAUDE.md',
@@ -24,10 +29,12 @@ final _verdict = RegExp(
 
 /// Why [pr] must not be merged, or null when it may be.
 ///
-/// [pr] is the output of `gh pr view --json`, [checkRuns] the check runs of its
-/// head commit, and [behindBy] the number of `main` commits it lacks.
+/// [pr] is the output of `gh pr view --json`, [files] its changed files from
+/// the REST API, [checkRuns] the check runs of its head commit, and [behindBy]
+/// the number of `main` commits it lacks.
 String? mergeRefusal({
   required Json pr,
+  required List<Json> files,
   required List<Json> checkRuns,
   required int behindBy,
   required String owner,
@@ -38,10 +45,15 @@ String? mergeRefusal({
   if (pr['isCrossRepository'] == true) return 'the PR comes from a fork';
   if (pr['baseRefName'] != 'main') return 'the base branch is not main';
 
-  final paths = [for (final file in _list(pr['files'])) file['path'] as String];
-  if (paths.length != pr['changedFiles']) {
+  if (files.length != pr['changedFiles']) {
     return 'the list of changed files is incomplete; the user merges this PR';
   }
+  final paths = [
+    for (final file in files) ...[
+      file['filename'] as String,
+      ?file['previous_filename'] as String?,
+    ],
+  ];
   for (final path in paths) {
     if (_gateFiles.any(path.startsWith)) {
       return '$path is part of the merge gate; the user merges this PR';
@@ -111,18 +123,21 @@ Future<void> main(List<String> arguments) async {
   final name = repo['nameWithOwner'] as String;
   const fields =
       'state,isDraft,isCrossRepository,baseRefName,headRefOid,'
-      'changedFiles,files,comments';
+      'changedFiles,comments';
   final pr = _object(
     await _gh(['pr', 'view', number, '--repo', name, '--json', fields]),
   );
   final head = pr['headRefOid'] as String;
-  final (checks, comparison) = await (
+  final (files, checks, comparison) = await (
+    // Unlike `gh pr view`, this has the old path of a renamed file.
+    _gh(['api', 'repos/$name/pulls/$number/files?per_page=100']),
     _gh(['api', 'repos/$name/commits/$head/check-runs?per_page=100']),
     _gh(['api', 'repos/$name/compare/main...$head']),
   ).wait;
 
   final refusal = mergeRefusal(
     pr: pr,
+    files: _list(jsonDecode(files)),
     checkRuns: _list(_object(checks)['check_runs']),
     behindBy: _object(comparison)['behind_by'] as int,
     owner: (repo['owner'] as Json)['login'] as String,
