@@ -167,7 +167,7 @@ Recorded in `ALIGNMENT.md`: hidden empty sections (Q49), sort order (Q50), searc
 
 **Chats row content (Q15, Q54):** initials avatar, display name, preview of the newest local message (text, single line, ellipsized; own messages not prefixed), time of that message, and an unread count badge from the server (capped at "99+" in display). Pending preview shows a clock icon and failed a red "!" before the text; the row time is the local creation time until the server time is known. Rows are sorted by newest message time, newest first. Tapping opens the Chat.
 
-**Chat layout (Q55):** newest message at the bottom; own messages right, theirs left. Centered day separators in device local time (Today, Yesterday, weekday within 7 days, otherwise a date). Each bubble shows its server receive time as HH:mm following the device 12h/24h setting. The app bar shows the friend's display name and, when they are still a friend, a menu with Unfriend (Q15, confirmation as in 3.2).
+**Chat layout (Q55):** newest message at the bottom; own messages right, theirs left. Centered day separators in device local time (Today, Yesterday, weekday within 7 days, otherwise a date). Each bubble shows its server receive time as HH:mm following the device 12h/24h setting. The app bar shows the friend's display name with their @username as a muted second line under it, styled like the Friends row, in every chat, read-only ones included (Q81), and, when they are still a friend, a menu with Unfriend (Q15, confirmation as in 3.2). The Chats list shows no username.
 
 **Composer (Q17, Q56):** multiline text field, grows to about 6 lines then scrolls, hard cap at 4,000 characters, counter shown from 3,800. Send button disabled while the trimmed text is empty. Enter inserts a newline. Leading and trailing whitespace is trimmed on send; emoji and line breaks are kept.
 
@@ -221,7 +221,7 @@ Recorded in `ALIGNMENT.md`: hidden empty sections (Q49), sort order (Q50), searc
 - [ ] A client can't read conversations or messages of others (RLS tests).
 
 ### Decisions made while writing this feature
-Recorded in `ALIGNMENT.md`: chats-list preview with unsent messages (Q54), timestamps (Q55), composer limits (Q56), new messages while scrolled up (Q57).
+Recorded in `ALIGNMENT.md`: chats-list preview with unsent messages (Q54), timestamps (Q55), composer limits (Q56), new messages while scrolled up (Q57), the @username in the chat app bar (Q81).
 
 ---
 

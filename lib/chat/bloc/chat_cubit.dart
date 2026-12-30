@@ -25,7 +25,7 @@ class ChatCubit extends Cubit<ChatState> {
        super(ChatState(peerName: peerName)) {
     _messages = messages.watchMessages(peerId).listen(_onMessages);
     _lists = friends.watchLists().listen((lists) => _onLists(lists, peerId));
-    _name = messages.watchPeerName(peerId).listen(_onCachedName);
+    _peer = messages.watchPeer(peerId).listen(_onCachedPeer);
     _history = messages.watchHistory(peerId).listen(_onHistory);
     _peerRead = messages.watchPeerReadSeq(peerId).listen(_onPeerRead);
   }
@@ -36,14 +36,17 @@ class ChatCubit extends Cubit<ChatState> {
   final String _peerId;
   late final StreamSubscription<List<ChatMessage>> _messages;
   late final StreamSubscription<FriendLists?> _lists;
-  late final StreamSubscription<String?> _name;
+  late final StreamSubscription<({String? name, String? username})> _peer;
   late final StreamSubscription<ChatHistory> _history;
   late final StreamSubscription<int> _peerRead;
 
-  /// The partner's name from the friend list, which wins over the one kept
-  /// with the chat, the only one there is for someone who is not a friend.
+  /// The partner's name and username from the friend list, which win over the
+  /// ones kept with the chat, the only ones there are for someone who is not a
+  /// friend.
   String? _friendName;
+  String? _friendUsername;
   String? _cachedName;
+  String? _cachedUsername;
 
   /// The newest message's sequence number while the list is at the bottom.
   int? _bottomSeq;
@@ -93,7 +96,12 @@ class ChatCubit extends Cubit<ChatState> {
   /// could not be queued, so that the draft can be kept.
   Future<bool> send(String body) async {
     try {
-      await _repository.send(_peerId, body, peerName: state.peerName);
+      await _repository.send(
+        _peerId,
+        body,
+        peerName: state.peerName,
+        peerUsername: state.peerUsername,
+      );
       return true;
     } on Object catch (error, stackTrace) {
       // A failed database write, or signed out.
@@ -146,13 +154,16 @@ class ChatCubit extends Cubit<ChatState> {
 
   void _onPeerRead(int seq) => emit(state.copyWith(peerReadSeq: seq));
 
-  void _onCachedName(String? name) {
-    _cachedName = name;
-    _emitName();
+  void _onCachedPeer(({String? name, String? username}) peer) {
+    _cachedName = peer.name;
+    _cachedUsername = peer.username;
+    emit(
+      state.copyWith(
+        peerName: _friendName ?? _cachedName,
+        peerUsername: _friendUsername ?? _cachedUsername,
+      ),
+    );
   }
-
-  void _emitName() =>
-      emit(state.copyWith(peerName: _friendName ?? _cachedName));
 
   void _onLists(FriendLists? lists, String peerId) {
     final first = !_listsSeen;
@@ -168,9 +179,11 @@ class ChatCubit extends Cubit<ChatState> {
       return;
     }
     _friendName = friend?.displayName ?? _friendName;
+    _friendUsername = friend?.username ?? _friendUsername;
     emit(
       state.copyWith(
         peerName: _friendName ?? _cachedName,
+        peerUsername: _friendUsername ?? _cachedUsername,
         friend: friend,
         isFriend: friend != null,
       ),
@@ -190,7 +203,7 @@ class ChatCubit extends Cubit<ChatState> {
   Future<void> close() async {
     await _messages.cancel();
     await _lists.cancel();
-    await _name.cancel();
+    await _peer.cancel();
     await _history.cancel();
     await _peerRead.cancel();
     await super.close();

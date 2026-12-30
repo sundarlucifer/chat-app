@@ -10,6 +10,7 @@ enum OlderMessages { idle, loading, failed }
 class ChatState extends Equatable {
   const new({
     this.peerName,
+    this.peerUsername,
     this.friend,
     this.isFriend,
     this.messages,
@@ -20,6 +21,9 @@ class ChatState extends Equatable {
 
   /// The friend's display name; null until the cached lists name them.
   final String? peerName;
+
+  /// The partner's username; null until the cache has one.
+  final String? peerUsername;
 
   /// The partner's entry in the friend list, as last listed.
   final FriendUser? friend;
@@ -49,6 +53,7 @@ class ChatState extends Equatable {
   /// Nothing here goes back to null, so null keeps the value.
   ChatState copyWith({
     String? peerName,
+    String? peerUsername,
     FriendUser? friend,
     bool? isFriend,
     List<ChatMessage>? messages,
@@ -57,6 +62,7 @@ class ChatState extends Equatable {
     int? peerReadSeq,
   }) => ChatState(
     peerName: peerName ?? this.peerName,
+    peerUsername: peerUsername ?? this.peerUsername,
     friend: friend ?? this.friend,
     isFriend: isFriend ?? this.isFriend,
     messages: messages ?? this.messages,
@@ -68,6 +74,7 @@ class ChatState extends Equatable {
   @override
   List<Object?> get props => [
     peerName,
+    peerUsername,
     friend,
     isFriend,
     messages,

@@ -50,6 +50,7 @@ class ChatScreen extends StatelessWidget {
         builder: (context, state) => Scaffold(
           appBar: _ChatAppBar(
             name: state.peerName,
+            username: state.peerUsername,
             onUnfriend: switch ((state.isFriend, state.friend)) {
               (true, final friend?) => () => onUnfriend(context, friend),
               _ => null,
@@ -232,16 +233,23 @@ class _ReadOnlyNotice extends StatelessWidget {
   }
 }
 
-/// The friend's avatar and display name, once known.
+/// The friend's avatar, display name and @username, each once known.
 class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const new({required this.name, required this.onUnfriend});
+  const new({
+    required this.name,
+    required this.username,
+    required this.onUnfriend,
+  });
 
   final String? name;
+  final String? username;
 
   /// Null hides the menu, which only friends get.
   final VoidCallback? onUnfriend;
 
   static const double _nameSize = 17;
+  static const double _usernameSize = 13;
+  static const double _usernameLineHeight = 18;
 
   @override
   Size get preferredSize => const Size.fromHeight(AppSizes.toolbar);
@@ -250,6 +258,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final name = this.name;
+    final username = this.username;
     return AppBar(
       titleSpacing: 0,
       shape: Border(
@@ -265,12 +274,30 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                 ),
                 const SizedBox(width: AppSpacing.fieldGap),
                 Expanded(
-                  child: Text(
-                    name,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelLarge!.copyWith(
-                      fontSize: _nameSize,
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge!.copyWith(
+                          fontSize: _nameSize,
+                        ),
+                      ),
+                      if (username != null)
+                        Text(
+                          '@$username',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium!.copyWith(
+                            fontSize: _usernameSize,
+                            height: _usernameLineHeight / _usernameSize,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ],

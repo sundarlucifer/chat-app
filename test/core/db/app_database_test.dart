@@ -11,11 +11,11 @@ void main() {
   setUp(() => db = AppDatabase(NativeDatabase.memory()));
   tearDown(() => db.close());
 
-  test('creates schema version 9 with foreign keys enforced', () async {
+  test('creates schema version 10 with foreign keys enforced', () async {
     final version = await db.customSelect('PRAGMA user_version').getSingle();
     final keys = await db.customSelect('PRAGMA foreign_keys').getSingle();
 
-    expect(version.read<int>('user_version'), 9);
+    expect(version.read<int>('user_version'), 10);
     expect(keys.read<int>('foreign_keys'), 1);
   });
 
@@ -166,6 +166,35 @@ void main() {
 
     expect(chat.readSeq, 2);
     expect(chat.peerReadSeq, 0);
+  });
+
+  test('upgrades a version 9 database', () async {
+    await db.close();
+    db = AppDatabase(
+      NativeDatabase.memory(
+        setup: (raw) => raw
+          ..execute(
+            'CREATE TABLE conversations (owner_id TEXT NOT NULL, '
+            'id TEXT NOT NULL, peer_id TEXT NOT NULL, '
+            'synced_seq INTEGER NOT NULL DEFAULT 0, peer_name TEXT, '
+            'read_seq INTEGER NOT NULL DEFAULT 0, '
+            'unread_count INTEGER NOT NULL DEFAULT 0, '
+            'peer_read_seq INTEGER NOT NULL DEFAULT 0, '
+            'PRIMARY KEY (owner_id, id))',
+          )
+          ..execute(
+            'INSERT INTO conversations '
+            "VALUES ('me', 'chat', 'peer', 3, 'M', 2, 1, 2)",
+          )
+          ..execute('PRAGMA user_version = 9'),
+      ),
+    );
+
+    final chat = await db.select(db.conversations).getSingle();
+
+    expect(chat.peerName, 'M');
+    expect(chat.peerReadSeq, 2);
+    expect(chat.peerUsername, isNull);
   });
 
   // Seeds whatever tables exist, so a table a later story adds outside the

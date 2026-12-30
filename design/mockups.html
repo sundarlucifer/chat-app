@@ -96,7 +96,8 @@ h3 { font: 700 34px/38px Bricolage, sans-serif; letter-spacing: -.6px; margin: 1
 .top { height: 64px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 24px; }
 .top h4 { font: 700 28px/32px Bricolage, sans-serif; letter-spacing: -.4px; flex: 1; }
 .top.chat { padding: 0 8px 0 16px; border-bottom: 1px solid var(--surface); }
-.top .who { flex: 1; font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top .who { flex: 1; min-width: 0; font-size: 17px; font-weight: 700; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top .who span { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 13px; font-weight: 400; line-height: 18px; }
 .ib { width: 40px; height: 40px; flex: none; border-radius: 20px; display: grid; place-items: center; color: var(--muted); }
 .banner { height: 28px; flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; }
 .banner .spin { width: 12px; height: 12px; border-width: 2px; }
@@ -453,7 +454,7 @@ function composer(s) {
 function chat(s) {
   const menuOpen = s === 'menu';
   const dlg = s.startsWith('unfriend-');
-  const top = `<div class="top chat"><div class="ib">${I.back}</div>${avatar('Sam Rivera', true)}<div class="who">Sam Rivera</div>${s === 'read-only' ? '' : `<div class="ib">${I.more}</div>`}</div>`;
+  const top = `<div class="top chat"><div class="ib">${I.back}</div>${avatar('Sam Rivera', true)}<div class="who">Sam Rivera<span>@samr</span></div>${s === 'read-only' ? '' : `<div class="ib">${I.more}</div>`}</div>`;
   let m = history();
   if (s === 'pending') m.push(me('Perfect, see you at 11', '', 'turn'), me('I’ll bring the book', ''));
   else if (s === 'failed' || s === 'held-failed') m.push(failed('Perfect, see you at 11', s === 'held-failed' ? 'held' : ''));

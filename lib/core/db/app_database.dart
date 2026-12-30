@@ -76,6 +76,10 @@ class Conversations extends Table {
   /// The partner's display name, kept for someone who is not a friend (Q79).
   TextColumn get peerName => text().nullable()();
 
+  /// The partner's username, kept like [peerName] (Q81). Null on a row cached
+  /// before the column, until it is next fetched.
+  TextColumn get peerUsername => text().nullable()();
+
   /// The highest the server has confirmed as this account's read pointer from
   /// this device, so that only what raises it is sent (Q66).
   IntColumn get readSeq => integer().withDefault(const Constant(0))();
@@ -181,7 +185,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -212,6 +216,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from >= 5 && from < 9) {
         await migrator.addColumn(conversations, conversations.peerReadSeq);
+      }
+      if (from >= 5 && from < 10) {
+        await migrator.addColumn(conversations, conversations.peerUsername);
       }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
