@@ -8,7 +8,8 @@ enum MessageAction { copy, discard }
 
 /// Dims the screen around the held [bubble], which covers [rect] of it, and
 /// offers what can be done with it. Only what is inside [visible], the area of
-/// the list, is kept bright. Null if dismissed.
+/// the list, is kept bright, plus room for the ring below it. Null if
+/// dismissed.
 ///
 /// The keyboard stays as it is, so that the bubble does not move away.
 Future<MessageAction?> showMessageMenu(
@@ -62,18 +63,26 @@ class _MessageMenu extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     const ring = _ringWidth + _ringGap;
     final ringed = rect.inflate(ring);
+    // The newest bubble ends where the list does, so its ring reaches into the
+    // gap above the composer. Not at the top, where the app bar is.
+    final clip = Rect.fromLTRB(
+      visible.left,
+      visible.top,
+      visible.right,
+      visible.bottom + ring,
+    );
     return Stack(
       children: [
         // A part scrolled out of the list stays hidden. The copy takes no
         // taps, so that one on it dismisses, and is not read out a second time.
         Positioned.fromRect(
-          rect: visible,
+          rect: clip,
           child: IgnorePointer(
             child: ExcludeSemantics(
               child: Stack(
                 children: [
                   Positioned.fromRect(
-                    rect: ringed.shift(-visible.topLeft),
+                    rect: ringed.shift(-clip.topLeft),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         border: Border.all(
@@ -98,7 +107,7 @@ class _MessageMenu extends StatelessWidget {
         ),
         CustomSingleChildLayout(
           delegate: _MenuLayout(
-            anchor: ringed.intersect(visible),
+            anchor: ringed.intersect(clip),
             alignEnd: alignEnd,
             insets:
                 MediaQuery.paddingOf(context) +

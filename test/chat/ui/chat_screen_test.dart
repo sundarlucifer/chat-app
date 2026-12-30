@@ -1348,6 +1348,35 @@ void main() {
       );
     });
 
+    /// The area the bright copy of a held message is clipped to. The nearest
+    /// stack is the bubble's own, the next one is the clip.
+    Finder clipOf(String text) =>
+        find.ancestor(of: body(text).last, matching: find.byType(Stack)).at(1);
+
+    testWidgets('keeps the whole ring around the held newest message', (
+      tester,
+    ) async {
+      await hold(tester, mine: false);
+      expect(find.text('Seen'), findsNothing);
+
+      final ring = tester.getRect(
+        find
+            .ancestor(
+              of: body('see you there').last,
+              matching: find.byType(DecoratedBox),
+            )
+            .at(1),
+      );
+      final clip = tester.getRect(clipOf('see you there'));
+      expect(ring.bottom, lessThanOrEqualTo(clip.bottom));
+      expect(ring.left, greaterThanOrEqualTo(clip.left));
+      expect(ring.right, lessThanOrEqualTo(clip.right));
+      expect(ring.top, greaterThanOrEqualTo(clip.top));
+      // The ring is 2 wide, 2 away from the bubble.
+      final bubble = tester.getRect(bubbleOf('see you there'));
+      expect(ring, bubble.inflate(4));
+    });
+
     testWidgets('puts the menu below a message with no room above, and hides '
         'what is scrolled out of the list', (tester) async {
       await pumpChat(
@@ -1374,11 +1403,11 @@ void main() {
 
       final menu = find.ancestor(of: copy, matching: find.byType(InkWell));
       expect(top(tester, menu), greaterThan(held.bottom));
-      // The nearest stack is the bubble's own, the next one clips the copy.
-      final clip = find
-          .ancestor(of: body('message 0').last, matching: find.byType(Stack))
-          .at(1);
-      expect(tester.getRect(clip), list);
+      // Only the bottom edge reaches past the list, by the width of the ring.
+      expect(
+        tester.getRect(clipOf('message 0')),
+        Rect.fromLTRB(list.left, list.top, list.right, list.bottom + 4),
+      );
     });
 
     testWidgets('closes on a tap outside, changing nothing', (tester) async {
