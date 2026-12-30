@@ -77,6 +77,7 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Settings screen:** display name (editable), @username and email (read-only), a "Notifications are off" row when permission is denied (opens system settings), log out, and the app version.
 **Considered:** username only, changeable username, profile photo.
 **Superseded in part by Q73 (2026-12-25):** the signup form, the reservation of the username at signup, and the replacement of unverified profiles. The username format, display-name rule, permanence and Settings screen still apply.
+**Extended by Q81 (2026-12-30):** the chat app bar shows the @username under the display name.
 
 ### Q10. User discovery
 **Decision:** Exact username search, case-insensitive. Returns that user or "No user found"; unverified accounts are never returned. No browsing or prefix search. Searching your own username shows "That's you"; searching a friend shows them as "Already friends"; a user with a pending request shows its state.
@@ -404,8 +405,8 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Implications:** friends are built this way (S-20, PR #75, migration `20261227200000_friend_realtime.sql`): triggers on `friend_requests` and `friendships` send an empty `friends_changed` broadcast to `friends:<user id>` of both people, the app refetches into Drift, and a `select` policy on `realtime.messages` limits joining a topic to its owner. Messages follow the same approach (S-26). Catch-up on resume and reconnect still applies (Q36). Cost: each new live table needs a trigger.
 **Considered:** table subscriptions for messages only; table subscriptions for both.
 
-### Q81. Is the friend's @username shown in a chat?
-**Decision:** Yes, in the chat app bar only, as a muted second line under the display name, styled like the Friends row. Read-only chats with former friends show it too. The Chats list is unchanged.
+### Q81. Username in the chat app bar
+**Decision:** The chat app bar shows the friend's @username as a muted second line under the display name, styled like the Friends row. Read-only chats with former friends show it too. The Chats list is unchanged. Extends Q9; decided with issue #111 (2026-12-30).
 **Implications:** The username is cached with the conversation (Drift `Conversations.peerUsername`), read alongside the display name under the same access rule (Q79). A chat cached before this column has none until its next sync, and shows only the name until then; a friend's comes from the friend list meanwhile.
 **Considered:** Also in the Chats list; only in chats with current friends.
 
