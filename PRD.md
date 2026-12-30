@@ -385,7 +385,7 @@ Rules that apply to every feature. Stories (Step 3) should reference this sectio
 
 ### 4.1 Platform and environments (Q2, Q3, Q4, Q42)
 - Android 10 (API 29) and up, portrait use. QA runs on two API 34 Google Play emulators, and the automated milestone test on one, against local Supabase (Docker), reached at `10.0.2.2`.
-- A local/hosted environment switch exists from the first ticket (build flavor or `--dart-define`), covering the Supabase URL and anon key and the Firebase config. Secrets and the release signing key are never committed.
+- A local/hosted environment switch exists from the first ticket (build flavor or `--dart-define`), covering the Supabase URL and anon key. Local and hosted share one Firebase project. Secrets and the release signing key are never committed.
 - The deploy milestone is part of v1: hosted Supabase project, SMTP for codes (Q6), signed release APK, then the real-phone checklist (Q4), including background push, before the friend is invited. The signing key is reused so updates install over the old version.
 - The hosted project's `auth.email.otp_expiry` is verified at deploy (3.1).
 
