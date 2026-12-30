@@ -88,8 +88,14 @@ class _Server {
           'lower_user_id': ids.first,
           'higher_user_id': ids.last,
           'last_seq': 0,
-          'lower': {'display_name': _names[ids.first]},
-          'higher': {'display_name': _names[ids.last]},
+          'lower': {
+            'username': _names[ids.first]?.toLowerCase(),
+            'display_name': _names[ids.first],
+          },
+          'higher': {
+            'username': _names[ids.last]?.toLowerCase(),
+            'display_name': _names[ids.last],
+          },
         },
       );
     }
@@ -880,11 +886,54 @@ void main() {
       await messages.send(_peer, 'hello', peerName: 'Maya L');
 
       expect((await chats())!.single.peerName, 'Maya L');
-      expect(await messages.watchPeerName(_peer).first, 'Maya L');
+      expect((await messages.watchPeer(_peer).first).name, 'Maya L');
     });
 
-    test('has no name for a chat never heard of', () async {
-      expect(await messages.watchPeerName(_peer).first, isNull);
+    test('keeps the username given with the first message', () async {
+      server.offline = true;
+
+      await messages.send(_peer, 'hello', peerUsername: 'maya_l');
+
+      expect((await messages.watchPeer(_peer).first).username, 'maya_l');
+    });
+
+    test("caches the partner's username", () async {
+      server.receive(1);
+
+      await messages.refresh();
+
+      expect((await messages.watchPeer(_peer).first).username, 'maya');
+    });
+
+    test('fills in the username of a chat cached without one', () async {
+      server.receive(1);
+      await messages.refresh();
+      await database
+          .update(database.conversations)
+          .write(const ConversationsCompanion(peerUsername: Value(null)));
+
+      await messages.refresh();
+
+      expect((await messages.watchPeer(_peer).first).username, 'maya');
+    });
+
+    test('keeps the username of a chat the server sends without one', () async {
+      server.receive(1);
+      await messages.refresh();
+      server.conversations.single
+        ..remove('lower')
+        ..remove('higher');
+
+      await messages.refresh();
+
+      expect((await messages.watchPeer(_peer).first).username, 'maya');
+    });
+
+    test('has nothing on a partner never heard of', () async {
+      expect(await messages.watchPeer(_peer).first, (
+        name: null,
+        username: null,
+      ));
     });
 
     test('lists the chat with the newest message first', () async {
@@ -954,7 +1003,7 @@ void main() {
       await client.auth.signOut();
 
       expect(await chats(), isEmpty);
-      expect(await messages.watchPeerName(_peer).first, isNull);
+      expect((await messages.watchPeer(_peer).first).name, isNull);
     });
 
     test('has everything checked again for a refresh asked during '

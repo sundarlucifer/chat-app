@@ -135,6 +135,64 @@ void main() {
     expect(find.widgetWithText(AppBar, 'Sam Rivera'), findsOneWidget);
   });
 
+  testWidgets('shows the friend @username under the name', (tester) async {
+    await pumpChat(tester, messages: const []);
+    await tester.pump();
+
+    final username = find.text('@sam_r');
+    expect(
+      find.descendant(of: find.byType(AppBar), matching: username),
+      findsOneWidget,
+    );
+    final name = find.descendant(
+      of: find.byType(AppBar),
+      matching: find.text('Sam Rivera'),
+    );
+    expect(
+      tester.getTopLeft(username).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(name).dy),
+    );
+    final theme = Theme.of(tester.element(username));
+    expect(
+      tester.widget<Text>(find.text('@sam_r')).style!.color,
+      theme.colorScheme.onSurfaceVariant,
+    );
+  });
+
+  testWidgets('shows the cached @username of a former friend', (tester) async {
+    final repository = MockMessagesRepository();
+    when(
+      () => repository.watchPeer('sam'),
+    ).thenAnswer((_) => Stream.value((name: 'Sam Rivera', username: 'sam_r')));
+    await pumpChat(
+      tester,
+      mock: repository,
+      messages: const [],
+      lists: Stream.value(const FriendLists()),
+    );
+    await tester.pump();
+
+    expect(find.widgetWithText(AppBar, '@sam_r'), findsOneWidget);
+  });
+
+  testWidgets('shows only the name while no username is cached', (
+    tester,
+  ) async {
+    final repository = MockMessagesRepository();
+    when(() => repository.watchPeer('sam'))
+        .thenAnswer((_) => Stream.value((name: 'Sam Rivera', username: null)));
+    await pumpChat(
+      tester,
+      mock: repository,
+      messages: const [],
+      lists: Stream.value(const FriendLists()),
+    );
+    await tester.pump();
+
+    expect(find.widgetWithText(AppBar, 'Sam Rivera'), findsOneWidget);
+    expect(find.textContaining('@'), findsNothing);
+  });
+
   testWidgets('shows a spinner until the cache has been read', (tester) async {
     await pumpChat(tester);
 
@@ -604,17 +662,23 @@ void main() {
     final repository = MockMessagesRepository();
     final stream = StreamController<List<ChatMessage>>();
     addTearDown(stream.close);
-    when(() => repository.send('sam', 'hi', peerName: any(named: 'peerName')))
-        .thenAnswer((_) async {
-          stream.add([
-            message(
-              'hi',
-              DateTime(2026, 5, 15, 10),
-              mine: true,
-              status: MessageStatus.pending,
-            ),
-          ]);
-        });
+    when(
+      () => repository.send(
+        'sam',
+        'hi',
+        peerName: any(named: 'peerName'),
+        peerUsername: any(named: 'peerUsername'),
+      ),
+    ).thenAnswer((_) async {
+      stream.add([
+        message(
+          'hi',
+          DateTime(2026, 5, 15, 10),
+          mine: true,
+          status: MessageStatus.pending,
+        ),
+      ]);
+    });
     await pumpChat(tester, mock: repository, stream: stream.stream);
     stream.add(const []);
     await tester.pump();
@@ -625,8 +689,14 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    verify(() => repository.send('sam', 'hi', peerName: any(named: 'peerName')))
-        .called(1);
+    verify(
+      () => repository.send(
+        'sam',
+        'hi',
+        peerName: any(named: 'peerName'),
+        peerUsername: any(named: 'peerUsername'),
+      ),
+    ).called(1);
     expect(find.byIcon(Icons.schedule), findsOneWidget);
 
     stream.add([message('hi', DateTime(2026, 5, 15, 10, 1), mine: true)]);
@@ -639,8 +709,14 @@ void main() {
 
   testWidgets('scrolls to the bottom on send', (tester) async {
     final repository = MockMessagesRepository();
-    when(() => repository.send('sam', 'hi', peerName: any(named: 'peerName')))
-        .thenAnswer((_) async {});
+    when(
+      () => repository.send(
+        'sam',
+        'hi',
+        peerName: any(named: 'peerName'),
+        peerUsername: any(named: 'peerUsername'),
+      ),
+    ).thenAnswer((_) async {});
     await pumpChat(
       tester,
       mock: repository,
@@ -825,8 +901,14 @@ void main() {
 
     testWidgets('shows a sent message after being scrolled up', (tester) async {
       final repository = MockMessagesRepository();
-      when(() => repository.send('sam', 'hi', peerName: any(named: 'peerName')))
-          .thenAnswer((_) async {});
+      when(
+        () => repository.send(
+          'sam',
+          'hi',
+          peerName: any(named: 'peerName'),
+          peerUsername: any(named: 'peerUsername'),
+        ),
+      ).thenAnswer((_) async {});
       await open(tester, mock: repository);
       await scrollUp(tester);
       await receive(tester, 'first');

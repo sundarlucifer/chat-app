@@ -36,6 +36,7 @@ Fonts are bundled in `fonts/` (OFL); the app's `pubspec.yaml` loads them from th
 | Code digit | Bricolage Grotesque | 600 | 26 |
 | Avatar initials | Bricolage Grotesque | 700 | 16 |
 | Chat app bar name | Figtree | 700 | 17 |
+| Chat app bar @username (muted) | Figtree | 400 | 13 / 18 |
 | Chat day label (muted) | Figtree | 600 | 12 / 16 |
 | Button | Figtree | 700 | 16 |
 | Small button | Figtree | 700 | 13 |
@@ -64,7 +65,7 @@ Bricolage Grotesque styles set the optical size (`opsz`) to their font size.
 - Composer: 8 above and below, 16 left, 12 right, above the system inset; 8 between the message list and it. Field: surface, radius 24, min height 48, padding 18 x 12, input value style, placeholder "Message", grows to 6 lines then scrolls. Counter: inside the field under the text, end-aligned, Figtree 400 11 / 24 muted, 4 below the text. Send: 48x48, shaped like a sent message (radii 24 except bottom-right 6), accent with an on-accent 22 arrow; disabled is surface-2 with a disabled-color arrow.
 - Errors inside a thread are never bubble-shaped (they would read as the peer): load-older error is a centered outlined chip: 34 high, radius 16, 1 line outline, 14 x 6 inside it, muted 12 / 20 with a 700 accent "Try again" 8 after (wrapping when narrow), 8 above and below; all of it retries.
 - Load-older spinner: 22, 2.5 stroke, peer on a line track, centered at the top of the thread with 8 above and below.
-- Chat app bar: 64 high, 1 surface bottom border; 36x36 avatar with radii 18 except bottom-left 6, initials 13, 12 before the name.
+- Chat app bar: 64 high, 1 surface bottom border; 36x36 avatar with radii 18 except bottom-left 6, initials 13, 12 before the name. Under the name, the muted @username, styled like a Friends row's, in every chat, read-only ones included; each line ellipsizes.
 - Read-only chat (no longer friends): in place of the composer, a 1 surface top border, then "You can't message this person" in body 14 muted, centered, 20 above and below, 24 at the sides.
 - Chat app bar menu (friends only): a muted three-dot button, 4 from the edge. Its menu is the message menu's surface and item, 12 from the screen edge, with a person-remove icon on "Unfriend".
 - Links: underlined, in the color of the text around them.

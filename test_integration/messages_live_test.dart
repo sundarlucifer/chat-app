@@ -106,6 +106,15 @@ void main() {
           .single()
           .then((row) => row['display_name']),
     );
+    expect(
+      (await dana.messages.watchPeer(maya.id).first).username,
+      await maya.client
+          .from('profiles')
+          .select('username')
+          .eq('id', maya.id)
+          .single()
+          .then((row) => row['username']),
+    );
 
     // More than a page, as after time offline.
     final bodies = [

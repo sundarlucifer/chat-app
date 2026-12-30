@@ -72,6 +72,7 @@ void main() {
       cubit.state,
       ChatState(
         peerName: 'Sam Rio',
+        peerUsername: sam.username,
         friend: sam,
         isFriend: true,
         messages: [message],
@@ -291,7 +292,7 @@ void main() {
     await pumpEventQueue();
 
     verify(() => messages.watchMessages('sam')).called(1);
-    verify(() => messages.watchPeerName('sam')).called(1);
+    verify(() => messages.watchPeer('sam')).called(1);
     verify(() => messages.watchHistory('sam')).called(1);
     verify(() => messages.watchPeerReadSeq('sam')).called(1);
     verifyNoMoreInteractions(messages);
@@ -306,17 +307,32 @@ void main() {
   });
 
   test('shows the cached name of a peer who is not a friend', () async {
-    when(() => messages.watchPeerName('sam'))
-        .thenAnswer((_) => Stream.value('Sam R.'));
-    when(() => messages.send('sam', 'hi', peerName: 'Sam R.'))
-        .thenAnswer((_) async {});
+    when(
+      () => messages.watchPeer('sam'),
+    ).thenAnswer((_) => Stream.value((name: 'Sam R.', username: 'sam_cached')));
+    when(
+      () => messages.send(
+        'sam',
+        'hi',
+        peerName: 'Sam R.',
+        peerUsername: 'sam_cached',
+      ),
+    ).thenAnswer((_) async {});
     final cubit = create();
     lists.add(const FriendLists());
     await pumpEventQueue();
 
     expect(cubit.state.peerName, 'Sam R.');
+    expect(cubit.state.peerUsername, 'sam_cached');
     expect(await cubit.send('hi'), isTrue);
-    verify(() => messages.send('sam', 'hi', peerName: 'Sam R.')).called(1);
+    verify(
+      () => messages.send(
+        'sam',
+        'hi',
+        peerName: 'Sam R.',
+        peerUsername: 'sam_cached',
+      ),
+    ).called(1);
   });
 
   test('reports a message that could not be queued', () async {

@@ -404,6 +404,11 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Implications:** friends are built this way (S-20, PR #75, migration `20261227200000_friend_realtime.sql`): triggers on `friend_requests` and `friendships` send an empty `friends_changed` broadcast to `friends:<user id>` of both people, the app refetches into Drift, and a `select` policy on `realtime.messages` limits joining a topic to its owner. Messages follow the same approach (S-26). Catch-up on resume and reconnect still applies (Q36). Cost: each new live table needs a trigger.
 **Considered:** table subscriptions for messages only; table subscriptions for both.
 
+### Q81. Is the friend's @username shown in a chat?
+**Decision:** Yes, in the chat app bar only, as a muted second line under the display name, styled like the Friends row. Read-only chats with former friends show it too. The Chats list is unchanged.
+**Implications:** The username is cached with the conversation (Drift `Conversations.peerUsername`), read alongside the display name under the same access rule (Q79). A chat cached before this column has none until its next sync, and shows only the name until then; a friend's comes from the friend list meanwhile.
+**Considered:** Also in the Chats list; only in chats with current friends.
+
 ## Open items
 Nothing blocks the PRD.
 

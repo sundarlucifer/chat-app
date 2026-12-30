@@ -90,14 +90,18 @@ class MessagesRepository {
     return userId == null ? null : conversationId(userId, peerId);
   }
 
-  /// The cached display name of [peerId], a friend or not, or null.
-  Stream<String?> watchPeerName(String peerId) {
+  /// The cached display name and username of [peerId], a friend or not, each
+  /// null if not cached.
+  Stream<({String? name, String? username})> watchPeer(String peerId) {
     final userId = _client.auth.currentUser?.id;
-    if (userId == null) return Stream.value(null);
+    if (userId == null) return Stream.value((name: null, username: null));
     final chatId = conversationId(userId, peerId);
     final query = _database.select(_database.conversations)
       ..where((row) => row.ownerId.equals(userId) & row.id.equals(chatId));
-    return query.watchSingleOrNull().map((row) => row?.peerName);
+    return query
+        .watchSingleOrNull()
+        .map((row) => (name: row?.peerName, username: row?.peerUsername))
+        .distinct();
   }
 
   /// How far [peerId] has read the signed-in account's chat with them, as
@@ -193,11 +197,17 @@ class MessagesRepository {
   }
 
   /// Queues [body] for [peerId] and starts sending, without waiting for it.
-  /// [peerName] names a chat that this is the first message of.
+  /// [peerName] and [peerUsername] name a chat that this is the first message
+  /// of.
   ///
   /// The body is trimmed, and an empty one is ignored. Throws [ArgumentError]
   /// over [maxBodyLength] and [StateError] when signed out.
-  Future<void> send(String peerId, String body, {String? peerName}) async {
+  Future<void> send(
+    String peerId,
+    String body, {
+    String? peerName,
+    String? peerUsername,
+  }) async {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) throw StateError('Signed out');
     final text = _clean(body);
@@ -216,6 +226,7 @@ class MessagesRepository {
               id: chatId,
               peerId: peerId,
               peerName: Value(peerName),
+              peerUsername: Value(peerUsername),
             ),
             mode: InsertMode.insertOrIgnore,
           );
@@ -359,8 +370,10 @@ class MessagesRepository {
           .from('conversations')
           .select(
             'id, lower_user_id, higher_user_id, last_seq, unread_count, '
-            'lower:profiles!conversations_lower_user_id_fkey(display_name), '
-            'higher:profiles!conversations_higher_user_id_fkey(display_name), '
+            'lower:profiles!conversations_lower_user_id_fkey'
+            '(username, display_name), '
+            'higher:profiles!conversations_higher_user_id_fkey'
+            '(username, display_name), '
             'read_pointers(user_id, last_read_seq)',
           );
       if (after != null) query = query.gt('id', after);
@@ -443,6 +456,7 @@ class MessagesRepository {
     final peerId = chat[isLower ? 'higher_user_id' : 'lower_user_id'] as String;
     final profile = chat[isLower ? 'higher' : 'lower'] as Map<String, dynamic>?;
     final peerName = profile?['display_name'] as String?;
+    final peerUsername = profile?['username'] as String?;
     final unreadCount = chat['unread_count'] as int;
     // Both participants' pointers come with the chat; no row is nothing read.
     final peerReadSeq =
@@ -459,6 +473,7 @@ class MessagesRepository {
         chatId,
         peerId,
         peerName,
+        peerUsername,
         unreadCount,
         peerReadSeq,
       );
@@ -508,14 +523,15 @@ class MessagesRepository {
     }
   }
 
-  /// Caches the chat, writing only if it is new or has a new name, unread
-  /// count or read pointer of the partner, and returns how far it has been
-  /// fetched.
+  /// Caches the chat, writing only if it is new or has a new name, username,
+  /// unread count or read pointer of the partner, and returns how far it has
+  /// been fetched.
   Future<int> _saveChat(
     String userId,
     String chatId,
     String peerId,
     String? peerName,
+    String? peerUsername,
     int unreadCount,
     int peerReadSeq,
   ) async {
@@ -534,6 +550,7 @@ class MessagesRepository {
               id: chatId,
               peerId: peerId,
               peerName: Value(peerName),
+              peerUsername: Value(peerUsername),
               unreadCount: Value(unreadCount),
               peerReadSeq: Value(peerReadSeq),
             ),
@@ -541,13 +558,18 @@ class MessagesRepository {
       return 0;
     }
     final renamed = peerName != null && peerName != cached.peerName;
+    final newUsername =
+        peerUsername != null && peerUsername != cached.peerUsername;
     // A pointer only advances, so an answer overtaken by a later one can't
     // lower it.
     final read = peerReadSeq > cached.peerReadSeq;
-    if (renamed || read || unreadCount != cached.unreadCount) {
+    if (renamed || newUsername || read || unreadCount != cached.unreadCount) {
       await (_database.update(chats)..where(isChat)).write(
         ConversationsCompanion(
           peerName: renamed ? Value(peerName) : const Value.absent(),
+          peerUsername: newUsername
+              ? Value(peerUsername)
+              : const Value.absent(),
           unreadCount: Value(unreadCount),
           peerReadSeq: read ? Value(peerReadSeq) : const Value.absent(),
         ),
