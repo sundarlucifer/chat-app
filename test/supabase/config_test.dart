@@ -32,6 +32,10 @@ void main() {
     expect(setting('auth', 'minimum_password_length'), '8');
   });
 
+  test('anonymous sign-ins are off', () {
+    expect(setting('auth', 'enable_anonymous_sign_ins'), 'false');
+  });
+
   for (final name in ['confirmation', 'magic_link', 'recovery']) {
     test('the $name email sends the code and no link', () {
       final path = setting('auth.email.template.$name', 'content_path');

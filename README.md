@@ -74,14 +74,8 @@ select vault.create_secret('<secret>', 'push_function_secret');
 `supabase db reset` removes both, so run these again after it. A dropped push
 shows in the logs of the `supabase_edge_runtime_chat-app` container.
 
-On a hosted project, deploy the function, set the same two secrets for it with
-`supabase secrets set`, and run the SQL with the URL
-`https://<project-ref>.supabase.co/functions/v1/push`:
-
-```sh
-supabase functions deploy push
-supabase secrets set --env-file supabase/functions/.env
-```
+On a hosted project, follow [`DEPLOY.md`](DEPLOY.md). It uses its own shared
+secret, not the local one.
 
 ## Web (development only)
 
