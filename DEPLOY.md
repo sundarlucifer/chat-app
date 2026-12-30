@@ -1,8 +1,7 @@
 # Deploying to hosted Supabase
 
-Run everything from the repo root, in your own terminal. CLI commands that
-change the hosted project ask for confirmation: read the target and the change
-before answering. `<project-ref>` is the hosted project's reference.
+Run everything from the repo root, in your own terminal. When a command asks
+for confirmation, read the target and the change before answering. `<project-ref>` is the hosted project's reference.
 
 ## Before the first deploy
 
@@ -42,12 +41,17 @@ supabase functions deploy push
 ./tool/hosted_push_secrets.sh
 ```
 
-It makes a new shared secret, sets `PUSH_FUNCTION_SECRET` and
-`FCM_SERVICE_ACCOUNT` on the function, and creates the Vault secrets
+It shows the target project and what it will change, and asks once, for both the
+function secrets and the Vault secrets: type `yes`. The CLI's own prompts are
+skipped (`--yes`), because the one for the Vault statement would show the
+secret. It then makes a new shared secret, sets `PUSH_FUNCTION_SECRET` and
+`FCM_SERVICE_ACCOUNT` on the function, and creates or replaces the Vault secrets
 `push_function_url` and `push_function_secret`. The values only pass through a
-temporary directory that it deletes. Run it again to rotate the secret. If it
-fails, don't paste its output anywhere without reading it first, and run it
-again. The secrets in `supabase/functions/.env` are for local only.
+temporary directory that it deletes.
+
+Run it again to rotate the secret. If it fails, run it again: each run sets both
+copies to one new value. Don't paste its output anywhere without reading it
+first. The secrets in `supabase/functions/.env` are for local only.
 
 ### 4. SMTP
 
