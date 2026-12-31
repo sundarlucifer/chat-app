@@ -1,8 +1,9 @@
 # How this was built
 
 I wanted to learn how far coding agents can be trusted to work alone, and what
-has to surround them. The chat app is the test case: authentication, realtime,
-offline sync and push give agents plenty of ways to be subtly wrong.
+has to surround them. Dusk App, a 1:1 chat app, is the test case:
+authentication, realtime, offline sync and push give agents plenty of ways to be
+subtly wrong.
 
 ## Who did what
 
@@ -70,8 +71,9 @@ Agents now run one at a time, with one heavy task at a time.
 
 ## Limits
 
-- Agents post from my GitHub account, so the gate can't tell an agent's approval
-  from mine.
+- Merges rely on the reviewer agent's approval, by design. But all agents post
+  from my GitHub account, so only their instructions, not the gate, stop the
+  author agent from approving its own PR.
 - Review doesn't catch everything. Known bugs are in the open follow-up issues.
 - "Unattended" starts after setup: I created the Firebase project and prepared
   CI first. I approved design decisions as they were logged, and stopped the

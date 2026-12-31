@@ -1,6 +1,7 @@
 # Dusk App
 
-A 1:1 Android chat app, built by a pipeline of AI agents that I designed and ran.
+Dusk App is a 1:1 Android chat app, built by a pipeline of AI agents that I
+designed and ran.
 
 I set the requirements, constraints and merge rules. Claude Code agents wrote
 the code, reviewed it, merged it and tested it on an emulator.
