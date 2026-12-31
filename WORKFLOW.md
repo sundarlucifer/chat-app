@@ -70,8 +70,9 @@ Agents now run one at a time, with one heavy task at a time.
 
 ## Limits
 
-- Agents post from my GitHub account, so the gate can't tell an agent's approval
-  from mine.
+- Merges rely on the reviewer agent's approval, by design. But all agents post
+  from my GitHub account, so only their instructions, not the gate, stop the
+  author agent from approving its own PR.
 - Review doesn't catch everything. Known bugs are in the open follow-up issues.
 - "Unattended" starts after setup: I created the Firebase project and prepared
   CI first. I approved design decisions as they were logged, and stopped the
