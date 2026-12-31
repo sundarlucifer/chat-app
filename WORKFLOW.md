@@ -1,8 +1,9 @@
 # How this was built
 
 I wanted to learn how far coding agents can be trusted to work alone, and what
-has to surround them. The chat app is the test case: authentication, realtime,
-offline sync and push give agents plenty of ways to be subtly wrong.
+has to surround them. Dusk Chat, a 1:1 chat app, is the test case:
+authentication, realtime, offline sync and push give agents plenty of ways to be
+subtly wrong.
 
 ## Who did what
 
@@ -16,7 +17,7 @@ offline sync and push give agents plenty of ways to be subtly wrong.
 ## From idea to merged code
 
 1. **Align.** We discussed the problem until we agreed. The
-   [decision log](ALIGNMENT.md) has 81 numbered entries.
+   [decision log](ALIGNMENT.md) has 82 numbered entries.
 2. **Specify.** The [PRD](PRD.md) lists screens, states, rules and acceptance
    criteria. Mockups cover the individual screen states.
 3. **Split.** 43 stories, each with its scope, dependencies and the documents
