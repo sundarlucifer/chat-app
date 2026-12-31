@@ -1,119 +1,59 @@
 # chat-app
 
-A 1:1 chat app in Flutter, Android first. The spec is in `PRD.md`.
+A 1:1 Android chat app, built by a pipeline of AI agents that I designed and ran.
 
-## Local backend
+I set the requirements, constraints and merge rules. Claude Code agents wrote
+the code, reviewed it, merged it and tested it on an emulator.
+**[How the workflow works, and what went wrong](WORKFLOW.md)**
 
-Needs Docker and the Supabase CLI. Run these from the repo root.
+## The pipeline
 
-```sh
-supabase start           # first run downloads the images
-supabase status -o env   # URLs and keys
-supabase stop            # data is kept
+```mermaid
+flowchart LR
+  Spec[Spec and stories<br/>me + agent] --> Dev[story-dev<br/>Sonnet]
+  Dev -->|pull request| Rev[pr-reviewer<br/>Opus, fresh context]
+  Rev -->|changes requested| Dev
+  Rev -->|approved| Gate{merge_pr.dart}
+  CI[CI] --> Gate
+  Gate -->|merged| Main[main]
+  Main -->|milestone done| Emu[emulator-tester]
 ```
 
-Copy `config/example.json` to `config/local.json` (untracked) and set
-`SUPABASE_ANON_KEY` to the `ANON_KEY` from `supabase status -o env`. Then run the app
-on an emulator:
+- **Separate roles.** The reviewer starts fresh and never sees the author's session.
+- **Merge rules in code.** [`merge_pr.dart`](tool/merge_pr.dart) merges only the
+  exact commit that was approved, with green CI. It refuses PRs that change the
+  gate itself.
+- **State in GitHub.** An interrupted run resumes from issues, PRs and reviews.
 
-```sh
-flutter run --dart-define-from-file=config/local.json
-```
+## Results
 
-The emulator reaches the host's API at `http://10.0.2.2:54321`.
+- 41 of 43 planned stories done. A signed release and real-phone testing remain.
+- In the push notifications milestone, agents built, reviewed and merged all
+  7 stories unattended. Review sent 2 of the 7 PRs back, twice each.
+- Emulator tests of that milestone: 78 cases passed, 3 failed (all minor),
+  10 not tested or not testable.
 
-### Reading codes
+## Worth a look
 
-The local stack sends no real email. Verification and password reset codes
-arrive in the mail catcher at <http://127.0.0.1:54324>.
+| PR | Why |
+|---|---|
+| [#95](https://github.com/sundarlucifer/chat-app/pull/95) | The reviewer finds a hole in the merge gate |
+| [#104](https://github.com/sundarlucifer/chat-app/pull/104) | Three review rounds on notification routing |
+| [#88](https://github.com/sundarlucifer/chat-app/pull/88) | Measuring where agent time goes |
 
-Settings and email templates are in `supabase/`. After changing them, run
-`supabase stop` and `supabase start`.
+## The app
 
-## Push notifications (Firebase)
+Email signup with 6-digit codes, friend requests, 1:1 messaging, offline
+support, read receipts and push notifications.
 
-Both files below are untracked. Neither is needed to run the tests, and a build
-without them works with push off.
+**Stack:** Flutter, flutter_bloc, Drift (SQLite), Supabase (Postgres, Realtime,
+Edge Functions), Firebase Cloud Messaging.
 
-| File | Where to get it | Used by |
-|---|---|---|
-| `android/app/google-services.json` | Firebase console: add an Android app with package `com.sundarlucifer.chat_app` | the Android build |
-| `config/fcm-service-account.json` | Firebase console: Project settings, Service accounts, Generate new private key | the server only, never the app |
+**Checks on every PR:** formatting, static analysis, Dart tests with an 80%
+line coverage minimum, database tests, Edge Function tests, and integration
+tests against a local Supabase.
 
-Both come from the same Firebase project. Local and hosted builds share it: the
-`--dart-define-from-file` switch does not change the Firebase config.
+## More
 
-FCM needs an emulator with a Google Play system image. To check that the app
-gets a token, run it, log in and look for `chat_app: pushTokenObtained` in the
-log.
-
-### Sending pushes
-
-A new message, friend request or acceptance makes the database call the `push`
-Edge Function (`supabase/functions/push/`), which sends through FCM. Each
-environment needs a shared secret (any long random string) and the function's
-URL. Without them everything else works and nothing is pushed.
-
-Locally, put the function's secrets in `supabase/functions/.env` (untracked),
-with the key file's JSON on one line:
-
-```sh
-(umask 077
-  printf 'PUSH_FUNCTION_SECRET=%s\n' "<secret>"
-  printf "FCM_SERVICE_ACCOUNT='%s'\n" "$(jq -c . config/fcm-service-account.json)"
-) > supabase/functions/.env
-```
-
-Restart the stack, then tell the database (SQL editor of Studio, or `psql`):
-
-```sql
-select vault.create_secret('http://kong:8000/functions/v1/push', 'push_function_url');
-select vault.create_secret('<secret>', 'push_function_secret');
-```
-
-`supabase db reset` removes both, so run these again after it. A dropped push
-shows in the logs of the `supabase_edge_runtime_chat-app` container.
-
-On a hosted project, follow [`DEPLOY.md`](DEPLOY.md). It uses its own shared
-secret, not the local one.
-
-## Web (development only)
-
-Android is the target (Q78). The browser build is for quick manual testing
-where an emulator is too heavy.
-
-Copy `config/local.json` to `config/web.json` (untracked) and set
-`SUPABASE_URL` to `http://127.0.0.1:54321`. With the local stack running:
-
-```sh
-flutter run -d web-server --web-port=8080 --dart-define-from-file=config/web.json
-```
-
-Open <http://localhost:8080>. This supports hot restart (`R`). To use less
-memory, build once and serve the files:
-
-```sh
-flutter build web --dart-define-from-file=config/web.json
-python3 -m http.server 8080 --bind 127.0.0.1 --directory build/web
-```
-
-Keep the same port: the browser keeps the session and local database per
-origin. For a second user, open a private window.
-
-Not testable in a browser: push, notification taps, the system back button,
-the on-screen keyboard and app lifecycle behavior.
-
-After upgrading `drift` or `sqlite3`, replace `web/drift_worker.js` and
-`web/sqlite3.wasm` with the files from the matching
-[drift](https://github.com/simolus3/drift/releases) and
-[sqlite3](https://github.com/simolus3/sqlite3.dart/releases) releases.
-
-## Tests
-
-```sh
-./tool/check.sh      # format, analyze, Dart tests, coverage gate
-supabase test db     # pgTAP tests in supabase/tests, needs the stack running
-./tool/functions_test.sh  # Edge Function checks and tests, needs Deno 2.1.4
-```
-
-`supabase db reset` rebuilds the local database from the migrations.
+[Setup](SETUP.md) · [Workflow](WORKFLOW.md) · [Product spec](PRD.md) ·
+[Decisions](ALIGNMENT.md) · [Deployment](DEPLOY.md)

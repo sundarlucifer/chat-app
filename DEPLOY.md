@@ -11,7 +11,7 @@ for confirmation, read the target and the change before answering. `<project-ref
 - `supabase login`, then `supabase link --project-ref <project-ref>`.
 - `config/hosted.json` (untracked): `config/example.json` with the hosted
   project's URL and publishable key. Also
-  `config/fcm-service-account.json` (README, "Push notifications").
+  `config/fcm-service-account.json` (`SETUP.md`, "Push notifications").
 - A Gmail account with 2-step verification and an app password (Q6).
 
 `db push`, `migration list` and `db query` target the **local** stack unless
