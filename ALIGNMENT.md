@@ -409,6 +409,10 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Implications:** The username is cached with the conversation (Drift `Conversations.peerUsername`), read alongside the display name under the same access rule (Q79). A chat cached before this column has none until its next sync, and shows only the name until then; a friend's comes from the friend list meanwhile.
 **Considered:** Also in the Chats list; only in chats with current friends.
 
+### Q82. App name
+**Decision:** The app is called "Dusk App" wherever users see its name: launcher label, splash wordmark, notifications, web title and email sender. Decided by the user on 2026-12-31.
+**Implications:** Internal identifiers keep the old name: the application ID `com.sundarlucifer.chat_app` (registered in Firebase), the Dart package, the local database name, the log prefix and the Supabase `project_id`.
+
 ## Open items
 Nothing blocks the PRD.
 

@@ -1,6 +1,6 @@
 {
-    "name": "chat-app",
-    "short_name": "chat-app",
+    "name": "Dusk App",
+    "short_name": "Dusk App",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#12131c",

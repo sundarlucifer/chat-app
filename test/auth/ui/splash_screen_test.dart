@@ -34,7 +34,7 @@ void main() {
   testWidgets('draws the wordmark tighter than a screen title', (tester) async {
     await pumpScreen(tester);
 
-    final wordmark = tester.widget<Text>(find.text('chat-app'));
+    final wordmark = tester.widget<Text>(find.text('Dusk App'));
     expect(wordmark.style!.fontSize, 28);
     expect(wordmark.style!.letterSpacing, -0.5);
   });

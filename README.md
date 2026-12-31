@@ -1,4 +1,4 @@
-# chat-app
+# Dusk App
 
 A 1:1 Android chat app, built by a pipeline of AI agents that I designed and ran.
 

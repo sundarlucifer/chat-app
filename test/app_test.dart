@@ -105,7 +105,7 @@ void main() {
 
   testWidgets('starts on the splash, then opens Login', (tester) async {
     await tester.pumpWidget(app());
-    expect(find.text('chat-app'), findsOneWidget);
+    expect(find.text('Dusk App'), findsOneWidget);
 
     await tester.pumpAndSettle();
 

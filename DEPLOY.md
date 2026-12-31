@@ -64,7 +64,7 @@ typed there and nowhere else.
 | Host, port | `smtp.gmail.com`, `465` |
 | Username, sender email | the Gmail address |
 | Password | the Gmail app password |
-| Sender name | `Dusk Chat` |
+| Sender name | `Dusk App` |
 
 ### 5. Auth settings and email templates
 

@@ -16,7 +16,7 @@ offline sync and push give agents plenty of ways to be subtly wrong.
 ## From idea to merged code
 
 1. **Align.** We discussed the problem until we agreed. The
-   [decision log](ALIGNMENT.md) has 81 numbered entries.
+   [decision log](ALIGNMENT.md) has 82 numbered entries.
 2. **Specify.** The [PRD](PRD.md) lists screens, states, rules and acceptance
    criteria. Mockups cover the individual screen states.
 3. **Split.** 43 stories, each with its scope, dependencies and the documents

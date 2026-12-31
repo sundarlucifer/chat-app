@@ -86,7 +86,7 @@ class _ChatAppState extends State<ChatApp> {
         create: (_) => ConnectivityCubit(widget.connectivity),
         // Dark only (Q35): with no darkTheme, the system setting has no effect.
         child: MaterialApp.router(
-          title: 'chat-app',
+          title: 'Dusk App',
           theme: AppTheme.dark(),
           routerConfig: _router,
         ),
