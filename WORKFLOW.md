@@ -1,7 +1,7 @@
 # How this was built
 
 I wanted to learn how far coding agents can be trusted to work alone, and what
-has to surround them. Dusk App, a 1:1 chat app, is the test case:
+has to surround them. Dusk Chat, a 1:1 chat app, is the test case:
 authentication, realtime, offline sync and push give agents plenty of ways to be
 subtly wrong.
 

@@ -410,7 +410,7 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Considered:** Also in the Chats list; only in chats with current friends.
 
 ### Q82. App name
-**Decision:** The app is called "Dusk App" wherever users see its name: launcher label, splash wordmark, notifications, web title and email sender. Decided by the user on 2026-12-31.
+**Decision:** The app is called "Dusk Chat" wherever users see its name: launcher label, splash wordmark, notifications, web title and email sender. Decided by the user on 2026-12-31.
 **Implications:** Internal identifiers keep the old name: the application ID `com.sundarlucifer.chat_app` (registered in Firebase), the Dart package, the local database name, the log prefix and the Supabase `project_id`.
 
 ## Open items

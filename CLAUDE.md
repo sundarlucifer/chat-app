@@ -1,4 +1,4 @@
-# Dusk App
+# Dusk Chat
 
 A 1:1 chat app in Flutter, Android first. This is a learning project for
 agentic development, built properly (tests, reviews, git), not for publishing.

@@ -42,7 +42,7 @@ class SplashScreen extends StatelessWidget {
                       const AppLogo(size: _logoSize),
                       const SizedBox(height: 20),
                       Text(
-                        'Dusk App',
+                        'Dusk Chat',
                         style: theme.textTheme.titleLarge!.copyWith(
                           letterSpacing: -0.5,
                         ),

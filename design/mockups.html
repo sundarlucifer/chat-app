@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Dusk App · mockups ("Dusk")</title>
+<title>Dusk Chat · mockups ("Dusk")</title>
 <style>
 @font-face { font-family: Bricolage; src: url(fonts/BricolageGrotesque.ttf); font-weight: 200 800; }
 @font-face { font-family: Figtree; src: url(fonts/Figtree.ttf); font-weight: 300 900; }
@@ -556,10 +556,10 @@ function settings(s) {
 
 /* ---------- Notification permission and notifications ---------- */
 function permission(s) {
-  const over = s === 'system-prompt' ? `<div class="scrim"></div><div class="sys">${I.bell.replace('M3 3l18 18', '')}<p>Allow <b>Dusk App</b> to send you notifications?</p><div>Allow</div><div>Don’t allow</div></div>` : '';
+  const over = s === 'system-prompt' ? `<div class="scrim"></div><div class="sys">${I.bell.replace('M3 3l18 18', '')}<p>Allow <b>Dusk Chat</b> to send you notifications?</p><div>Allow</div><div>Don’t allow</div></div>` : '';
   return screen(`<div class="content"><div class="center" style="padding:0">${logo(96)}<strong>Don't miss a message</strong>Turn on notifications to hear about new messages and friend requests.</div>${btn('Turn on')}<div style="text-align:center;padding-top:20px"><span class="link">Not now</span></div></div>${over}`);
 }
-const notif = (channel, title, text) => `<div class="notif"><i>${logo(20).replace(/#a5adff|#ffae70/g, '#12131c').replace('stroke="#12131c"', 'stroke="#a5adff"')}</i><div><small>Dusk App · ${channel}</small><b>${title}</b>${text}</div></div>`;
+const notif = (channel, title, text) => `<div class="notif"><i>${logo(20).replace(/#a5adff|#ffae70/g, '#12131c').replace('stroke="#12131c"', 'stroke="#a5adff"')}</i><div><small>Dusk Chat · ${channel}</small><b>${title}</b>${text}</div></div>`;
 function notifications(s) {
   const rows = s === 'lock-private'
     ? [notif('Messages', 'New message', ''), notif('Friend requests', 'Friend request', '')]
@@ -567,7 +567,7 @@ function notifications(s) {
   return screen(`<div class="shade"><div class="clockface">9:41</div>${rows.join('')}</div>`);
 }
 
-const splash = () => screen(`<div class="splash">${logo(112)}<div class="word">Dusk App</div></div><div class="dots"><i></i><i></i><i></i></div>`);
+const splash = () => screen(`<div class="splash">${logo(112)}<div class="word">Dusk Chat</div></div><div class="dots"><i></i><i></i><i></i></div>`);
 
 const groups = [
   ['Splash', 'splash', splash, ['checking']],
@@ -616,7 +616,7 @@ if (q === 'list') {
   const [id, state] = q.split('_');
   root.innerHTML = groups.find((g) => g[1] === id)[2](state);
 } else {
-  root.innerHTML = `<div class="gallery"><h1>Dusk App · mockups</h1>${groups.map(([name, , fn, states]) => `<h2>${name}</h2><div class="row">${states.map((s) => `<figure>${fn(s)}<figcaption>${s}</figcaption></figure>`).join('')}</div>`).join('')}<h2>System</h2>${sheet()}</div>`;
+  root.innerHTML = `<div class="gallery"><h1>Dusk Chat · mockups</h1>${groups.map(([name, , fn, states]) => `<h2>${name}</h2><div class="row">${states.map((s) => `<figure>${fn(s)}<figcaption>${s}</figcaption></figure>`).join('')}</div>`).join('')}<h2>System</h2>${sheet()}</div>`;
 }
 </script>
 </body>
