@@ -20,6 +20,7 @@ import 'package:chat_app/push/data/notification_repository.dart';
 import 'package:chat_app/push/data/notification_tap.dart';
 import 'package:chat_app/push/data/push_repository.dart';
 import 'package:chat_app/push/ui/in_app_notification_card.dart';
+import 'package:chat_app/push/ui/notification_permission_screen.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -596,6 +597,30 @@ void main() {
         await receive(tester, messagePush());
 
         expect(card, findsNothing);
+      });
+
+      testWidgets('is not shown on the permission explanation', (tester) async {
+        when(notifications.shouldExplain).thenAnswer((_) async => true);
+        await start(tester);
+        expect(find.byType(NotificationPermissionScreen), findsOneWidget);
+
+        await receive(tester, messagePush());
+        expect(card, findsNothing);
+        await receive(tester, friendRequest());
+        expect(card, findsNothing);
+      });
+
+      testWidgets('shows over Add friend', (tester) async {
+        await start(tester);
+        await tester.tap(find.text('Friends'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add friend'));
+        await tester.pumpAndSettle();
+        expect(title('Add friend'), findsOneWidget);
+
+        await receive(tester, friendRequest());
+
+        expect(card, findsOneWidget);
       });
 
       testWidgets('is not shown before home', (tester) async {

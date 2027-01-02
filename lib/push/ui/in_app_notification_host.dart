@@ -111,15 +111,18 @@ class _InAppNotificationHostState extends State<InAppNotificationHost>
     unawaited(HapticFeedback.lightImpact());
     // A replacement stays in place, and only its content changes.
     final enters = _shown == null || _slide.status == AnimationStatus.reverse;
-    setState(() => _shown = state);
-    if (!enters) return;
-    _springBack.stop();
-    _drag = 0;
-    if (_still) {
-      _slide.value = 1;
-    } else {
-      _slide.forward(from: 0);
+    if (enters) {
+      _springBack.stop();
+      _drag = 0;
+      // Before `_shown` is set: starting over reports the slide as
+      // dismissed, which clears it.
+      if (_still) {
+        _slide.value = 1;
+      } else {
+        _slide.forward(from: 0);
+      }
     }
+    setState(() => _shown = state);
   }
 
   void _slid(AnimationStatus status) {

@@ -193,6 +193,58 @@ void main() {
     expect(find.text('first'), findsNothing);
   });
 
+  testWidgets('a swipe up shows the held one next', (tester) async {
+    await start(tester);
+    await receive(tester, messagePush(text: 'first'));
+
+    final gesture = await tester.startGesture(tester.getCenter(card));
+    await receive(tester, messagePush(text: 'second'));
+    await gesture.moveBy(const Offset(0, -60));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(find.text('second'), findsOneWidget);
+    expect(find.text('first'), findsNothing);
+    expect(tester.getTopLeft(card), const Offset(12, 8));
+  });
+
+  testWidgets('shows one that arrives while another slides out', (
+    tester,
+  ) async {
+    await start(tester);
+    await receive(tester, messagePush(text: 'first'));
+    await tester.drag(card, const Offset(0, -60));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    await receive(tester, messagePush(text: 'second'));
+
+    expect(find.text('second'), findsOneWidget);
+    expect(tester.getTopLeft(card), const Offset(12, 8));
+  });
+
+  testWidgets('with a screen reader, shows later ones after a held one', (
+    tester,
+  ) async {
+    await start(
+      tester,
+      media: (media) => media.copyWith(accessibleNavigation: true),
+    );
+    await receive(tester, messagePush(text: 'first'));
+    final gesture = await tester.startGesture(tester.getCenter(card));
+    await receive(tester, messagePush(text: 'second'));
+    await gesture.moveBy(const Offset(0, -60));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.text('second'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 30));
+    await receive(tester, messagePush(text: 'third'));
+
+    expect(find.text('third'), findsOneWidget);
+    expect(tester.getTopLeft(card), const Offset(12, 8));
+  });
+
   testWidgets('a replacement cross-fades in place', (tester) async {
     await start(tester);
     await receive(tester, messagePush(text: 'first'));
