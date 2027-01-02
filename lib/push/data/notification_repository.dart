@@ -160,7 +160,7 @@ class NotificationRepository {
     final push = IncomingPush.tryParse(data);
     if (push == null || await _signedInUserId() != push.recipientId) return;
 
-    final name = push.senderName.isEmpty ? 'Someone' : push.senderName;
+    final name = push.displayName;
     final (channel, title, publicTitle) = switch (push.type) {
       PushType.message => (_messages, name, 'New message'),
       PushType.friendRequest => (

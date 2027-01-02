@@ -10,6 +10,17 @@ sealed class NotificationTap extends Equatable {
   /// The account the notification was for.
   final String recipientId;
 
+  /// The tap on the in-app notification of [push] (Q83).
+  static NotificationTap of(IncomingPush push) => switch (push.type) {
+    PushType.message => MessageTap(
+      recipientId: push.recipientId,
+      senderId: push.senderId,
+      senderName: push.senderName.isEmpty ? null : push.senderName,
+    ),
+    PushType.friendRequest ||
+    PushType.friendAccepted => FriendTap(recipientId: push.recipientId),
+  };
+
   /// The tap in [payload], or null if it is not one.
   static NotificationTap? tryParse(String? payload) {
     if (payload == null) return null;

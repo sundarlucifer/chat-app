@@ -7,11 +7,15 @@ import 'package:chat_app/core/connectivity/connectivity_cubit.dart';
 import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/db/app_database.dart';
 import 'package:chat_app/core/router/app_router.dart';
+import 'package:chat_app/core/router/in_app_screens.dart';
 import 'package:chat_app/core/router/notification_tap_router.dart';
 import 'package:chat_app/core/theme/app_theme.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
+import 'package:chat_app/push/bloc/in_app_notification_cubit.dart';
 import 'package:chat_app/push/data/notification_repository.dart';
+import 'package:chat_app/push/data/notification_tap.dart';
 import 'package:chat_app/push/data/push_repository.dart';
+import 'package:chat_app/push/ui/in_app_notification_host.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -46,6 +50,7 @@ class _ChatAppState extends State<ChatApp> {
   late final GoRouter _router = createRouter(auth: widget.auth);
   late final StreamSubscription<void> _sessionExpired;
   late final NotificationTapRouter _taps;
+  late final InAppNotificationCubit _inApp;
 
   @override
   void initState() {
@@ -59,12 +64,26 @@ class _ChatAppState extends State<ChatApp> {
       auth: widget.auth,
       taps: widget.notifications.watchTaps(),
     );
+    _inApp = InAppNotificationCubit(
+      pushes: widget.push.watchForegroundPushes(),
+      canShow: (push) =>
+          widget.auth.signedInUserId == push.recipientId &&
+          screenShows(_router, push),
+    );
+    _router.routerDelegate.addListener(_screenChanged);
   }
+
+  /// Not from within the router's own notification, which must finish first.
+  void _screenChanged() => scheduleMicrotask(() {
+    if (!_inApp.isClosed) _inApp.screenChanged();
+  });
 
   @override
   void dispose() {
     unawaited(_sessionExpired.cancel());
     unawaited(_taps.dispose());
+    _router.routerDelegate.removeListener(_screenChanged);
+    unawaited(_inApp.close());
     _router.dispose();
     super.dispose();
   }
@@ -89,6 +108,12 @@ class _ChatAppState extends State<ChatApp> {
           title: 'Dusk Chat',
           theme: AppTheme.dark(),
           routerConfig: _router,
+          // Above the navigator, and so above its dialogs and menus.
+          builder: (context, child) => InAppNotificationHost(
+            notifications: _inApp,
+            onTap: (push) => _taps.open(NotificationTap.of(push)),
+            child: child!,
+          ),
         ),
       ),
     );

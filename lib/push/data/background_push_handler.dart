@@ -10,8 +10,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:lock_screen_version/lock_screen_version.dart';
 
 /// Creates the notification channels, and has pushes that arrive while the app
-/// is not in the foreground shown as notifications. Nothing listens for those
-/// that arrive in the foreground, so they show nothing (PRD 3.5).
+/// is not in the foreground shown as notifications. Those that arrive in the
+/// foreground go to `PushRepository.watchForegroundPushes` instead (PRD 3.5).
 Future<void> startNotifications() async {
   // A browser build has no push (Q78).
   if (kIsWeb) return;

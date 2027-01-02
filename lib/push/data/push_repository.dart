@@ -5,6 +5,8 @@ import 'package:chat_app/core/data/supabase_request.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/errors/server_exception.dart';
 import 'package:chat_app/core/logging/app_logger.dart';
+import 'package:chat_app/push/data/incoming_push.dart';
+import 'package:clock/clock.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -19,6 +21,7 @@ class PushRepository {
     required this._initialize,
     required this._fetchToken,
     required this._tokenRefreshes,
+    this._foregroundMessages = Stream<RemoteMessage>.empty,
     this._supported = true,
     this._logger = const AppLogger(),
   });
@@ -39,6 +42,7 @@ class PushRepository {
     // Deprecated along with `getToken`.
     // ignore: deprecated_member_use
     tokenRefreshes: () => FirebaseMessaging.instance.onTokenRefresh,
+    foregroundMessages: () => FirebaseMessaging.onMessage,
     // A browser build has no push (Q78).
     supported: !kIsWeb,
   );
@@ -50,11 +54,15 @@ class PushRepository {
   /// How long the server may go without answering.
   static const requestTimeout = Duration(seconds: 30);
 
+  /// How long ago a push may have been sent to still be news (Q83).
+  static const maxForegroundAge = Duration(minutes: 1);
+
   final SupabaseClient _client;
   final ConnectivityRepository _connectivity;
   final Future<void> Function() _initialize;
   final Future<String?> Function() _fetchToken;
   final Stream<String> Function() _tokenRefreshes;
+  final Stream<RemoteMessage> Function() _foregroundMessages;
   final bool _supported;
   final AppLogger _logger;
   String? _loggedToken;
@@ -139,6 +147,28 @@ class PushRepository {
     try {
       await _initialize();
       yield* _tokenRefreshes().map((_) {}).handleError(_logUnavailable);
+    } on Exception catch (error, stackTrace) {
+      _logUnavailable(error, stackTrace);
+    }
+  }
+
+  /// The pushes that arrive while the app is in the foreground, as FCM sees
+  /// it (PRD 3.5). One sent more than [maxForegroundAge] ago is left out, as
+  /// it was queued while this device was disconnected.
+  Stream<IncomingPush> watchForegroundPushes() async* {
+    if (!_supported) return;
+    try {
+      await _initialize();
+      yield* _foregroundMessages()
+          .expand((message) {
+            final sent = message.sentTime;
+            if (sent != null &&
+                clock.now().difference(sent) > maxForegroundAge) {
+              return const <IncomingPush>[];
+            }
+            return [?IncomingPush.tryParse(message.data)];
+          })
+          .handleError(_logUnavailable);
     } on Exception catch (error, stackTrace) {
       _logUnavailable(error, stackTrace);
     }

@@ -1,3 +1,5 @@
+import 'package:equatable/equatable.dart';
+
 /// What a push is about, by the `type` of its data.
 enum PushType {
   message('message'),
@@ -10,7 +12,7 @@ enum PushType {
 }
 
 /// One push, read from the data that the `push` Edge Function sends.
-class IncomingPush {
+class IncomingPush extends Equatable {
   const new _({
     required this.type,
     required this.recipientId,
@@ -64,4 +66,17 @@ class IncomingPush {
 
   /// Set for a [PushType.message], already truncated by the server.
   final String? text;
+
+  /// The name to show for the sender.
+  String get displayName => senderName.isEmpty ? 'Someone' : senderName;
+
+  @override
+  List<Object?> get props => [
+    type,
+    recipientId,
+    senderId,
+    senderName,
+    conversationId,
+    text,
+  ];
 }
