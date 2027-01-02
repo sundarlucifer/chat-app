@@ -1,4 +1,4 @@
-# PRD: chat-app
+# PRD: Dusk Chat
 
 Output of workflow step 2 (PRD). Decisions are in `ALIGNMENT.md`, cited as (Qn); follow the citation for rationale and mechanism. This file is written for agents (Steps 3 and 4), not for human readers: it uses precise technical terms and implementation constraints wherever they remove ambiguity. It still avoids prescribing code structure that `ALIGNMENT.md` (Q36) or the stories decide.
 
