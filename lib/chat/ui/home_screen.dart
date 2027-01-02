@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:chat_app/chat/ui/chats_tab.dart';
+import 'package:chat_app/chat/ui/chats_tab_icon.dart';
 import 'package:chat_app/core/router/app_routes.dart';
 import 'package:chat_app/core/theme/app_metrics.dart';
 import 'package:chat_app/core/widgets/connection_banner.dart';
@@ -68,10 +69,7 @@ class HomeScreen extends StatelessWidget {
         onDestinationSelected: (tab) =>
             context.go(tab == 1 ? AppRoutes.homeFriends : AppRoutes.home),
         destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.chat_bubble_outline),
-            label: 'Chats',
-          ),
+          const NavigationDestination(icon: ChatsTabIcon(), label: 'Chats'),
           NavigationDestination(icon: friendsIcon, label: 'Friends'),
         ],
       ),
