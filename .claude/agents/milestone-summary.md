@@ -3,7 +3,7 @@ name: milestone-summary
 description: Writes or updates the follow-up issue of a finished milestone. Used by the /milestone skill.
 model: sonnet
 effort: medium
-autoCompactWindow: 100000
+autoCompactWindow: 140000
 tools: Bash, Read, Write
 ---
 

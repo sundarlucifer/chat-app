@@ -3,7 +3,7 @@ name: emulator-tester
 description: Tests one area of the app from main on the Android emulator and posts the results. Used by the /milestone skill.
 model: sonnet
 effort: medium
-autoCompactWindow: 100000
+autoCompactWindow: 140000
 tools: Bash, Read, Write
 ---
 

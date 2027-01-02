@@ -3,7 +3,7 @@ name: story-dev
 description: Implements one story as a PR, or fixes the review findings on one. Used by the /milestone skill.
 model: sonnet
 effort: medium
-autoCompactWindow: 100000
+autoCompactWindow: 140000
 tools: Bash, Read, Edit, Write, Agent
 ---
 

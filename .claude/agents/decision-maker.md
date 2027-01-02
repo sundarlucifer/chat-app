@@ -3,7 +3,7 @@ name: decision-maker
 description: Makes one major design decision the spec leaves open during an unattended milestone run, and records it as unapproved. Spawned by story-dev.
 model: opus
 effort: high
-autoCompactWindow: 100000
+autoCompactWindow: 140000
 tools: Bash, Read
 ---
 
