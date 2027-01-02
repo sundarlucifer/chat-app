@@ -4,8 +4,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  Future<void> pump(WidgetTester tester, int count) => tester.pumpWidget(
+  Future<void> pump(
+    WidgetTester tester,
+    int count, {
+    int maxCount = 999,
+    double textScale = 1,
+  }) => tester.pumpWidget(
     MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
       theme: AppTheme.dark(),
       home: Scaffold(
         bottomNavigationBar: NavigationBar(
@@ -13,6 +23,7 @@ void main() {
             NavigationDestination(
               icon: TabBadge(
                 count: count,
+                maxCount: maxCount,
                 child: const Icon(Icons.chat_bubble_outline),
               ),
               label: 'Chats',
@@ -35,6 +46,31 @@ void main() {
       expect(badge.top, indicator.top - 2);
     }
     expect(find.text('999+'), findsOneWidget);
+  });
+
+  testWidgets('leaves the icon recognisable at large text', (tester) async {
+    // The Chats cap and the Friends cap, and a count below both.
+    for (final (count, maxCount) in [(42, 999), (100, 99), (1000, 999)]) {
+      // From the icon, which moves up as the tab's label grows.
+      Future<Rect> badgeAt(double textScale) async {
+        await pump(tester, count, maxCount: maxCount, textScale: textScale);
+        await tester.pumpAndSettle();
+        final icon = find.byIcon(Icons.chat_bubble_outline);
+        return tester
+            .getRect(find.byType(Badge))
+            .shift(-tester.getTopLeft(icon));
+      }
+
+      final normal = await badgeAt(1);
+      final large = await badgeAt(2);
+
+      // No taller, so as much of the 24 icon shows below it as at scale 1.
+      expect(large.bottom, normal.bottom);
+      expect(large.bottom, lessThan(16));
+      // The number still grows, up to the scale of the tab labels.
+      expect(large.width, greaterThan(normal.width));
+      expect(large, await badgeAt(1.3));
+    }
   });
 
   testWidgets('shows no badge at zero', (tester) async {

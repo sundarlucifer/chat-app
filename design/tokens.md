@@ -52,7 +52,7 @@ Bricolage Grotesque styles set the optical size (`opsz`) to their font size.
 
 ## Shapes and spacing
 
-- Tab bar: 80 high, surface; selected tab has a surface-2 indicator with radii 16 except bottom-right 4, accent icon and text-colored label. Both tabs can carry a count badge (the unread badge's style, 2 above the indicator, its right edge 10 inside the indicator's): chats with unread messages on Chats, incoming requests on Friends. Chats caps at "99+" (Q84), Friends at "999+". None at zero.
+- Tab bar: 80 high, surface; selected tab has a surface-2 indicator with radii 16 except bottom-right 4, accent icon and text-colored label. Both tabs can carry a count badge (the unread badge's style, 2 above the indicator, its right edge 10 inside the indicator's): chats with unread messages on Chats, incoming requests on Friends. Chats caps at "99+" (Q84), Friends at "999+". None at zero. The number follows the system text size up to 1.3x, like the tab labels, so the badge stays 20 high.
 - Screen side padding 24; gap between fields 12; button top margin 24.
 - Primary button: height 56, radii 24 except bottom-right 6 (shaped like a sent message).
 - System message (errors, notices): radii 20 except bottom-left 6 (shaped like a received message). Title Figtree 700 14, body 13, muted.

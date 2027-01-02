@@ -22,6 +22,10 @@ class TabBadge extends StatelessWidget {
   static const double _right = -10;
   static const double _top = -6;
 
+  // The limit NavigationBar puts on its labels. Up to it the badge keeps its
+  // height of 20; beyond it, it grows left and down over the icon.
+  static const double _maxTextScale = 1.3;
+
   @override
   Widget build(BuildContext context) => Stack(
     clipBehavior: Clip.none,
@@ -32,10 +36,13 @@ class TabBadge extends StatelessWidget {
       Positioned(
         right: _right,
         top: _top,
-        child: Badge.count(
-          count: count,
-          maxCount: maxCount,
-          isLabelVisible: count > 0,
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: _maxTextScale,
+          child: Badge.count(
+            count: count,
+            maxCount: maxCount,
+            isLabelVisible: count > 0,
+          ),
         ),
       ),
     ],
