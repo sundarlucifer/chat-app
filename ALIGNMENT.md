@@ -168,6 +168,7 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Decision:** One notification per chat, replaced by the newest message. Friend request pushes are one notification per request, never replaced. No push of any kind is shown while the app is in the foreground, including for other chats; the Friends badge and Chats unread counts update live instead. Tapping a message push opens that chat; tapping a friend request or accepted push opens the Friends tab.
 **Implications:** FCM notification tag per conversation; opening a chat should clear its notification.
 **Considered:** one per message, stacked conversation style.
+**Superseded in part by Q83 (2027-01-02):** a push that arrives in the foreground can show an in-app notification. It still never shows an Android notification in the foreground, and the other rules still apply.
 
 ### Q29. Logging out
 **Decision:** Normally requires a connection, so the push token is actually removed (subject to Q8). If offline or the request fails, a "Log out anyway" option wipes the local data and signs out locally, possibly leaving a stale push token. If there are unsent messages, confirm first ("2 messages won't be sent"). Then wipe the local database.
@@ -413,6 +414,16 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 ### Q82. App name
 **Decision:** The app is called "Dusk Chat" wherever users see its name: launcher label, splash wordmark, notifications, web title and email sender. Decided by the user on 2026-12-31.
 **Implications:** Internal identifiers keep the old name: the application ID `com.sundarlucifer.chat_app` (registered in Firebase), the Dart package, the local database name, the log prefix and the Supabase `project_id`.
+
+### Q83. In-app notification
+**Decision:** While the app is in the foreground, a new message, a received friend request and an accepted friend request each show an in-app notification: a card over the top of the current screen with the sender's avatar and name, and the message text or "Sent you a friend request" / "Accepted your friend request". Message notifications are not shown in that message's own chat or on the Chats tab; friend notifications are not shown on the Friends tab. Those screens update live. It hides after 4 seconds, on swipe up, or on tap; a newer one replaces it. A tap routes like a tap on the Android notification (Q28). It comes with one light haptic that follows the phone's touch feedback setting, and no sound. Decided by the user with issue #110 (2027-01-02).
+**Implications:** The source is the foreground FCM data message (`FirebaseMessaging.onMessage`), which already carries the sender and text (Q62, Q63); Realtime broadcasts are empty and can't be told apart from a catch-up (Q80). So only the device holding the push token shows it (Q8), a push FCM drops shows nothing, the web build has none (Q78), and it works with Android notifications off. A push sent more than 1 minute ago is ignored, so messages caught up after a reconnect only update the unread counts; a phone clock that is off by more than that can hide notifications (accepted). No server, payload or schema change.
+**Considered:** an Android notification in the foreground; Realtime as the source; showing messages on the Chats tab too; messages only; sound; no haptic; an in-app setting.
+
+### Q84. Chats tab badge
+**Decision:** The Chats tab shows a badge with the number of chats that have unread messages, styled like the Friends tab badge and capped at "99+". Hidden at zero. Decided by the user with issue #110 (2027-01-02).
+**Implications:** Derived in the app from the cached per-chat unread counts (Q66), so it also shows offline. It counts chats, not messages; read-only chats with unread messages count.
+**Considered:** the total of unread messages; a dot without a number.
 
 ## Open items
 Nothing blocks the PRD.

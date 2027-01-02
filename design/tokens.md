@@ -52,7 +52,7 @@ Bricolage Grotesque styles set the optical size (`opsz`) to their font size.
 
 ## Shapes and spacing
 
-- Tab bar: 80 high, surface; selected tab has a surface-2 indicator with radii 16 except bottom-right 4, accent icon and text-colored label.
+- Tab bar: 80 high, surface; selected tab has a surface-2 indicator with radii 16 except bottom-right 4, accent icon and text-colored label. Both tabs can carry a count badge (the unread badge's style, 2 above the indicator, its right edge 10 inside the indicator's): chats with unread messages on Chats, incoming requests on Friends. None at zero.
 - Screen side padding 24; gap between fields 12; button top margin 24.
 - Primary button: height 56, radii 24 except bottom-right 6 (shaped like a sent message).
 - System message (errors, notices): radii 20 except bottom-left 6 (shaped like a received message). Title Figtree 700 14, body 13, muted.
@@ -90,6 +90,15 @@ Bricolage Grotesque styles set the optical size (`opsz`) to their font size.
 ## Notifications
 
 Rendered by Android; the mockups fix content only, not system styling. Small icon: monochrome two-bubble logo; color: peer.
+
+## In-app notification
+
+Drawn by the app (Q83); PNGs `in-app_*`. A received message that floats over any screen, dialogs and scrim included.
+
+- Card: surface-2, 1 line border, radii 20 except bottom-left 6, the floating shadow (offset 0 12, blur 32, `#000000aa`). 8 below the status bar, 12 from the screen edges. Padding 12, right 16. The whole card is the tap target.
+- Avatar: the chat app bar's (36x36, initials 13), centered vertically, 12 before the text.
+- Name: 14/20, 700, text color, 1 line. Text: 14/20, 400, muted, up to 2 lines. Both ellipsize.
+- Motion (not in the PNGs): slides down from above the screen in 250 ms (ease-out) and back up in 200 ms (ease-in); follows the finger on a swipe up. A replacement cross-fades its content in 150 ms, in place. No movement when animations are off.
 
 ## Designed so far
 
