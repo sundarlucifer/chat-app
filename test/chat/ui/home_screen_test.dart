@@ -281,7 +281,11 @@ void main() {
     final lists = StreamController<FriendLists?>();
     addTearDown(lists.close);
     await pumpHome(tester, lists: lists.stream);
-    Badge badge() => tester.widget<Badge>(find.byType(Badge));
+    final onFriends = find.descendant(
+      of: find.widgetWithText(NavigationDestination, 'Friends'),
+      matching: find.byType(Badge),
+    );
+    Badge badge() => tester.widget<Badge>(onFriends);
     expect(badge().isLabelVisible, isFalse);
 
     FriendUser user(String id) =>
@@ -291,6 +295,92 @@ void main() {
 
     expect(badge().isLabelVisible, isTrue);
     expect(find.text('2'), findsOneWidget);
+  });
+
+  group('the Chats tab badge', () {
+    ChatSummary chat(int index, {int unreadCount = 5}) => ChatSummary(
+      peerId: 'id-$index',
+      peerName: 'Peer $index',
+      unreadCount: unreadCount,
+      lastMessage: ChatMessage(
+        id: 'm$index',
+        conversationId: 'c$index',
+        senderId: 'id-$index',
+        body: 'hello',
+        status: MessageStatus.sent,
+        createdAt: DateTime(2026, 5, 4),
+      ),
+    );
+    final destination = find.widgetWithText(NavigationDestination, 'Chats');
+    final onChats = find.descendant(
+      of: destination,
+      matching: find.byType(Badge),
+    );
+
+    late StreamController<List<ChatSummary>?> cache;
+
+    Future<void> pump(WidgetTester tester) async {
+      cache = StreamController<List<ChatSummary>?>.broadcast();
+      addTearDown(cache.close);
+      final messages = MockMessagesRepository();
+      when(messages.watchChats).thenAnswer((_) => cache.stream);
+      await pumpHome(tester, messagesRepository: messages);
+      await tester.pump();
+    }
+
+    Future<void> add(WidgetTester tester, List<ChatSummary> chats) async {
+      cache.add(chats);
+      await tester.pumpAndSettle();
+    }
+
+    Finder count(String text) =>
+        find.descendant(of: onChats, matching: find.text(text));
+
+    testWidgets('counts unread chats and follows them on both tabs', (
+      tester,
+    ) async {
+      await pump(tester);
+      expect(tester.widget<Badge>(onChats).isLabelVisible, isFalse);
+
+      await add(tester, [chat(1), chat(2), chat(3, unreadCount: 0)]);
+      expect(count('2'), findsOneWidget);
+
+      await tester.tap(find.text('Friends'));
+      await tester.pumpAndSettle();
+      expect(count('2'), findsOneWidget);
+
+      await add(tester, [chat(1), chat(2), chat(3)]);
+      expect(count('3'), findsOneWidget);
+
+      await add(tester, [chat(1, unreadCount: 0)]);
+      expect(tester.widget<Badge>(onChats).isLabelVisible, isFalse);
+    });
+
+    testWidgets('caps at 99+', (tester) async {
+      await pump(tester);
+
+      await add(tester, [for (var i = 0; i < 100; i++) chat(i)]);
+
+      expect(count('99+'), findsOneWidget);
+    });
+
+    testWidgets('is read with the tab', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pump(tester);
+      String label() => tester
+          .getSemantics(
+            find.descendant(of: destination, matching: find.text('Chats')),
+          )
+          .label;
+      expect(label(), isNot(contains('unread')));
+
+      await add(tester, [chat(1)]);
+      expect(label(), startsWith('1 chat with unread messages\nChats'));
+
+      await add(tester, [chat(1), chat(2), chat(3)]);
+      expect(label(), startsWith('3 chats with unread messages\nChats'));
+      handle.dispose();
+    });
   });
 
   testWidgets('shows the banner while offline on both tabs', (tester) async {
