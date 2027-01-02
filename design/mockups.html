@@ -194,6 +194,12 @@ h3 { font: 700 34px/38px Bricolage, sans-serif; letter-spacing: -.6px; margin: 1
 .toast { position: absolute; left: 24px; right: 24px; z-index: 2; }
 .toast .say { margin: 0; box-shadow: 0 12px 32px #000a; }
 
+/* ---------- in-app notification: a received message that floats over any screen ---------- */
+.inapp { position: absolute; z-index: 5; top: 40px; left: 12px; right: 12px; display: flex; align-items: center; gap: 12px; padding: 12px 16px 12px 12px; border-radius: 20px 20px 20px 6px; background: var(--surface-2); border: 1px solid var(--line); box-shadow: 0 12px 32px #000a; }
+.inapp .mid { flex: 1; min-width: 0; }
+.inapp .n { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inapp .t { color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
 /* ---------- add friend ---------- */
 .card { display: flex; flex-direction: column; align-items: center; text-align: center; margin-top: 24px; padding: 24px; border-radius: 28px 28px 28px 8px; background: var(--surface); }
 .card .avatar { width: 72px; height: 72px; border-radius: 36px 36px 36px 12px; font-size: 24px; }
@@ -400,7 +406,8 @@ function reset(s) {
 
 /* ---------- shared: tabs and banner ---------- */
 const banner = (s) => s === 'offline' ? `<div class="banner">No connection</div>` : s === 'reconnecting' ? `<div class="banner"><i class="spin light"></i>Reconnecting…</div>` : '';
-const tabs = (on = 'chats', n = 2) => `<div class="tabs"><div class="tab ${on === 'chats' ? 'on' : ''}"><i>${I.chats}</i>Chats</div><div class="tab ${on === 'friends' ? 'on' : ''}"><i>${I.people}${n ? `<b>${n}</b>` : ''}</i>Friends</div></div>`;
+// n: incoming requests; c: chats with unread messages.
+const tabs = (on = 'chats', n = 2, c = 2) => `<div class="tabs"><div class="tab ${on === 'chats' ? 'on' : ''}"><i>${I.chats}${c ? `<b>${c}</b>` : ''}</i>Chats</div><div class="tab ${on === 'friends' ? 'on' : ''}"><i>${I.people}${n ? `<b>${n}</b>` : ''}</i>Friends</div></div>`;
 const avatar = (n, small) => `<div class="avatar ${small ? 's' : ''}">${n.split(' ').map((w) => w[0]).slice(0, 2).join('')}</div>`;
 
 /* ---------- Chats ---------- */
@@ -421,7 +428,7 @@ function chats(s) {
     : s === 'empty' ? `<div class="center">${logo(72)}<strong>No chats yet</strong>Pick someone in Friends and say hi.<span class="link">Go to Friends</span></div>`
     : s === 'error' ? `<div class="center">${say('', 'alert', 'Something went wrong', "That's on our side.", 'Try again')}</div>`
     : `<div class="list">${rows.join('')}</div>`;
-  return screen(`<div class="top"><h4>Chats</h4><div class="ib">${I.gear}</div></div>${banner(s)}${body}${tabs()}`);
+  return screen(`<div class="top"><h4>Chats</h4><div class="ib">${I.gear}</div></div>${banner(s)}${body}${tabs('chats', 2, ['loading', 'empty', 'error'].includes(s) ? 0 : 2)}`);
 }
 
 const dialog = (title, text, action, o = {}) => `<div class="scrim"></div><div class="dialog"><h5>${title}</h5><p>${text}</p>${o.note || ''}<div class="acts"><span class="link">Cancel</span><div class="btn ${o.off ? 'off' : 'danger'}">${o.busy ? '<i class="spin"></i>' : action}</div></div></div>`;
@@ -500,7 +507,7 @@ function friends(s) {
   let over = toast ? `<div class="toast" style="bottom:108px">${toast}</div>` : '';
   if (s === 'held') over = `<div class="menu" style="right:24px;top:470px"><div>${I.unfriend}Unfriend</div></div>`;
   if (s === 'unfriend-confirm') over = unfriendDialog(s);
-  return screen(`<div class="top"><h4>Friends</h4><div class="ib">${I.addfriend}</div></div>${banner(s)}${body}${tabs('friends', n)}${over}`);
+  return screen(`<div class="top"><h4>Friends</h4><div class="ib">${I.addfriend}</div></div>${banner(s)}${body}${tabs('friends', n, ['loading', 'empty', 'error', 'no-friends'].includes(s) ? 0 : 2)}${over}`);
 }
 
 /* ---------- Add friend ---------- */
@@ -567,6 +574,22 @@ function notifications(s) {
   return screen(`<div class="shade"><div class="clockface">9:41</div>${rows.join('')}</div>`);
 }
 
+/* ---------- In-app notification ---------- */
+function inApp(s) {
+  const theo = 'ok that is actually hilarious, send me the whole thing, I have been waiting all day to hear how it e…';
+  const [under, name, text] = {
+    'over-chat': [chat('typing'), 'Ines Moreau', 'On the train, back at six'],
+    'over-friends': [friends('no-requests'), 'Sam Rivera', 'Are we still on for Saturday?'],
+    'long-text': [settings('default'), 'Theo Okafor', theo],
+    'long-name': [addFriend('idle'), 'Maximiliana Featherstonehaugh', 'Is this you?'],
+    'over-dialog': [chat('unfriend-confirm'), 'Ines Moreau', 'On the train, back at six'],
+    'friend-request': [chats('populated'), 'Dana Kim', 'Sent you a friend request'],
+    'friend-accepted': [settings('default'), 'Marta Silva', 'Accepted your friend request'],
+  }[s];
+  const note = `<div class="inapp">${avatar(name, true)}<div class="mid"><div class="n">${name}</div><div class="t">${text}</div></div></div>`;
+  return under.replace('<div class="gesture">', `${note}<div class="gesture">`);
+}
+
 const splash = () => screen(`<div class="splash">${logo(112)}<div class="word">Dusk Chat</div></div><div class="dots"><i></i><i></i><i></i></div>`);
 
 const groups = [
@@ -584,6 +607,7 @@ const groups = [
   ['Settings', 'settings', settings, ['default', 'editing', 'saving', 'validation-error', 'save-error', 'offline', 'notifications-off', 'logging-out', 'unsent-confirm', 'logout-offline', 'logout-failed']],
   ['Notification permission', 'permission', permission, ['default', 'system-prompt']],
   ['Notifications', 'notifications', notifications, ['shade', 'lock-private']],
+  ['In-app notification', 'in-app', inApp, ['over-chat', 'over-friends', 'long-text', 'long-name', 'over-dialog', 'friend-request', 'friend-accepted']],
 ];
 
 function sheet() {

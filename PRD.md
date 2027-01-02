@@ -26,7 +26,7 @@ A 1:1 text chat app for Android. Two people who have added each other as friends
 
 ## 2. Scope
 **In v1:** auth with email verification and password reset, friend requests, 1:1 text messaging, offline support, push notifications, read receipts, dark theme only.
-**Out:** group chats, media or voice messages, calls, typing indicators, online/last seen, reactions, replies, in-chat search, muting, blocking, account deletion, profile photos, iOS/web, localization (Q43). A web build exists for development only (Q78).
+**Out:** group chats, media or voice messages, calls, typing indicators, online/last seen, reactions, replies, in-chat search, muting, blocking, account deletion, profile photos, iOS/web, localization (Q43); stacked message notifications, planned for v2 (Q85). A web build exists for development only (Q78).
 **Platform:** Android 10 (API 29) and up (Q3).
 
 ---
@@ -185,6 +185,7 @@ Recorded in `ALIGNMENT.md`: hidden empty sections (Q49), sort order (Q50), searc
 - **Friendship enforcement (Q11):** the server rejects message inserts unless the two users are friends. The client check is only for UX.
 - **History and paging (Q22):** a fresh device downloads the latest ~50 messages per conversation, and the Chats tab lists only conversations that have messages. Older pages (~50) load on scroll-up and are then cached. After being offline, a device fetches messages with a sequence number above its newest cached one, paged, with no gaps. Conversations list and unread counts come from the server.
 - **Live updates (Q36):** new messages and unread counts update through Realtime while the app is in the foreground, with a catch-up fetch on resume and reconnect. Database triggers broadcast to a private per-user topic; no `postgres_changes` table subscriptions (Q80). UI reads only from Drift streams.
+- **Chats tab badge (Q84):** the number of chats with unread messages, from the cached unread counts, styled like the Friends tab badge. Capped at "99+" like the unread badge on chat rows (the Friends tab badge keeps its cap of "999+"), hidden at zero, and shown offline too. It updates live with the rows. Screen readers read it with the tab as "3 chats with unread messages" ("1 chat with unread messages" for one).
 - **New messages while scrolled up (Q57):** the list doesn't move; a floating "New messages" pill with a count jumps to the bottom. Auto-scroll happens only when already at the bottom or after the user sends. Messages aren't marked read until the bottom is reached (Q24).
 - **Notification clearing (Q28):** opening a chat clears its notification.
 - **Offline:** cached chats are readable and messages can be written (queued). Friend actions from the app bar need a connection (3.2).
@@ -215,6 +216,8 @@ Recorded in `ALIGNMENT.md`: hidden empty sections (Q49), sort order (Q50), searc
 - [ ] The server rejects a message insert from a non-friend (pgTAP).
 - [ ] A fresh device loads the latest ~50 messages per chat, older pages load on scroll-up, and after being offline the missing messages are fetched with no gaps.
 - [ ] Incoming messages and unread counts update live in the foreground and after a catch-up fetch on resume and reconnect.
+- [ ] The Chats tab badge shows the number of chats with unread messages (not messages), updates live on both tabs, works offline, caps at "99+" and is hidden at zero.
+- [ ] A screen reader reads the Chats tab badge with the tab as "3 chats with unread messages", or "1 chat with unread messages" for one.
 - [ ] Scrolled up in an open chat, an incoming message doesn't move the list and shows a "New messages" pill with a count. At the bottom, or after the user sends, the list auto-scrolls.
 - [ ] Opening a chat clears its notification.
 - [ ] A rejected session refresh sends the user to Login and the outbox survives.
@@ -272,7 +275,7 @@ Recorded in `ALIGNMENT.md`: offline banner (Q58), detection (Q59), no local limi
 
 ## 3.5 Feature: Push notifications
 
-**Summary:** Three events push to the recipient's most recently opened device: new message, friend request received, friend request accepted. A Supabase Edge Function sends data-only FCM messages and the app builds the notifications itself. Nothing is shown while the app is in the foreground. (Q4, Q8, Q14, Q26-Q29, Q62-Q65)
+**Summary:** Three events push to the recipient's most recently opened device: new message, friend request received, friend request accepted. A Supabase Edge Function sends data-only FCM messages and the app builds the notifications itself. While the app is in the foreground, a push shows an in-app notification instead of an Android one. (Q4, Q8, Q14, Q26-Q29, Q62-Q65, Q83)
 
 ### Screens and states
 
@@ -280,6 +283,7 @@ Recorded in `ALIGNMENT.md`: offline banner (Q58), detection (Q59), no local limi
 |---|---|
 | **Notification permission explanation** (shown once, Android 13+ only) | Default (explanation, "Turn on" and "Not now"); system prompt showing (after "Turn on") |
 | **Settings** (adds to 3.1) | "Notifications are off" row visible when notifications are disabled for the app (any Android version); hidden otherwise. Tapping opens the app's system notification settings. |
+| **In-app notification** (over any screen after login, foreground only) | Message; friend request; friend request accepted. Long text and long names ellipsize. Designs: `in-app_*` |
 
 **Notification types (Q27, Q28, Q65):**
 
@@ -298,7 +302,22 @@ Lock screen: each notification has a private version with no names or text ("New
 - **Token registration (Q8, Q64):** one push token per user, last app start wins. A logged-in, online app registers its FCM token on login, on every app start and on FCM token refresh, whether or not notifications are allowed. Registering deletes any other user's row with the same token. Logout removes the token only if it is the one registered (3.1).
 - **Invalid tokens (Q29):** when FCM reports a token as unregistered or invalid, the Edge Function deletes that row.
 - **Permission (Q26, Q64):** on Android 13+ the first time the user reaches the Chats tab after signing in or finishing signup, show the explanation screen once. "Turn on" triggers the system prompt; "Not now" and a system denial both end the ask for good. On Android 10-12 no prompt or explanation is shown. If notifications are off, the app works normally and Settings shows the row.
-- **Foreground (Q28):** while the app is in the foreground the data message is ignored: no notification for any chat. Live Realtime updates cover the badge and unread counts (3.2, 3.3).
+- **Foreground (Q28, Q83):** for push, "in the foreground" means that FCM hands the push to the foreground handler (`FirebaseMessaging.onMessage`). The plugin decides this natively (device unlocked and the app process at foreground importance), not from the Flutter lifecycle, so the app can be `inactive` then (e.g. notification shade open): don't require `resumed`. Such a push never shows an Android notification. It shows an in-app notification, by the rules below. Live Realtime updates cover the badges, lists and unread counts (3.2, 3.3).
+- **In-app notification, when shown (Q83):** the source is the FCM data message received in the foreground, with the same parsing as in the background. It is dropped when any of these is true:
+  - It can't be parsed, nobody is logged in, or the recipient isn't the logged-in user.
+  - FCM's sent time is more than 1 minute ago. This keeps pushes that were queued during a disconnect from showing one by one. A missing sent time counts as recent.
+  - It is a message and its chat or the Chats tab is the current screen, or it is a friend event and the Friends tab is. Dialogs and menus don't change the current screen. A chat counts as current at any scroll position (the "New messages" pill covers that case).
+  - The current screen is one from before home (splash, login, signup, verify email, account details, password reset) or the notification permission explanation.
+- **In-app notification, content:** the sender's small avatar and display name, then the message text from the payload (at most 2 lines), or "Sent you a friend request" / "Accepted your friend request". Line breaks in the text show as spaces. An empty sender name uses the same fallback as the Android notification.
+- **In-app notification, behavior:** it floats below the status bar, above everything including dialogs, menus and the keyboard, without moving the layout, taking focus or closing the keyboard. Only the card itself takes touches.
+  - It hides 4 seconds after it appears. Touching it pauses the countdown, and releasing without a tap or dismiss restarts the full 4 seconds. With a screen reader on, it stays until it is dismissed or replaced.
+  - Swipe up dismisses it; a short or sideways drag springs back.
+  - A newer one replaces it at once and restarts the 4 seconds. One that arrives during a touch is held, only the newest if several, and replaces it on release. If the touch ends in a dismiss, the held one shows next; if it ends in a tap, the held one is dropped. There is no other queue.
+  - It also hides when the user reaches a screen where it would not be shown, when the app is no longer visible (lifecycle `hidden` or `paused`, not `inactive`), and on logout. A held one is dropped in the same cases.
+  - One light haptic plays when it appears or is replaced, following the phone's touch feedback setting. No sound.
+  - Screen readers announce it once as a live region: name, then text. It is a button with a dismiss action.
+  - With the system's animations off, it appears and hides without moving.
+- **In-app notification, tap (Q28, Q83):** same routing as a tap on the Android notification, including closing open dialogs and menus, and ignoring the tap while the screen is busy (logging out). It hides on tap.
 - **Background and killed app:** the background handler builds the notification from the data message. A force-stopped app receives nothing (Q62, accepted).
 - **Replace and clear (Q28):** a new message in a chat replaces that chat's notification. Opening a chat (on screen, in the foreground) cancels its notification. Tapping a notification dismisses it.
 - **Tap routing (Q28):** a message tap opens that Chat, from a cold start too. If the conversation or friend isn't cached yet, the Chat opens from the payload (conversation ID, sender ID and name) and the catch-up fetch fills it in. A friend request or accepted tap opens the Friends tab. If there is no valid session, the app goes to Login and the tap is dropped.
@@ -314,7 +333,15 @@ Lock screen: each notification has a private version with no names or text ("New
 - [ ] A new message pushes the recipient (not the sender) as "`<name>`: text" with text cut to 100 chars plus an ellipsis when longer.
 - [ ] A friend request pushes the recipient, and an accept (including crossing requests) pushes the requester. Decline, cancel and unfriend push nobody.
 - [ ] Several messages in one chat leave one notification showing the newest. Friend request notifications each stay separate.
-- [ ] No notification is shown while the app is in the foreground, for any chat. Badge and unread counts still update live.
+- [ ] No Android notification is shown while the app is in the foreground. Badges and unread counts still update live.
+- [ ] In the foreground, a new message shows an in-app notification with the sender and text on Friends, Settings, Add friend and other chats, and none in its own chat or on the Chats tab.
+- [ ] In the foreground, a received request and an accepted request show an in-app notification on every screen after login except the Friends tab.
+- [ ] None is shown on the screens before home, on the permission explanation, for another account, or for a push sent more than 1 minute ago.
+- [ ] Tapping an in-app message notification opens that chat; tapping a friend one opens the Friends tab. An open dialog or menu is closed.
+- [ ] It hides after 4 seconds (paused while touched, the full 4 seconds again on release; with a screen reader on it doesn't time out), on swipe up, on reaching a screen where it would not be shown, when the app is no longer visible (not on `inactive`) and on logout. A newer one replaces it and restarts the time; during a touch it waits for the release, and a tap drops it.
+- [ ] It doesn't move the layout, take focus or close the keyboard, and the screen around it stays usable.
+- [ ] It plays one light haptic and no sound, and shows with Android notifications off.
+- [ ] Text is cut at 2 lines and the name at 1, nothing overflows at text scale 2, and a screen reader announces it, can open it and can dismiss it.
 - [ ] Tapping a message notification opens that Chat (warm and cold start, including an uncached conversation). Tapping a friend request or accepted notification opens the Friends tab.
 - [ ] Opening a chat clears its notification.
 - [ ] The lock-screen version of every notification hides names and text.
@@ -328,7 +355,7 @@ Lock screen: each notification has a private version with no names or text ("New
 - [ ] Edge Function tests cover the cases listed above, with a mocked FCM client.
 
 ### Decisions made while writing this feature
-Recorded in `ALIGNMENT.md`: data-only payload with locally built notifications (Q62), 100-char push body (Q63), permission and token registration rules (Q64), two channels (Q65).
+Recorded in `ALIGNMENT.md`: data-only payload with locally built notifications (Q62), 100-char push body (Q63), permission and token registration rules (Q64), two channels (Q65). Added later: in-app notification (Q83), stacked message notifications planned for v2 (Q85).
 
 ---
 
@@ -350,7 +377,7 @@ No new screens. Adds to existing ones:
 - **Triggers:** the Chat is opened, the app resumes with the Chat open, connectivity returns with the Chat open, the user scrolls to the bottom, or a new message arrives while the Chat is at the bottom. Only calls that would raise the known pointer are sent. A failed call is dropped silently and happens again at the next trigger. Nothing is queued (Q19, Q24).
 - **Read while offline (Q24):** not recorded. The next time that chat is open, online and at the bottom, the pointer is updated. "Seen" can appear late for the other person.
 - **Scrolled up (Q57):** new messages arriving while the user is scrolled up stay unread until the bottom is reached (via the pill or scrolling).
-- **Unread count (Q66):** per conversation, the number of messages from the other person with a sequence above my pointer, computed on the server. My own messages never count. The Chats badge updates live through Realtime, and the count drops after a successful pointer update.
+- **Unread count (Q66):** per conversation, the number of messages from the other person with a sequence above my pointer, computed on the server. My own messages never count. The unread badge on the chat row updates live through Realtime, and the count drops after a successful pointer update.
 - **"Seen" label (Q67):** shown once, with no time, under the newest message I sent whose sequence is at or below the other person's pointer. It moves down as the pointer advances. Pending and failed messages never show it. It stays visible after an unfriend. The Chats list shows no Seen indicator.
 - **Sync:** the other person's pointer is cached in Drift and updated by Realtime in the foreground and by the catch-up fetch on resume and reconnect (Q36). The UI reads it from Drift only.
 - **No opt-out (Q25):** both people always send and see receipts.
@@ -362,7 +389,7 @@ No new screens. Adds to existing ones:
 
 ### Acceptance criteria
 - [ ] Opening a chat with unread messages, online and in the foreground, sets my pointer to the newest message and clears the row's unread badge.
-- [ ] While scrolled up, incoming messages stay unread and raise the badge. Reaching the bottom marks them read.
+- [ ] While scrolled up, incoming messages stay unread and raise the chat row's unread badge. Reaching the bottom marks them read.
 - [ ] Offline, or with the app in the background, nothing is marked read. It is marked the next time the chat is open, online and at the bottom.
 - [ ] The pointer never moves backwards, even with an older sequence number or from two devices (pgTAP).
 - [ ] A sequence number above the conversation's maximum is capped, and a non-participant is rejected (pgTAP).

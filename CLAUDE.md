@@ -3,8 +3,8 @@
 A 1:1 chat app in Flutter, Android first. This is a learning project for
 agentic development, built properly (tests, reviews, git), not for publishing.
 
-Decisions from the Align step are in `ALIGNMENT.md` (numbered Q1–Q82, large file;
-Q44–Q68 were added during the PRD step, Q69–Q72 during Stories, Q73–Q76 during S-7, Q77 during S-11, Q78 when web was enabled for development, Q79–Q80 after M3, Q81 with issue #111, Q82 with the app rename). Don't read it by default. Open it only when a task depends on a product or
+Decisions from the Align step are in `ALIGNMENT.md` (numbered Q1–Q85, large file;
+Q44–Q68 were added during the PRD step, Q69–Q72 during Stories, Q73–Q76 during S-7, Q77 during S-11, Q78 when web was enabled for development, Q79–Q80 after M3, Q81 with issue #111, Q82 with the app rename, Q83–Q84 with issue #110, Q85 for v2). Don't read it by default. Open it only when a task depends on a product or
 behavior decision (e.g. offline rules, push behavior, friend requests), and
 then read only the relevant Q sections (grep for `### Q` headings or keywords).
 Entries cite each other by Q number, so follow those references as needed.
