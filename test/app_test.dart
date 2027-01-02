@@ -15,14 +15,19 @@ import 'package:chat_app/core/db/app_database.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/friends/data/friend_lists.dart';
 import 'package:chat_app/friends/data/friends_repository.dart';
+import 'package:chat_app/push/data/incoming_push.dart';
 import 'package:chat_app/push/data/notification_repository.dart';
 import 'package:chat_app/push/data/notification_tap.dart';
+import 'package:chat_app/push/data/push_repository.dart';
+import 'package:chat_app/push/ui/in_app_notification_card.dart';
+import 'package:chat_app/push/ui/notification_permission_screen.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
+import 'helpers/incoming_pushes.dart';
 import 'helpers/mock_auth_repository.dart';
 import 'helpers/mock_friends_repository.dart';
 import 'helpers/mock_messages_repository.dart';
@@ -68,6 +73,7 @@ void main() {
     NotificationRepository? notifications,
     MessagesRepository? messagesRepository,
     FriendsRepository? friendsRepository,
+    PushRepository? push,
   }) => ChatApp(
     config: config,
     database: database,
@@ -75,7 +81,7 @@ void main() {
     auth: auth,
     friends: friendsRepository ?? friends,
     messages: messagesRepository ?? messages,
-    push: MockPushRepository(),
+    push: push ?? MockPushRepository(),
     notifications: notifications ?? MockNotificationRepository(),
   );
 
@@ -225,8 +231,13 @@ void main() {
     late MockNotificationRepository notifications;
     late MockMessagesRepository chats;
     late MockFriendsRepository people;
+    late StreamController<IncomingPush> pushes;
+    late MockPushRepository push;
 
     setUp(() {
+      pushes = StreamController();
+      push = MockPushRepository();
+      when(push.watchForegroundPushes).thenAnswer((_) => pushes.stream);
       email = 'maya@example.com';
       when(() => auth.signedInUserId).thenReturn('me');
       when(auth.watchProfile).thenAnswer(
@@ -247,7 +258,10 @@ void main() {
           .thenAnswer((_) => Stream.value(const []));
     });
 
-    tearDown(() => taps.close());
+    tearDown(() {
+      unawaited(pushes.close());
+      return taps.close();
+    });
 
     Future<void> start(WidgetTester tester) async {
       await tester.pumpWidget(
@@ -255,6 +269,7 @@ void main() {
           notifications: notifications,
           messagesRepository: chats,
           friendsRepository: people,
+          push: push,
         ),
       );
       await tester.pumpAndSettle();
@@ -507,6 +522,179 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Unfriend Ana Diaz?'), findsOneWidget);
+      });
+    });
+
+    group('an in-app notification', () {
+      final card = find.byType(InAppNotificationCard);
+
+      // Not `pumpAndSettle`, which would also pass over the 4 seconds.
+      Future<void> receive(WidgetTester tester, IncomingPush pushed) async {
+        pushes.add(pushed);
+        // The event, the first frame of the slide, then its end.
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+
+      IncomingPush friendRequest() =>
+          IncomingPush.tryParse(pushData(type: 'friend_request'))!;
+
+      testWidgets('shows over Settings, and opens its chat', (tester) async {
+        await start(tester);
+        await tester.tap(find.byTooltip('Settings'));
+        await tester.pumpAndSettle();
+
+        await receive(tester, messagePush());
+        await tester.tap(card);
+        await tester.pumpAndSettle();
+
+        expect(title('Sam Rivera'), findsOneWidget);
+        expect(card, findsNothing);
+      });
+
+      testWidgets('of a message is not shown on Chats', (tester) async {
+        await start(tester);
+
+        await receive(tester, messagePush());
+        expect(card, findsNothing);
+
+        await receive(tester, friendRequest());
+        expect(card, findsOneWidget);
+      });
+
+      testWidgets('of a friend request opens the Friends tab, and is not '
+          'shown there', (tester) async {
+        await start(tester);
+        await receive(tester, friendRequest());
+
+        await tester.tap(card);
+        await tester.pumpAndSettle();
+        expect(title('Friends'), findsOneWidget);
+
+        await receive(tester, friendRequest());
+        expect(card, findsNothing);
+        await receive(tester, messagePush());
+        expect(card, findsOneWidget);
+      });
+
+      testWidgets('is not shown for the chat on screen', (tester) async {
+        await start(tester);
+        taps.add(message);
+        await tester.pumpAndSettle();
+
+        await receive(tester, messagePush());
+
+        expect(card, findsNothing);
+      });
+
+      testWidgets('is not shown for another account', (tester) async {
+        when(() => auth.signedInUserId).thenReturn('someone else');
+        await start(tester);
+        await tester.tap(find.byTooltip('Settings'));
+        await tester.pumpAndSettle();
+
+        await receive(tester, messagePush());
+
+        expect(card, findsNothing);
+      });
+
+      testWidgets('is not shown on the permission explanation', (tester) async {
+        when(notifications.shouldExplain).thenAnswer((_) async => true);
+        await start(tester);
+        expect(find.byType(NotificationPermissionScreen), findsOneWidget);
+
+        await receive(tester, messagePush());
+        expect(card, findsNothing);
+        await receive(tester, friendRequest());
+        expect(card, findsNothing);
+      });
+
+      testWidgets('shows over Add friend', (tester) async {
+        await start(tester);
+        await tester.tap(find.text('Friends'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add friend'));
+        await tester.pumpAndSettle();
+        expect(title('Add friend'), findsOneWidget);
+
+        await receive(tester, friendRequest());
+
+        expect(card, findsOneWidget);
+      });
+
+      testWidgets('is not shown before home', (tester) async {
+        email = null;
+        await start(tester);
+
+        await receive(tester, messagePush());
+
+        expect(card, findsNothing);
+      });
+
+      testWidgets('hides on reaching the chat it is for', (tester) async {
+        await start(tester);
+        await tester.tap(find.byTooltip('Settings'));
+        await tester.pumpAndSettle();
+        await receive(tester, messagePush());
+        expect(card, findsOneWidget);
+
+        taps.add(message);
+        await tester.pumpAndSettle();
+
+        expect(card, findsNothing);
+      });
+
+      testWidgets('hides when the session ends', (tester) async {
+        await start(tester);
+        await tester.tap(find.byTooltip('Settings'));
+        await tester.pumpAndSettle();
+        await receive(tester, messagePush());
+
+        email = null;
+        expired.add(null);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Welcome back'), findsOneWidget);
+        expect(card, findsNothing);
+      });
+
+      testWidgets('floats over a dialog, and a tap closes it', (tester) async {
+        when(people.watchLists).thenAnswer(
+          (_) => Stream.value(
+            const FriendLists(
+              friends: [
+                FriendUser(
+                  id: 'ana',
+                  username: 'ana_d',
+                  displayName: 'Ana Diaz',
+                ),
+              ],
+            ),
+          ),
+        );
+        when(() => chats.watchMessages('ana'))
+            .thenAnswer((_) => Stream.value(const []));
+        await start(tester);
+        taps.add(
+          const MessageTap(
+            recipientId: 'me',
+            senderId: 'ana',
+            senderName: 'Ana Diaz',
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('More options'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Unfriend'));
+        await tester.pumpAndSettle();
+
+        await receive(tester, messagePush());
+        await tester.tap(card);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Unfriend Ana Diaz?'), findsNothing);
+        expect(title('Sam Rivera'), findsOneWidget);
       });
     });
 

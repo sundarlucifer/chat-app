@@ -5,12 +5,17 @@ import 'package:chat_app/core/connectivity/connectivity_repository.dart';
 import 'package:chat_app/core/errors/network_exception.dart';
 import 'package:chat_app/core/logging/app_logger.dart';
 import 'package:chat_app/core/sync/sync_cubit.dart';
+import 'package:chat_app/push/data/incoming_push.dart';
 import 'package:chat_app/push/data/push_repository.dart';
+import 'package:clock/clock.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../helpers/incoming_pushes.dart';
 
 void main() {
   late List<String> calls;
@@ -35,6 +40,7 @@ void main() {
     Stream<String> Function()? tokenRefreshes,
     bool supported = true,
     ConnectivityRepository? connectivity,
+    Stream<RemoteMessage> Function()? foregroundMessages,
   }) {
     final client = SupabaseClient(
       'http://localhost:54321',
@@ -69,6 +75,7 @@ void main() {
             return fcmToken;
           },
       tokenRefreshes: tokenRefreshes ?? () => const Stream.empty(),
+      foregroundMessages: foregroundMessages ?? () => const Stream.empty(),
       supported: supported,
       logger: AppLogger(sink: (message, _) => logged.add(message)),
     );
@@ -368,6 +375,60 @@ void main() {
         repository().unregister(),
         throwsA(isA<NetworkException>()),
       );
+    });
+  });
+
+  group('watchForegroundPushes', () {
+    final now = DateTime(2027, 1, 2, 12);
+
+    Future<List<IncomingPush>> received(
+      List<RemoteMessage> messages, {
+      Future<void> Function()? initialize,
+      bool supported = true,
+    }) => withClock(
+      Clock.fixed(now),
+      () => repository(
+        initialize: initialize,
+        supported: supported,
+        foregroundMessages: () => Stream.fromIterable(messages),
+      ).watchForegroundPushes().toList(),
+    );
+
+    RemoteMessage message({String text = 'hi', Duration? age}) => RemoteMessage(
+      data: pushData(text: text),
+      sentTime: age == null ? null : now.subtract(age),
+    );
+
+    test('gives the pushes FCM delivers to the open app', () async {
+      expect(await received([message()]), [messagePush()]);
+    });
+
+    test('drops one sent more than a minute ago', () async {
+      final pushes = await received([
+        message(text: 'old', age: const Duration(seconds: 61)),
+        message(text: 'recent', age: const Duration(minutes: 1)),
+        message(text: 'no time'),
+      ]);
+
+      expect(pushes.map((push) => push.text), ['recent', 'no time']);
+    });
+
+    test('drops what is no push', () async {
+      expect(await received([const RemoteMessage()]), isEmpty);
+    });
+
+    test('is empty in a browser', () async {
+      expect(await received([message()], supported: false), isEmpty);
+      expect(calls, isEmpty);
+    });
+
+    test('is empty without a Firebase config', () async {
+      final pushes = await received([
+        message(),
+      ], initialize: () async => throw PlatformException(code: 'no-config'));
+
+      expect(pushes, isEmpty);
+      expect(logged, ['pushUnavailable: PlatformException']);
     });
   });
 }

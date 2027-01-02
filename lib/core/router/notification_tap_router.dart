@@ -15,10 +15,7 @@ class NotificationTapRouter {
     required Stream<NotificationTap> taps,
   }) {
     _router.routerDelegate.addListener(_routeLater);
-    _taps = taps.listen((tap) {
-      _pending = tap;
-      _route();
-    });
+    _taps = taps.listen(open);
   }
 
   final GoRouter _router;
@@ -27,6 +24,12 @@ class NotificationTapRouter {
 
   /// The tap not yet acted on; a later one replaces it.
   NotificationTap? _pending;
+
+  /// Takes [tap] to its screen, as soon as there is one to leave.
+  void open(NotificationTap tap) {
+    _pending = tap;
+    _route();
+  }
 
   Future<void> dispose() {
     _router.routerDelegate.removeListener(_routeLater);
