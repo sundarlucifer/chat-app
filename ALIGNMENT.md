@@ -169,6 +169,7 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Implications:** FCM notification tag per conversation; opening a chat should clear its notification.
 **Considered:** one per message, stacked conversation style.
 **Superseded in part by Q83 (2027-01-02):** a push that arrives in the foreground can show an in-app notification. It still never shows an Android notification in the foreground, and the other rules still apply.
+**v2:** stacked message notifications (Q85).
 
 ### Q29. Logging out
 **Decision:** Normally requires a connection, so the push token is actually removed (subject to Q8). If offline or the request fails, a "Log out anyway" option wipes the local data and signs out locally, possibly leaving a stale push token. If there are unsent messages, confirm first ("2 messages won't be sent"). Then wipe the local database.
@@ -424,6 +425,11 @@ Status: **complete** (2026-12-17), scope-reviewed and trimmed 2026-12-20. Q44 on
 **Decision:** The Chats tab shows a badge with the number of chats that have unread messages, styled like the Friends tab badge and capped at "99+". Hidden at zero. Decided by the user with issue #110 (2027-01-02).
 **Implications:** Derived in the app from the cached per-chat unread counts (Q66), so it also shows offline. It counts chats, not messages; read-only chats with unread messages count.
 **Considered:** the total of unread messages; a dot without a number.
+
+### Q85. Stacked message notifications (v2)
+**Decision:** Planned for v2, not v1: a chat's Android notification lists its recent unread messages instead of only the newest. It stays one notification per chat, and tapping it still opens the chat. v1 keeps replacing (Q28). Decided by the user (2027-01-02).
+**Implications:** No preparatory work in v1. Each push carries only its own message (Q62), so the app has to keep the recent texts per chat between background handler runs, and clear them when the chat is opened and on logout. The lock-screen version still hides the text (Q27). The number of messages listed is open. The in-app notification is not affected (Q83).
+**Considered:** keeping only the newest message in v2 too.
 
 ## Open items
 Nothing blocks the PRD.

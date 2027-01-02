@@ -26,7 +26,7 @@ A 1:1 text chat app for Android. Two people who have added each other as friends
 
 ## 2. Scope
 **In v1:** auth with email verification and password reset, friend requests, 1:1 text messaging, offline support, push notifications, read receipts, dark theme only.
-**Out:** group chats, media or voice messages, calls, typing indicators, online/last seen, reactions, replies, in-chat search, muting, blocking, account deletion, profile photos, iOS/web, localization (Q43). A web build exists for development only (Q78).
+**Out:** group chats, media or voice messages, calls, typing indicators, online/last seen, reactions, replies, in-chat search, muting, blocking, account deletion, profile photos, iOS/web, localization (Q43); stacked message notifications, planned for v2 (Q85). A web build exists for development only (Q78).
 **Platform:** Android 10 (API 29) and up (Q3).
 
 ---
@@ -354,7 +354,7 @@ Lock screen: each notification has a private version with no names or text ("New
 - [ ] Edge Function tests cover the cases listed above, with a mocked FCM client.
 
 ### Decisions made while writing this feature
-Recorded in `ALIGNMENT.md`: data-only payload with locally built notifications (Q62), 100-char push body (Q63), permission and token registration rules (Q64), two channels (Q65). Added later: in-app notification (Q83).
+Recorded in `ALIGNMENT.md`: data-only payload with locally built notifications (Q62), 100-char push body (Q63), permission and token registration rules (Q64), two channels (Q65). Added later: in-app notification (Q83), stacked message notifications planned for v2 (Q85).
 
 ---
 
